@@ -123,7 +123,7 @@ func TestPublicStatusPageOptInAndNoLeaks(t *testing.T) {
 
 	cfg := map[string]any{"enabled": true, "title": "Family streaming", "components": []map[string]any{{"server_id": sid, "display_name": "Movies"}},
 		"show_uptime": true, "history_days": 14, "accent_color": "#3366ff"}
-	if code := a.do("PUT", "/api/v1/status-page", cfg, nil); code != 200 {
+	if code := a.do("PATCH", "/api/v1/status-page", cfg, nil); code != 200 {
 		t.Fatalf("save status page: %d", code)
 	}
 	code, body := e.raw("/api/v1/public/status")
@@ -156,7 +156,7 @@ func TestPublicStatusPageOptInAndNoLeaks(t *testing.T) {
 	}
 
 	cfg["enabled"] = false
-	if code := a.do("PUT", "/api/v1/status-page", cfg, nil); code != 200 {
+	if code := a.do("PATCH", "/api/v1/status-page", cfg, nil); code != 200 {
 		t.Fatalf("disable status page: %d", code)
 	}
 	if code, _ := e.raw("/api/v1/public/status"); code != 404 {
@@ -165,7 +165,7 @@ func TestPublicStatusPageOptInAndNoLeaks(t *testing.T) {
 
 	// Invalid configurations are rejected.
 	bad := map[string]any{"enabled": true, "title": "x", "components": []map[string]any{{"server_id": 999, "display_name": "Ghost"}}, "history_days": 14}
-	if code := a.do("PUT", "/api/v1/status-page", bad, nil); code != 400 {
+	if code := a.do("PATCH", "/api/v1/status-page", bad, nil); code != 400 {
 		t.Fatalf("unknown server on status page: %d", code)
 	}
 }

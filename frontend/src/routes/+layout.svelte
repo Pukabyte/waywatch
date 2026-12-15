@@ -14,6 +14,8 @@
 
 	let { children }: LayoutProps = $props();
 	let bootError = $state<{ message: string; hint: string } | null>(null);
+	// The public status page needs no session and must not redirect to sign-in.
+	const publicPage = $derived(page.url.pathname === '/status');
 
 	async function boot() {
 		bootError = null;
@@ -42,12 +44,12 @@
 		applyPrefs();
 		startClock();
 		const unwatch = watchSystemTheme();
-		void boot();
+		if (!publicPage) void boot();
 		return unwatch;
 	});
 </script>
 
-{#if session.ready}
+{#if session.ready || publicPage}
 	{@render children()}
 {:else}
 	<div class="grid min-h-dvh place-items-center p-6">

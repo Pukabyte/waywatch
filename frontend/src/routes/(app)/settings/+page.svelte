@@ -12,8 +12,9 @@
 	import BackupsSection from '#lib/components/settings/BackupsSection.svelte';
 	import AppearanceSection from '#lib/components/settings/AppearanceSection.svelte';
 	import AboutSection from '#lib/components/settings/AboutSection.svelte';
+	import StatusPageSection from '#lib/components/settings/StatusPageSection.svelte';
 
-	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'appearance' | 'about';
+	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'status-page' | 'appearance' | 'about';
 	interface Tab {
 		id: TabId;
 		label: string;
@@ -26,6 +27,7 @@
 		{ id: 'accounts', label: 'Accounts', icon: 'users', perm: 'accounts.manage' },
 		{ id: 'audit', label: 'Audit log', icon: 'shield', perm: 'audit.view' },
 		{ id: 'backups', label: 'Backups', icon: 'download', perm: 'settings.manage' },
+		{ id: 'status-page', label: 'Status page', icon: 'globe', perm: 'settings.manage' },
 		{ id: 'appearance', label: 'Appearance', icon: 'sun' },
 		{ id: 'about', label: 'About', icon: 'info' }
 	];
@@ -73,6 +75,8 @@
 			<AuditSection />
 		{:else if active === 'backups'}
 			<BackupsSection />
+		{:else if active === 'status-page'}
+			<StatusPageSection />
 		{:else if active === 'appearance'}
 			<AppearanceSection />
 		{:else}

@@ -24,7 +24,7 @@ func (s *Server) incidentsRoutes() []route {
 		{"PATCH", "/api/v1/maintenance/{id}", "Incidents", "Replace a maintenance window", false, P(auth.PermIncidentsManage), s.updateMaintenance},
 		{"DELETE", "/api/v1/maintenance/{id}", "Incidents", "Delete a maintenance window (?confirm=true)", false, P(auth.PermIncidentsManage), s.deleteMaintenance},
 		{"GET", "/api/v1/status-page", "Incidents", "Public status page configuration", false, P(auth.PermSettingsManage), s.getStatusPage},
-		{"PUT", "/api/v1/status-page", "Incidents", "Save the public status page configuration", false, P(auth.PermSettingsManage), s.saveStatusPage},
+		{"PATCH", "/api/v1/status-page", "Incidents", "Replace the public status page configuration", false, P(auth.PermSettingsManage), s.saveStatusPage},
 		{"GET", "/api/v1/public/status", "Incidents", "Public status document (only when the status page is enabled; never contains users, addresses or internal details)", true, nil, s.publicStatus},
 	}
 }
