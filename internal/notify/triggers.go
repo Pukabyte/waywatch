@@ -286,6 +286,8 @@ func sampleEvent(t Trigger, now time.Time) *Event {
 	case TrigTLSExpiring:
 		ev.Fields = map[string]any{"Host": "media.example.invalid:443", "NotAfter": now.UTC().Add(10 * 24 * time.Hour), "DaysLeft": int64(10),
 			"Expired": false, "Subject": "media.example.invalid", "Issuer": "Sample CA"}
+	case TrigRuleMatched:
+		ev.Fields = sampleRuleNotice()
 	case trigTest:
 		ev.Fields = map[string]any{"ChannelName": "Sample channel"}
 		ev.Test = true

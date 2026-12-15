@@ -24,6 +24,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
+	"github.com/TaakoOfficial/waywatch/internal/rules"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
@@ -39,6 +40,7 @@ type Deps struct {
 	Tracker   *sessions.Tracker
 	Hub       *events.Hub
 	Notify    *notify.Service
+	Rules     *rules.Engine // automated rules; nil disables the /rules endpoints
 	Log       *slog.Logger
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
