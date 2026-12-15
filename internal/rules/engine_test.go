@@ -16,6 +16,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -574,13 +575,25 @@ func TestReplayServerChecks(t *testing.T) {
 func TestLogPruneAndScope(t *testing.T) {
 	h := newHarness(t)
 	one, two := int64(1), int64(2)
+	// The age limit is the rule_events retention policy, 30 days by default.
+	policy, ok := retention.Lookup("rule_events")
+	if !ok || policy.DefaultDays != 30 || policy.Fixed {
+		t.Fatalf("rule_events policy = %+v, registered %v", policy, ok)
+	}
+	cutoff := h.now.UnixMilli() - int64(policy.DefaultDays)*retention.DayMS
 	for i := 0; i < 3; i++ {
-		_, _ = h.e.Store.insertLog(h.ctx, &LogEntry{TS: h.now.UnixMilli() - logMaxAgeMS - 1, RuleName: "old", Condition: CondServerOffline, ServerID: &one, Status: StatusDryRun})
+		_, _ = h.e.Store.insertLog(h.ctx, &LogEntry{TS: cutoff - 1, RuleName: "old", Condition: CondServerOffline, ServerID: &one, Status: StatusDryRun})
 	}
 	_, _ = h.e.Store.insertLog(h.ctx, &LogEntry{TS: h.now.UnixMilli(), RuleName: "new", Condition: CondServerOffline, ServerID: &two, Status: StatusDryRun})
 	_, _ = h.e.Store.insertLog(h.ctx, &LogEntry{TS: h.now.UnixMilli(), RuleName: "person", Condition: CondConcurrentStreams, Status: StatusTriggered})
-	if err := h.e.Store.prune(h.ctx, h.now.UnixMilli()); err != nil {
+	if err := h.e.Store.prune(h.ctx); err != nil { // row cap only
 		t.Fatal(err)
+	}
+	if l := h.log(); len(l) != 5 {
+		t.Fatalf("row cap pruned by age: %d entries", len(l))
+	}
+	if n, err := policy.Prune(h.ctx, h.db.W, cutoff, 1000); err != nil || n != 3 {
+		t.Fatalf("age prune = %d, %v", n, err)
 	}
 	if l := h.log(); len(l) != 2 {
 		t.Fatalf("after prune: %d entries", len(l))

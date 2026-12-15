@@ -297,15 +297,18 @@ not use these topics yet.
 
 ## Data retention
 
-| Data | Kept |
-|---|---|
-| Raw samples | 24 hours |
-| 5-minute averages (with min and max) | 8 days |
-| Hourly averages (with min and max) | 90 days |
-| Probe results | 7 days |
-| Used or expired enrollment tokens | 7 days after expiry |
+| Data | Kept | Adjustable |
+|---|---|---|
+| Raw samples | 24 hours | No; pruned hourly by the server |
+| 5-minute averages (with min and max) | 8 days | No; pruned hourly by the server |
+| Hourly averages (with min and max) | 90 days | 8 to 90 days |
+| Probe results | 7 days | Any period, or forever |
+| Used or expired enrollment tokens | 7 days after expiry | Any period, or forever |
 
-Charts pick the finest resolution that covers the selected range. Deleting an
+All five appear under Settings → Privacy & data retention (group
+*Infrastructure*). The adjustable ones are pruned by the daily retention job;
+see [privacy.md](privacy.md#retention). Charts pick the finest resolution
+that covers the selected range. Deleting an
 agent deletes its metrics and results.
 
 ## API

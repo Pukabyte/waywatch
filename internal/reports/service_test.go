@@ -21,6 +21,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 )
@@ -509,15 +510,23 @@ func TestRunHistoryIsBounded(t *testing.T) {
 	if n != runsPerReport {
 		t.Fatalf("runs kept = %d", n)
 	}
-	// Age limit.
-	if _, err := h.db.W.Exec(`UPDATE report_runs SET started_at=?`, h.now.Add(-runMaxAge-time.Hour).UnixMilli()); err != nil {
+	// The age limit is the report_runs retention policy, 180 days by default.
+	pol, ok := retention.Lookup("report_runs")
+	if !ok || pol.DefaultDays != 180 || pol.Fixed {
+		t.Fatalf("report_runs policy = %+v, registered %v", pol, ok)
+	}
+	cutoff := h.now.Add(-180 * 24 * time.Hour).UnixMilli()
+	if _, err := h.db.W.Exec(`UPDATE report_runs SET started_at=? WHERE id IN (SELECT id FROM report_runs ORDER BY id LIMIT 60)`, cutoff-1); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.svc.st.prune(h.ctx, h.now); err != nil {
-		t.Fatal(err)
+	if due, err := pol.Count(h.ctx, h.db.R, cutoff); err != nil || due != 60 {
+		t.Fatalf("due = %d, %v", due, err)
+	}
+	if pruned, err := pol.Prune(h.ctx, h.db.W, cutoff, 1000); err != nil || pruned != 60 {
+		t.Fatalf("pruned = %d, %v", pruned, err)
 	}
 	_ = h.db.R.QueryRow(`SELECT COUNT(*) FROM report_runs`).Scan(&n)
-	if n != 0 {
+	if n != runsPerReport-60 {
 		t.Fatalf("runs after age prune = %d", n)
 	}
 }

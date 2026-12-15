@@ -29,7 +29,6 @@ type Options struct {
 	CatchUp       time.Duration // missed runs younger than this still run late (default 12h)
 	Attempts      int           // delivery attempts per channel for scheduled runs (default 3)
 	MaxConcurrent int           // runs at the same time (default 2)
-	PruneInterval time.Duration // run history pruning (default 1h)
 }
 
 func (o *Options) defaults() {
@@ -44,9 +43,6 @@ func (o *Options) defaults() {
 	}
 	if o.MaxConcurrent <= 0 {
 		o.MaxConcurrent = 2
-	}
-	if o.PruneInterval <= 0 {
-		o.PruneInterval = time.Hour
 	}
 }
 
@@ -354,8 +350,6 @@ func (s *Service) Wait() { s.wg.Wait() }
 func (s *Service) loop(ctx context.Context) {
 	tick := time.NewTicker(s.opts.Tick)
 	defer tick.Stop()
-	prune := time.NewTicker(s.opts.PruneInterval)
-	defer prune.Stop()
 	s.checkDue(ctx)
 	for {
 		select {
@@ -365,10 +359,6 @@ func (s *Service) loop(ctx context.Context) {
 			s.checkDue(ctx)
 		case <-s.wake:
 			s.checkDue(ctx)
-		case <-prune.C:
-			if err := s.st.prune(ctx, s.now()); err != nil && ctx.Err() == nil {
-				s.log.Warn("prune report runs", "err", err)
-			}
 		}
 	}
 }

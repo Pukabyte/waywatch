@@ -85,11 +85,9 @@ func (s Settings) allows(k ActionKind) bool {
 
 const settingsKey = "rules.enforcement"
 
-// Log retention.
-const (
-	logMaxAgeMS = 30 * 24 * 3600 * 1000
-	logMaxRows  = 20000
-)
+// logMaxRows caps the activity log. The age limit is the rule_events
+// retention policy (see retention.go).
+const logMaxRows = 20000
 
 // Store persists rules, the activity log and the enforcement settings.
 type Store struct{ db *database.DB }
@@ -317,10 +315,8 @@ func (s *Store) ListLog(ctx context.Context, f LogFilter) ([]LogEntry, error) {
 	return out, rows.Err()
 }
 
-func (s *Store) prune(ctx context.Context, now int64) error {
-	if _, err := s.db.W.ExecContext(ctx, `DELETE FROM rule_events WHERE ts<?`, now-logMaxAgeMS); err != nil {
-		return err
-	}
+// prune applies the row cap to the activity log.
+func (s *Store) prune(ctx context.Context) error {
 	_, err := s.db.W.ExecContext(ctx, `DELETE FROM rule_events WHERE id <= (SELECT id FROM rule_events ORDER BY id DESC LIMIT 1 OFFSET ?)`, logMaxRows)
 	return err
 }

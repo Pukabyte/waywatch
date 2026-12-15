@@ -47,7 +47,7 @@ type Authorizer interface {
 // Options bounds the engine. Zero values use the defaults.
 type Options struct {
 	EvalInterval  time.Duration // periodic evaluation for time-based conditions (default 15s)
-	PruneInterval time.Duration // activity log pruning (default 1h)
+	PruneInterval time.Duration // activity log row cap (default 1h)
 	ActionTimeout time.Duration // per provider call (default 15s)
 	ActionQueue   int           // pending enforcement jobs (default 64)
 }
@@ -187,7 +187,7 @@ func (e *Engine) loop(ctx context.Context, sub *events.Subscription) {
 			e.refreshServers(ctx)
 			e.evaluate(ctx, e.now())
 		case <-prune.C:
-			if err := e.Store.prune(ctx, e.now().UnixMilli()); err != nil && ctx.Err() == nil {
+			if err := e.Store.prune(ctx); err != nil && ctx.Err() == nil {
 				e.log.Warn("rules: prune activity log", "err", err)
 			}
 		}

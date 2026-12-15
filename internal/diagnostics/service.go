@@ -22,10 +22,7 @@ import (
 // Options tunes the service. Zero values use the defaults.
 type Options struct {
 	SampleFlush        time.Duration // how often transcoder samples are written (default 1m)
-	SampleRetention    time.Duration // diag_play_samples rows (default 180 days)
-	ResultRetention    time.Duration // endpoint test results (default 90 days)
 	ResultsPerEndpoint int           // newest results kept per endpoint (default 50)
-	PruneInterval      time.Duration // default 1h
 	RunCooldown        time.Duration // minimum time between runs of one endpoint (default 30s)
 	MaxConcurrentRuns  int           // endpoint tests running at once (default 2)
 	// SlowSpeed: a transcoder sample below this speed counts as slower
@@ -41,9 +38,6 @@ func (o *Options) defaults() {
 		}
 	}
 	def(&o.SampleFlush, time.Minute)
-	def(&o.SampleRetention, 180*24*time.Hour)
-	def(&o.ResultRetention, 90*24*time.Hour)
-	def(&o.PruneInterval, time.Hour)
 	def(&o.RunCooldown, 30*time.Second)
 	if o.ResultsPerEndpoint <= 0 {
 		o.ResultsPerEndpoint = 50
@@ -86,7 +80,8 @@ func NewService(db *database.DB, hub *events.Hub, srv *servers.Store, log *slog.
 		agg:    map[int64]*sampleAgg{}, running: map[int64]bool{}, lastRun: map[int64]time.Time{}, runSem: make(chan struct{}, opts.MaxConcurrentRuns)}
 }
 
-// Start runs the transcoder sample collector and the retention job.
+// Start runs the transcoder sample collector. Stored samples and results are
+// pruned by the retention job (see retention.go).
 func (s *Service) Start(ctx context.Context) {
 	sub := s.hub.Subscribe(128, func(e events.Event) bool { return e.Topic == events.TopicSessions })
 	s.wg.Add(1)
@@ -95,8 +90,6 @@ func (s *Service) Start(ctx context.Context) {
 		defer sub.Close()
 		flush := time.NewTicker(s.opts.SampleFlush)
 		defer flush.Stop()
-		prune := time.NewTicker(s.opts.PruneInterval)
-		defer prune.Stop()
 		for {
 			select {
 			case <-ctx.Done():
@@ -113,8 +106,6 @@ func (s *Service) Start(ctx context.Context) {
 				}
 			case <-flush.C:
 				s.flush(ctx, false)
-			case <-prune.C:
-				s.prune(ctx)
 			}
 		}
 	}()
@@ -280,21 +271,6 @@ func (s *Service) flush(ctx context.Context, all bool) {
 			sm.LeadSamples, ni(sm.MinLeadMS), nf(sm.MaxCPU), sm.HWAccel, r.id)
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("store transcoder samples", "play_id", r.id, "err", err)
-		}
-	}
-}
-
-func (s *Service) prune(ctx context.Context) {
-	now := s.now().UnixMilli()
-	for _, q := range []struct {
-		sql string
-		arg int64
-	}{
-		{`DELETE FROM diag_play_samples WHERE last_ts<?`, now - s.opts.SampleRetention.Milliseconds()},
-		{`DELETE FROM diag_endpoint_results WHERE ts<?`, now - s.opts.ResultRetention.Milliseconds()},
-	} {
-		if _, err := s.db.W.ExecContext(ctx, q.sql, q.arg); err != nil && ctx.Err() == nil {
-			s.log.Warn("prune diagnostics", "err", err)
 		}
 	}
 }

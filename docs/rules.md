@@ -160,8 +160,10 @@ Every match is written to the activity log with its status:
 
 Each entry lists the matched sessions (no IP addresses) and one result per
 action: `done`, `queued`, `would`, `skipped` or `failed`, with a reason.
-Entries are kept for **30 days** and the log is capped at **20,000 entries**.
-Pruning runs hourly. Deleting a rule keeps its log entries. Accounts limited
+Entries are kept for **30 days** by default and the log is capped at
+**20,000 entries**. The period is the **Rule activity log** retention policy
+(Settings → Privacy & data retention), pruned by the daily retention job;
+the cap is applied hourly. Deleting a rule keeps its log entries. Accounts limited
 to specific servers only see entries for their servers.
 
 ## Permissions

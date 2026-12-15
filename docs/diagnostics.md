@@ -182,14 +182,16 @@ log.
 
 ## Retention
 
-| Table | Kept | Notes |
+| Table | Kept by default | Notes |
 |---|---|---|
-| `diag_play_samples` | 180 days | One row per sampled play. Deleted with its play. |
-| `diag_endpoint_results` | 90 days, and at most the newest 50 per endpoint | Deleted with the endpoint. |
+| `diag_play_samples` | 180 days after the play was last sampled | One row per sampled play. Deleted with its play. |
+| `diag_endpoint_results` | 90 days, and at most the newest 50 per endpoint | Deleted with the endpoint. The 50-result cap applies after every run. |
 | `diag_endpoints` | Until deleted | At most 20 per server. Deleted with the server. |
 
-Pruning runs hourly. The defaults are the `Options` of
-`internal/diagnostics`.
+The two periods are retention policies (**Transcoder samples** and
+**Endpoint test results**): change them under Settings → Privacy & data
+retention. The daily retention job prunes them; see
+[privacy.md](privacy.md#retention).
 
 ## API
 

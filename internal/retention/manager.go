@@ -153,9 +153,10 @@ func (m *Manager) cutoff(days int) int64 {
 	return m.Now().UnixMilli() - int64(days)*DayMS
 }
 
-// due counts what pruning p with days would affect.
+// due counts what pruning p with days would affect. Policies pruned by
+// their owning module have nothing due for this job.
 func (m *Manager) due(ctx context.Context, p Policy, days int) (int64, error) {
-	if days <= 0 {
+	if days <= 0 || p.OwnerPrunes {
 		return 0, nil
 	}
 	return p.Count(ctx, m.db.R, m.cutoff(days))
@@ -275,8 +276,8 @@ type Report struct {
 	Error          string   `json:"error,omitempty"`
 }
 
-// Run prunes every policy with a finite period. trigger is recorded in the
-// report ("schedule" or "manual").
+// Run prunes every policy with a finite period, except those their owning
+// module prunes. trigger is recorded in the report ("schedule" or "manual").
 func (m *Manager) Run(ctx context.Context, trigger string) (*Report, error) {
 	if !m.busy.TryLock() {
 		return nil, ErrRunning
@@ -289,7 +290,7 @@ func (m *Manager) Run(ctx context.Context, trigger string) (*Report, error) {
 	rep := &Report{Trigger: trigger, StartedAt: m.Now().UnixMilli(), Results: []Result{}}
 	for _, p := range Policies() {
 		days, _ := effective(p, choices)
-		if days <= 0 {
+		if days <= 0 || p.OwnerPrunes {
 			continue
 		}
 		res := m.prune(ctx, p, days)

@@ -182,7 +182,7 @@ duration, period, time zone, who sent it and the result per channel.
 | Reports | 50 |
 | Channels per report | 20 |
 | Servers per report | 100 |
-| Runs | The latest 100 per report, and none older than 180 days. Pruned after every run and hourly. Deleting a report deletes its runs. |
+| Runs | The latest 100 per report (applied after every run), and none older than the **Report run history** retention period (180 days by default; Settings → Privacy & data retention, pruned by the daily retention job). Deleting a report deletes its runs. |
 
 Runs that were still `running` when Waywatch stopped are marked `failed` when it
 starts again.
