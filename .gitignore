@@ -13,5 +13,8 @@ secret.key
 frontend/node_modules/
 frontend/.svelte-kit/
 frontend/build/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
 coverage.out
 .DS_Store
