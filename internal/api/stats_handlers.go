@@ -292,9 +292,9 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer rows.Close()
-	showIP := p.Can(auth.PermUsersViewIP)
+	ip := s.ipView(r)
 	for rows.Next() {
-		h, err := scanHistory(rows, showIP)
+		h, err := scanHistory(rows, ip)
 		if err != nil {
 			return err
 		}

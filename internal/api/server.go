@@ -24,6 +24,8 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
+	"github.com/TaakoOfficial/waywatch/internal/privacy"
+	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
@@ -39,6 +41,8 @@ type Deps struct {
 	Tracker   *sessions.Tracker
 	Hub       *events.Hub
 	Notify    *notify.Service
+	Privacy   *privacy.Service   // created from DB when nil
+	Retention *retention.Manager // created from DB when nil
 	Log       *slog.Logger
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
@@ -57,6 +61,12 @@ type Server struct {
 
 // New builds the handler with every route registered.
 func New(d Deps) *Server {
+	if d.Privacy == nil {
+		d.Privacy = privacy.New(d.DB)
+	}
+	if d.Retention == nil {
+		d.Retention = retention.NewManager(d.DB, d.Log)
+	}
 	s := &Server{Deps: d, mux: http.NewServeMux(), loginLimiter: newRateLimiter(10, time.Minute),
 		notifyTestLimiter: newRateLimiter(6, time.Minute), cop: http.NewCrossOriginProtection()}
 	if d.Config.BaseURL != "" {

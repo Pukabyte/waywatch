@@ -21,7 +21,9 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
+	"github.com/TaakoOfficial/waywatch/internal/privacy"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
+	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -82,7 +84,11 @@ func run() error {
 	authSvc := auth.NewService(db, box)
 	srvStore := servers.NewStore(db, box)
 	srvStore.Version = version
-	tracker := sessions.NewTracker(srvStore, sessions.NewStore(db), hub, log, sessions.DefaultConfig(), cfg.PollInterval, cfg.MaxConcurrentPolls)
+	privacySvc := privacy.New(db)
+	sessStore := sessions.NewStore(db)
+	sessStore.AddressFilter = privacySvc.IngestAddress // IP storage setting
+	tracker := sessions.NewTracker(srvStore, sessStore, hub, log, sessions.DefaultConfig(), cfg.PollInterval, cfg.MaxConcurrentPolls)
+	retentionMgr := retention.NewManager(db, log)
 
 	backups := backup.New(db, cfg.BackupDir())
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
@@ -92,7 +98,7 @@ func run() error {
 		return err
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: analytics.New(db), Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
-		Version: version, UI: ui, StartedAt: started})
+		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// The notifier subscribes to the hub before the tracker publishes.
@@ -106,6 +112,7 @@ func run() error {
 		return err
 	}
 	go housekeeping(workCtx, log, authSvc)
+	go retentionMgr.Schedule(workCtx, 15*time.Minute, 24*time.Hour)
 	go backups.Schedule(workCtx, 24*time.Hour, func(err error) { log.Error("automatic backup failed", "err", err) })
 
 	srv := &http.Server{

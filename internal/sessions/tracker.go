@@ -321,6 +321,11 @@ func (w *worker) poll(ctx context.Context) time.Duration {
 	}
 
 	w.failures = 0
+	if f := w.t.store.AddressFilter; f != nil {
+		for i := range sessions {
+			sessions[i].RemoteAddress = f(sessions[i].RemoteAddress)
+		}
+	}
 	changes := w.machine.Observe(now, sessions)
 	if aerr := w.t.store.Apply(ctx, w.id, changes); aerr != nil {
 		log.Error("persist plays", "err", aerr)
