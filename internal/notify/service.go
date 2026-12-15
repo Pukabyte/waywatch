@@ -37,6 +37,29 @@ type Options struct {
 	// (default 2m); negative disables the checker.
 	TLSCheckDelay    time.Duration
 	TLSCheckInterval time.Duration // default 12h
+	// Maintenance, when set, suppresses server offline and restored
+	// notifications (and escalations) while a maintenance window covers
+	// the server. Suppressed decisions are logged with reason maintenance.
+	Maintenance MaintenanceChecker
+}
+
+// MaintenanceChecker reports whether an administrator-defined maintenance
+// window covers a server at a given time. It is called from the event loop,
+// so it must be fast and safe for concurrent use.
+type MaintenanceChecker interface {
+	InMaintenance(serverID int64, at time.Time) bool
+}
+
+// inMaintenance reports whether ev is an availability notification for a
+// server under maintenance.
+func (s *Service) inMaintenance(ev *Event, at time.Time) bool {
+	if s.opts.Maintenance == nil || ev.ServerID == 0 || ev.Test || ev.Sample {
+		return false
+	}
+	if ev.Trigger != TrigServerOffline && ev.Trigger != TrigServerRestored {
+		return false
+	}
+	return s.opts.Maintenance.InMaintenance(ev.ServerID, at)
 }
 
 func (o *Options) defaults() {
@@ -483,8 +506,13 @@ func serverAllowed(r *Rule, id int64) bool {
 // match runs ev through every enabled rule of its trigger.
 func (s *Service) match(ctx context.Context, ev *Event) {
 	cfg := s.cfg.Load()
+	maintenance := s.inMaintenance(ev, ev.At)
 	for _, r := range cfg.rules[ev.Trigger] {
 		if !r.Enabled || !serverAllowed(r, ev.ServerID) || !r.Conditions.match(ev) {
+			continue
+		}
+		if maintenance {
+			s.logDecision(ctx, r, nil, ev, StatusSuppressed, "maintenance", false)
 			continue
 		}
 		s.fire(ctx, r, ev)
@@ -532,6 +560,12 @@ func (s *Service) checkEscalations(ctx context.Context) {
 		delete(s.st.escalations, k)
 		r := cfg.byID[k.rule]
 		if r == nil || !r.Enabled || r.Escalation == nil || s.st.status[k.server] != "offline" {
+			continue
+		}
+		if s.inMaintenance(p.ev, now) {
+			esc := *p.ev
+			esc.Escalation = true
+			s.logDecision(ctx, r, nil, &esc, StatusSuppressed, "maintenance", true)
 			continue
 		}
 		ev := *p.ev

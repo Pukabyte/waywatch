@@ -21,6 +21,11 @@ const (
 	TopicDeviceNew    = "device.new"     // a client device seen for the first time in playback
 	TopicServerTLS    = "server.tls"     // result of a TLS certificate check of an https server URL
 	TopicNotification = "notification"   // a new in-application notification
+	TopicIncident     = "incident"       // an incident was opened, updated, resolved or reopened
+	// TopicAvailability carries availability verdicts from sources other
+	// than Waywatch's own polls (remote probes, host agents). The payload
+	// is incidents.Observation.
+	TopicAvailability = "availability.observation"
 )
 
 // Event is one published message.
