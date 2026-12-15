@@ -382,7 +382,7 @@ func TestStatusPageNeverLeaksInternals(t *testing.T) {
 	if _, err := h.s.CreateManual(h.ctx, CreateInput{Title: "seedbox", Body: "media.internal.example", Public: true, PublicTitle: "Seedbox down", ServerIDs: []int64{h.other}}, "admin"); err != nil {
 		t.Fatal(err)
 	}
-	pub, err := h.s.CreateManual(h.ctx, CreateInput{Title: "internal title", Body: "Streams may be slow tonight.", Public: true, PublicTitle: "Slow streaming", Severity: SevMinor}, "admin")
+	pub, err := h.s.CreateManual(h.ctx, CreateInput{Title: "internal title", Body: "Streams may be slow tonight.", Public: true, BodyPublic: true, PublicTitle: "Slow streaming", Severity: SevMinor}, "admin")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -407,6 +407,9 @@ func TestStatusPageNeverLeaksInternals(t *testing.T) {
 	}
 	if len(doc.Active) != 2 {
 		t.Fatalf("active incidents: %s", text)
+	}
+	if !strings.Contains(text, "Streams may be slow tonight.") {
+		t.Errorf("public opening message missing: %s", text)
 	}
 	for _, in := range doc.Active {
 		for _, u := range in.Updates {

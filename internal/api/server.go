@@ -22,7 +22,9 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/backup"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -43,6 +45,10 @@ type Deps struct {
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
 	StartedAt time.Time
+
+	// Incidents and Diagnostics may be nil in tests that do not use them.
+	Incidents   *incidents.Service
+	Diagnostics *diagnostics.Service
 }
 
 // Server is the HTTP handler.

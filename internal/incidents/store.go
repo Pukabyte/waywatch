@@ -303,7 +303,11 @@ type CreateInput struct {
 	Body        string  `json:"body"` // first timeline entry
 	Public      bool    `json:"public"`
 	PublicTitle string  `json:"public_title"`
-	StartedAt   int64   `json:"started_at"` // 0 = now
+	// BodyPublic publishes the first timeline entry too. It is separate
+	// from Public so that marking an incident public never publishes an
+	// internal note by accident.
+	BodyPublic bool  `json:"body_public"`
+	StartedAt  int64 `json:"started_at"` // 0 = now
 }
 
 func (in *CreateInput) validate(now int64) error {
@@ -358,7 +362,7 @@ func (s *Store) CreateManual(ctx context.Context, in CreateInput, author string,
 		if body == "" {
 			body = "Incident opened."
 		}
-		return insertUpdate(ctx, tx, id, in.StartedAt, UpdOpened, author, body, in.Public, nil)
+		return insertUpdate(ctx, tx, id, in.StartedAt, UpdOpened, author, body, in.Public && in.BodyPublic, nil)
 	})
 	return id, err
 }

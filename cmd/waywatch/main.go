@@ -19,7 +19,9 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/backup"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
 	"github.com/TaakoOfficial/waywatch/internal/security"
@@ -85,14 +87,16 @@ func run() error {
 	tracker := sessions.NewTracker(srvStore, sessions.NewStore(db), hub, log, sessions.DefaultConfig(), cfg.PollInterval, cfg.MaxConcurrentPolls)
 
 	backups := backup.New(db, cfg.BackupDir())
-	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
+	incidentSvc := incidents.NewService(db, hub, srvStore, log, incidents.Options{})
+	diagSvc := diagnostics.NewService(db, hub, srvStore, log, version, diagnostics.Options{})
+	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
 		return err
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: analytics.New(db), Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
-		Version: version, UI: ui, StartedAt: started})
+		Incidents: incidentSvc, Diagnostics: diagSvc, Version: version, UI: ui, StartedAt: started})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// The notifier subscribes to the hub before the tracker publishes.
@@ -100,9 +104,17 @@ func run() error {
 		cancelWork()
 		return err
 	}
+	if err := incidentSvc.Start(workCtx); err != nil {
+		cancelWork()
+		notifier.Wait()
+		return err
+	}
+	diagSvc.Start(workCtx)
 	if err := tracker.Start(workCtx); err != nil {
 		cancelWork()
 		notifier.Wait()
+		incidentSvc.Wait()
+		diagSvc.Wait()
 		return err
 	}
 	go housekeeping(workCtx, log, authSvc)
@@ -129,6 +141,8 @@ func run() error {
 		cancelWork()
 		tracker.Wait()
 		notifier.Wait()
+		incidentSvc.Wait()
+		diagSvc.Wait()
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -140,6 +154,8 @@ func run() error {
 		cancelWork()
 		tracker.Wait()
 		notifier.Wait()
+		incidentSvc.Wait()
+		diagSvc.Wait()
 	}
 	log.Info("stopped")
 	return nil
