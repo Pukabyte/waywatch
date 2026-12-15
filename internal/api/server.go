@@ -23,6 +23,8 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/integrations"
+	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -43,6 +45,10 @@ type Deps struct {
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
 	StartedAt time.Time
+
+	// Integrations runs external integration checks; Metrics renders /metrics.
+	Integrations *integrations.Manager
+	Metrics      *metrics.Collector
 }
 
 // Server is the HTTP handler.
@@ -53,12 +59,17 @@ type Server struct {
 	// notifyTestLimiter bounds test messages per channel.
 	notifyTestLimiter *rateLimiter
 	cop               *http.CrossOriginProtection
+
+	// integrationLimiter bounds integration tests and manual checks per
+	// account; metricsLimiter bounds scrapes per client IP.
+	integrationLimiter, metricsLimiter *rateLimiter
 }
 
 // New builds the handler with every route registered.
 func New(d Deps) *Server {
 	s := &Server{Deps: d, mux: http.NewServeMux(), loginLimiter: newRateLimiter(10, time.Minute),
-		notifyTestLimiter: newRateLimiter(6, time.Minute), cop: http.NewCrossOriginProtection()}
+		notifyTestLimiter: newRateLimiter(6, time.Minute), cop: http.NewCrossOriginProtection(),
+		integrationLimiter: newRateLimiter(30, time.Minute), metricsLimiter: newRateLimiter(120, time.Minute)}
 	if d.Config.BaseURL != "" {
 		_ = s.cop.AddTrustedOrigin(strings.TrimRight(d.Config.BaseURL, "/"))
 	}

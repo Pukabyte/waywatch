@@ -1,0 +1,13 @@
+# HELP monitor_cert_days_remaining The number of days remaining until the certificate expires
+# TYPE monitor_cert_days_remaining gauge
+monitor_cert_days_remaining{monitor_id="3",monitor_name="Jellyfin",monitor_type="http",monitor_url="https://jf.example.com",monitor_hostname="null",monitor_port="null"} 41
+# HELP monitor_status Monitor Status (1 = UP, 0= DOWN, 2= PENDING, 3= MAINTENANCE)
+# TYPE monitor_status gauge
+monitor_status{monitor_id="1",monitor_name="Media",monitor_type="group",monitor_url="https://",monitor_hostname="null",monitor_port="null"} 0
+monitor_status{monitor_id="3",monitor_name="Jellyfin",monitor_type="http",monitor_url="https://jf.example.com",monitor_hostname="null",monitor_port="null"} 1
+monitor_status{monitor_id="4",monitor_name="Sonarr",monitor_type="http",monitor_url="http://192.168.1.10:8989",monitor_hostname="null",monitor_port="null"} 1
+monitor_status{monitor_id="5",monitor_name="NAS",monitor_type="ping",monitor_url="https://",monitor_hostname="192.168.1.2",monitor_port="null"} 0
+monitor_status{monitor_id="6",monitor_name="Backup",monitor_type="http",monitor_url="http://192.168.1.3",monitor_hostname="null",monitor_port="null"} 3
+# HELP monitor_response_time Monitor Response Time (ms)
+# TYPE monitor_response_time gauge
+monitor_response_time{monitor_id="3",monitor_name="Jellyfin",monitor_type="http",monitor_url="https://jf.example.com",monitor_hostname="null",monitor_port="null"} 87

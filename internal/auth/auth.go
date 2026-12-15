@@ -41,6 +41,9 @@ const (
 	PermSettingsManage      Permission = "settings.manage"
 	PermAccountsManage      Permission = "accounts.manage"
 	PermAuditView           Permission = "audit.view"
+	PermMetricsView         Permission = "metrics.view"
+	PermIntegrationsView    Permission = "integrations.view"
+	PermIntegrationsManage  Permission = "integrations.manage"
 )
 
 // AllPermissions lists every grantable permission with a description.
@@ -67,6 +70,9 @@ var AllPermissions = []struct {
 	{PermSettingsManage, "Manage application settings and backups"},
 	{PermAccountsManage, "Manage Waywatch accounts and roles"},
 	{PermAuditView, "View the audit log"},
+	{PermMetricsView, "Scrape the Prometheus metrics endpoint"},
+	{PermIntegrationsView, "View external integrations and their status"},
+	{PermIntegrationsManage, "Add, edit and remove external integrations"},
 }
 
 // ValidPermission reports whether p is a known permission.
