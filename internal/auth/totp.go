@@ -169,14 +169,14 @@ func (s *Service) CompleteMFA(ctx context.Context, sessionToken, code string) (*
 	return s.SessionPrincipal(ctx, sessionToken)
 }
 
+// recordFailure counts a failed password or second-factor attempt and locks
+// the account once LockAfter failures accumulate. The count is incremented
+// and checked in one statement, so concurrent attempts cannot all read the
+// same count and slip past the threshold.
 func (s *Service) recordFailure(ctx context.Context, accountID int64) {
-	var failed int
-	_ = s.db.R.QueryRowContext(ctx, `SELECT failed_logins FROM accounts WHERE id=?`, accountID).Scan(&failed)
-	failed++
-	var lock any
-	if failed >= s.LockAfter {
-		lock = database.NowMS() + s.LockFor.Milliseconds()
-		failed = 0
-	}
-	_, _ = s.db.W.ExecContext(ctx, `UPDATE accounts SET failed_logins=?, locked_until=? WHERE id=?`, failed, lock, accountID)
+	now := database.NowMS()
+	_, _ = s.db.W.ExecContext(ctx, `UPDATE accounts SET
+		locked_until = CASE WHEN failed_logins+1 >= ? THEN ? ELSE locked_until END,
+		failed_logins = CASE WHEN failed_logins+1 >= ? THEN 0 ELSE failed_logins+1 END
+		WHERE id=?`, s.LockAfter, now+s.LockFor.Milliseconds(), s.LockAfter, accountID)
 }

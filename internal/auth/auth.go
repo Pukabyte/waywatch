@@ -291,11 +291,10 @@ func (s *Service) Login(ctx context.Context, username, password, ip, userAgent s
 		id             int64
 		hash           string
 		disabled, totp bool
-		failed         int
 		lockedUntil    sql.NullInt64
 	)
-	err := s.db.R.QueryRowContext(ctx, `SELECT id,password_hash,disabled,totp_enabled,failed_logins,locked_until
-		FROM accounts WHERE username=?`, username).Scan(&id, &hash, &disabled, &totp, &failed, &lockedUntil)
+	err := s.db.R.QueryRowContext(ctx, `SELECT id,password_hash,disabled,totp_enabled,locked_until
+		FROM accounts WHERE username=?`, username).Scan(&id, &hash, &disabled, &totp, &lockedUntil)
 	if errors.Is(err, sql.ErrNoRows) {
 		security.BurnPasswordCheck(ctx, password)
 		return "", nil, ErrInvalidCredentials
@@ -313,13 +312,7 @@ func (s *Service) Login(ctx context.Context, username, password, ip, userAgent s
 		return "", nil, err
 	}
 	if !ok {
-		failed++
-		var lock any
-		if failed >= s.LockAfter {
-			lock = now + s.LockFor.Milliseconds()
-			failed = 0
-		}
-		_, _ = s.db.W.ExecContext(ctx, `UPDATE accounts SET failed_logins=?, locked_until=? WHERE id=?`, failed, lock, id)
+		s.recordFailure(ctx, id)
 		return "", nil, ErrInvalidCredentials
 	}
 	if disabled {
