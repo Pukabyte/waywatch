@@ -16,6 +16,7 @@ All notable changes are documented here. The project follows
 - Two-factor sign-in with TOTP and one-time recovery codes.
 - Backups: daily automatic and manual online backups with an integrity check, retention of 7 automatic backups, and offline `waywatch restore`.
 - Web interface embedded in the binary: setup wizard, overview, live activity, history with export, analytics, users, libraries, devices, servers and settings, with dark and light themes. Installable as a PWA; API responses are never cached offline.
+- Notifications page (rules, channels with test sends, template preview, delivery log, inbox) and a live notification bell in the header.
 - Release workflow: tagged versions publish binaries with checksums to GitHub Releases and a multi-arch image to `ghcr.io/taakoofficial/waywatch`.
 - Docker image (distroless, non-root), Compose file, Makefile and CI workflow for GitHub and Forgejo Actions.
 - Notifications:

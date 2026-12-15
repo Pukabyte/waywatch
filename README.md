@@ -98,7 +98,7 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested and smoke-tested in a browser; no end-to-end test suite yet |
 | Backups (scheduled and manual, verified) and offline restore | Implemented, tested |
 | Two-factor sign-in (TOTP, recovery codes) | Implemented, tested |
-| Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Backend and API implemented, tested against local test servers; **live service verification pending**; settings UI in development |
+| Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Implemented (rules, channels, templates with preview, delivery log, in-app inbox); tested against local test servers; **live service verification pending** |
 | Reports, history imports | Planned (Phase 3) |
 | Agents, probes, diagnostics, incidents | Planned (Phase 4) |
 | Integrations, Prometheus, status page, rules | Planned (Phase 5) |
