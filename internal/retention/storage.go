@@ -16,7 +16,8 @@ type TableRows struct {
 
 // Storage describes the database file.
 type Storage struct {
-	// DatabaseBytes is the size of the main database file.
+	// DatabaseBytes is the size of the database (page count x page size),
+	// including changes not yet checkpointed from the write-ahead log.
 	DatabaseBytes int64 `json:"database_bytes"`
 	// WALBytes is the size of the write-ahead log (folded back into the
 	// database at checkpoints).
@@ -48,10 +49,9 @@ func (m *Manager) Storage(ctx context.Context) (*Storage, error) {
 	st.DatabaseBytes = pageSize * pages
 	st.FreeBytes = pageSize * free
 	st.AutoVacuum = map[int64]string{0: "none", 1: "full", 2: "incremental"}[mode]
+	// DatabaseBytes is the logical size (pages), which includes changes still
+	// in the write-ahead log; the file on disk catches up at checkpoints.
 	if path := m.dbPath(ctx); path != "" {
-		if fi, err := os.Stat(path); err == nil {
-			st.DatabaseBytes = fi.Size()
-		}
 		if fi, err := os.Stat(path + "-wal"); err == nil {
 			st.WALBytes = fi.Size()
 		}

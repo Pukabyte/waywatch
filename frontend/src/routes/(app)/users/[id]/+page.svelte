@@ -27,6 +27,7 @@
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import Poster from '#lib/components/Poster.svelte';
+	import ForgetUserDialog from '#lib/components/privacy/ForgetUserDialog.svelte';
 
 	const id = $derived(page.params.id ?? '');
 	const profile = new Async<UserProfile>();
@@ -44,6 +45,7 @@
 	const p = $derived(profile.data);
 	const maxDevice = $derived(Math.max(1, ...(p?.devices ?? []).map((d) => d.plays)));
 	const maxClient = $derived(Math.max(1, ...(p?.clients ?? []).map((c) => c.plays)));
+	let forgetOpen = $state(false);
 	const historyHref = $derived(
 		p ? resolve('history') + `?user_id=${p.user.id}&user_name=${encodeURIComponent(p.user.name)}` : resolve('history')
 	);
@@ -84,6 +86,11 @@
 		{#snippet actions()}
 			{#if can('history.view')}
 				<a class="btn" href={historyHref}><Icon name="history" size={14} /> All history for this user</a>
+			{/if}
+			{#if can('history.delete')}
+				<button type="button" class="btn" onclick={() => (forgetOpen = true)}>
+					<Icon name="trash" size={14} /> Forget user…
+				</button>
 			{/if}
 		{/snippet}
 	</PageHeader>
@@ -195,4 +202,13 @@
 			</div>
 		{/if}
 	</section>
+	{#if can('history.delete')}
+		<ForgetUserDialog
+			bind:open={forgetOpen}
+			userId={p.user.id}
+			userName={p.user.name}
+			serverName={p.user.server_name}
+			onforgotten={load}
+		/>
+	{/if}
 {/if}

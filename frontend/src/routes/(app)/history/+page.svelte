@@ -7,6 +7,7 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { directory, scope } from '#lib/directory.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
+	import { can } from '#lib/session.svelte.ts';
 	import { fromDateInput } from '#lib/stats.ts';
 	import {
 		formatDateTime,
@@ -26,6 +27,7 @@
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import HistoryDetail from '#lib/components/HistoryDetail.svelte';
+	import DeleteHistoryDialog from '#lib/components/privacy/DeleteHistoryDialog.svelte';
 
 	const LIMIT = 50;
 	const FILTER_KEYS = ['provider', 'user_id', 'user_name', 'type', 'method', 'outcome', 'from', 'to', 'q', 'sort'] as const;
@@ -130,6 +132,8 @@
 		search = '';
 		void goto(resolve('history'), { replace: true, reset: false });
 	}
+	let deleteOpen = $state(false);
+
 	const OUTCOME_CLS: Record<string, string> = {
 		completed: 'text-ok',
 		abandoned: 'text-muted',
@@ -147,6 +151,11 @@
 		<a class="btn btn-sm" href="/api/v1/history/export?format=json{exportQuery ? '&' + exportQuery.slice(1) : ''}" download>
 			<Icon name="download" size={14} /> JSON
 		</a>
+		{#if can('history.delete')}
+			<button type="button" class="btn btn-sm" onclick={() => (deleteOpen = true)}>
+				<Icon name="trash" size={14} /> Delete…
+			</button>
+		{/if}
 	{/snippet}
 </PageHeader>
 
@@ -307,3 +316,14 @@
 </section>
 
 <HistoryDetail playId={f.play} onclose={closePlay} ondeleted={() => load()} />
+{#if can('history.delete')}
+	<DeleteHistoryDialog
+		bind:open={deleteOpen}
+		serverId={scope.serverId}
+		userId={f.user_id ? Number(f.user_id) : null}
+		userName={f.user_name}
+		from={f.from}
+		to={f.to}
+		ondeleted={() => load()}
+	/>
+{/if}

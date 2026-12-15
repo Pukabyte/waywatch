@@ -1,0 +1,186 @@
+# Privacy and data retention
+
+Waywatch records what people watch on your media servers. This page lists
+what it stores, where, how long it keeps it, and how to delete it.
+
+Everything here is under **Settings → Privacy & data retention** (needs the
+`settings.manage` permission). The setup wizard asks for the IP choices once
+and links here for the rest.
+
+## No external telemetry
+
+Waywatch sends nothing to anyone except the media servers and notification
+channels you configure. There is no usage reporting, crash reporting or update
+check. It does no **geolocation**: it never looks up where an IP address is,
+neither in a local database nor with an outside service. (The
+`users.view_ip` permission is described as covering IP addresses and
+locations; Waywatch has no locations to show.)
+
+## What is stored, and where
+
+Everything lives in one SQLite database, `waywatch.db`, in the data directory
+(`/data` in the container). Backups are copies of that file in `backups/`.
+
+| Data | Table | Contains |
+| --- | --- | --- |
+| Playback history | `plays` | Who played what, when, on which device and client, how (direct play, transcode), progress, and the client IP address the media server reported |
+| Event timelines | `play_events` | Start, pause, resume, seek, stop and similar events of each play |
+| Media users | `media_users` | Each server's user accounts: id, name, admin and disabled flags, first and last seen |
+| Devices | `devices` | Client devices: name, client, version, last user. No IP addresses |
+| Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
+| Reachability | `server_checks` | One row per poll of each server: success and latency |
+| Notifications | `notification_deliveries`, `notifications_inapp` | Delivery log and inbox. Message text can include user names and titles |
+| Waywatch accounts | `accounts`, `auth_sessions`, `api_tokens` | Local accounts (Argon2id password hashes), sign-ins with their IP address and browser, hashed API tokens |
+| Audit log | `audit_log` | Administrative actions with the account and IP address that made them |
+| Settings | `settings` | Privacy and retention choices |
+
+Media server API keys and notification secrets are encrypted with
+`secret.key`, which is never in the database or in backups.
+
+## IP addresses
+
+Media servers report the address each viewer connects from. Two settings
+control it:
+
+**Storage** (applied as each address arrives, before it is stored or shown live):
+
+| Setting | Stored |
+| --- | --- |
+| Full address (default) | The address as the media server reported it |
+| Network only | The /24 network for IPv4 or the /48 network for IPv6, e.g. `203.0.113.0/24` |
+| Do not store | Nothing |
+
+Local-or-remote is decided by the adapter from the full address before this
+step, so it stays accurate in every mode. Changing the setting affects new and
+ongoing plays; addresses already stored keep their form until the IP
+retention period clears them.
+
+**Masking** (applied in every API response for accounts and API tokens
+without `users.view_ip`):
+
+| Setting | Shown |
+| --- | --- |
+| Hidden (default) | Nothing |
+| Network only | The /24 or /48 network, never the full address |
+
+Masking covers every place an address appears: the live sessions list, the
+live event stream (SSE), history lists and detail, CSV and JSON exports, user
+profiles and the audit log. The built-in `viewer` role does not have
+`users.view_ip`; `admin` and `operator` do.
+
+## Retention
+
+A retention job runs 15 minutes after start-up and then daily. It removes
+expired rows in batches of 1 000, pausing between batches, so history writes
+never wait long. Defaults never delete playback history: upgrading Waywatch
+does not remove anything you have not chosen to remove.
+
+| Policy | Default | Limits | What happens |
+| --- | --- | --- | --- |
+| Playback history | Forever | ≥ 1 day | Finished plays older than the period are deleted with their timelines. Statistics no longer count them. Plays in progress are never touched |
+| Playback event timelines | Forever | ≥ 1 day | Timeline events are deleted; the plays and their totals stay |
+| IP addresses | Forever | ≥ 1 day | Addresses on finished plays, audit log entries and sign-in sessions are blanked; the rows stay |
+| Server reachability checks | 90 days | ≥ 1 day | Deleted. The uptime summary looks back at most 90 days |
+| Library size snapshots | Forever | ≥ 1 day | Deleted |
+| Audit log | Forever | ≥ 30 days | Deleted |
+| Notification delivery log | 30 days | 1–30 days | Deleted. The notification engine also prunes it hourly to 30 days and 10 000 entries |
+| In-app notifications | 90 days | 1–90 days | Deleted. The notification engine also prunes it hourly to 90 days and 2 000 notifications |
+| Sign-in sessions | 30 days (fixed) | — | A sign-in lasts at most 30 days, or 7 days unused; expired ones are removed hourly |
+
+The age of a play is its start time. A row exactly at the cutoff is kept.
+
+**Shortening a period never deletes anything silently.** The settings page
+shows how many rows each change would remove. If a shorter period would
+remove existing rows, saving requires an explicit confirmation (the API
+answers `409 confirmation_required` with the counts until the request
+carries `confirm: true`). The rows are then removed at the next run, or
+right away with **Run now**. Every change and every manual run is recorded in
+the audit log.
+
+### Disk space
+
+SQLite keeps freed pages inside the file and reuses them for new rows, so
+pruning stops the database from growing but does not shrink the file.
+**Compact database** rewrites the file without its free space (`VACUUM`) and
+switches it to incremental auto-vacuum; from then on every retention run gives
+freed space back to the disk. Compacting pauses history writes while it runs
+(seconds for small databases, minutes for very large ones) and needs free disk
+space up to the size of the database. It deletes nothing.
+
+## Deleting history
+
+All deletions need the `history.delete` permission, are previewed before they
+run, and are recorded in the audit log.
+
+- **One play:** open it in History and delete it.
+- **Selected history:** History → **Delete…** (or Settings → Privacy & data
+  retention → Delete history). Choose any combination of server, user (taken
+  from the History filter) and date range, count the matching plays, confirm.
+  If the matching history changed between the count and the confirmation,
+  nothing is deleted and the new count is shown.
+- **Forget a user:** open the user's profile → **Forget user…** and type
+  their name. This deletes their finished plays with timelines and IP
+  addresses, and devices that only they used. It does not touch their account
+  on the media server. Waywatch keeps the user entry itself (so the next
+  inventory sync does not announce them as a new user) and records new
+  playback as usual. A removed device that is used again appears as a new
+  device. Notification texts already delivered are not changed.
+
+Plays still in progress are never deleted; delete again once they finish.
+Backups made before a deletion still contain the deleted data: delete or
+replace those backups as well if the data must be gone everywhere.
+
+## API
+
+| Endpoint | Permission |
+| --- | --- |
+| `GET/PATCH /api/v1/privacy/settings` | `settings.manage` |
+| `GET /api/v1/privacy/storage`, `POST /api/v1/privacy/storage/compact` | `settings.manage` |
+| `GET/PATCH /api/v1/retention`, `POST /api/v1/retention/preview`, `POST /api/v1/retention/run` | `settings.manage` |
+| `POST /api/v1/privacy/history/preview`, `POST /api/v1/privacy/history/delete` | `history.delete` |
+| `GET/POST /api/v1/privacy/users/{id}/forget` | `history.delete` |
+
+The OpenAPI document at `/api/v1/openapi.json` describes the parameters.
+
+## For developers: retention policies
+
+Any module that stores data with a lifetime registers a policy in
+`internal/retention` from an `init` function. The settings page, previews,
+confirmation and the daily job pick it up automatically.
+
+```go
+import "github.com/TaakoOfficial/waywatch/internal/retention"
+
+func init() {
+	retention.Register(retention.Policy{
+		Key:         "incidents",           // stable; stored in settings
+		Label:       "Incidents",
+		Description: "Resolved incidents and their timelines.",
+		Group:       "Monitoring",          // UI grouping
+		DefaultDays: 0,                     // 0 = keep forever
+		Table:       "incidents",           // rows of Table whose
+		Column:      "resolved_at",         // Column (Unix ms) is older
+		Where:       "resolved_at IS NOT NULL", // optional extra condition
+	})
+}
+```
+
+For anything that is not "delete rows older than X", set `Count` and `Prune`
+instead of `Table`/`Column`:
+
+- `Count(ctx, readDB, cutoffMS)` returns how many rows a run would affect.
+- `Prune(ctx, writeDB, cutoffMS, limit)` affects at most `limit` rows in one
+  short statement and returns how many it affected; it is called until it
+  returns fewer than `limit`.
+
+Other fields: `Unit` (what is counted, e.g. `"plays"`), `Action` (`"delete"`
+or `"clear"`), `MinDays`, `MaxDays` (set when the module enforces its own
+ceiling; "forever" is then not offered), `Fixed` (shown but not adjustable)
+and `Note`. Prefer `DefaultDays: 0` unless the data is high-volume and
+short-lived: a finite default deletes existing data on upgrade without the
+confirmation step. Add an index on the age column (a partial index if only
+some rows qualify) so each batch is cheap.
+
+Code that writes client IP addresses from somewhere other than the session
+tracker (for example a history importer) should pass them through
+`privacy.Service.IngestAddress` so the storage setting applies.
