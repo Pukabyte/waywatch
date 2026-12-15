@@ -19,7 +19,7 @@ type route struct {
 func P(p ...auth.Permission) []auth.Permission { return p }
 
 func (s *Server) table() []route {
-	return []route{
+	return append([]route{
 		{"GET", "/api/v1/health", "System", "Health status and version", true, nil, s.health},
 		{"GET", "/api/v1/setup/status", "Setup", "Whether first-run setup is required", true, nil, s.setupStatus},
 		{"POST", "/api/v1/setup/admin", "Setup", "Create the first administrator (only before any account exists)", true, nil, s.setupAdmin},
@@ -98,7 +98,7 @@ func (s *Server) table() []route {
 		{"DELETE", "/api/v1/backups/{name}", "Backups", "Delete a backup file", false, P(auth.PermSettingsManage), s.deleteBackup},
 
 		{"GET", "/api/v1/openapi.json", "System", "This OpenAPI document", false, nil, s.openapi},
-	}
+	}, s.reportRoutes()...)
 }
 
 func (s *Server) routes() {

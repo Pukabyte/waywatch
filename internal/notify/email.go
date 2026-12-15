@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime"
+	"mime/multipart"
 	"mime/quotedprintable"
 	"net"
 	"net/http"
@@ -129,19 +132,104 @@ func (d *emailDriver) message(r *Rendered, from *mail.Address, to []*mail.Addres
 	fmt.Fprintf(&b, "Date: %s\r\n", now().Format(time.RFC1123Z))
 	fmt.Fprintf(&b, "Message-ID: <%s@%s>\r\n", security.RandomToken(12), domain)
 	b.WriteString("MIME-Version: 1.0\r\n")
+	b.WriteString("Auto-Submitted: auto-generated\r\n")
+	if r.html != "" {
+		if err := d.writeAlternative(&b, r); err != nil {
+			return nil, err
+		}
+		return b.Bytes(), nil
+	}
 	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
 	b.WriteString("Content-Transfer-Encoding: quoted-printable\r\n")
-	b.WriteString("Auto-Submitted: auto-generated\r\n")
 	b.WriteString("\r\n")
-	qp := quotedprintable.NewWriter(&b)
-	body := strings.ReplaceAll(d.textBody(r), "\r\n", "\n")
-	if _, err := qp.Write([]byte(strings.ReplaceAll(body, "\n", "\r\n"))); err != nil {
-		return nil, err
-	}
-	if err := qp.Close(); err != nil {
+	if err := writeQP(&b, d.textBody(r)); err != nil {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// writeQP writes s quoted-printable encoded with CRLF line endings.
+func writeQP(w io.Writer, s string) error {
+	qp := quotedprintable.NewWriter(w)
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	if _, err := qp.Write([]byte(strings.ReplaceAll(s, "\n", "\r\n"))); err != nil {
+		return err
+	}
+	return qp.Close()
+}
+
+// writeAlternative writes a multipart/alternative body (text, then HTML).
+// Inline images are attached next to the HTML part in a multipart/related
+// container and referenced from the HTML as cid: URLs, which mail clients
+// display without loading anything remote.
+func (d *emailDriver) writeAlternative(b *bytes.Buffer, r *Rendered) error {
+	alt := multipart.NewWriter(b)
+	fmt.Fprintf(b, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", alt.Boundary())
+	tp, err := alt.CreatePart(textproto.MIMEHeader{
+		"Content-Type":              {"text/plain; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	})
+	if err != nil {
+		return err
+	}
+	if err := writeQP(tp, d.textBody(r)); err != nil {
+		return err
+	}
+	htmlHeader := textproto.MIMEHeader{
+		"Content-Type":              {"text/html; charset=utf-8"},
+		"Content-Transfer-Encoding": {"quoted-printable"},
+	}
+	if len(r.inline) == 0 {
+		hp, err := alt.CreatePart(htmlHeader)
+		if err != nil {
+			return err
+		}
+		if err := writeQP(hp, r.html); err != nil {
+			return err
+		}
+		return alt.Close()
+	}
+	var rel bytes.Buffer
+	rw := multipart.NewWriter(&rel)
+	rp, err := alt.CreatePart(textproto.MIMEHeader{"Content-Type": {fmt.Sprintf("multipart/related; boundary=%q; type=\"text/html\"", rw.Boundary())}})
+	if err != nil {
+		return err
+	}
+	hp, err := rw.CreatePart(htmlHeader)
+	if err != nil {
+		return err
+	}
+	if err := writeQP(hp, r.html); err != nil {
+		return err
+	}
+	for _, im := range r.inline {
+		ip, err := rw.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {im.ContentType},
+			"Content-Transfer-Encoding": {"base64"},
+			"Content-ID":                {"<" + im.ContentID + ">"},
+			"Content-Disposition":       {"inline"},
+		})
+		if err != nil {
+			return err
+		}
+		enc := base64.StdEncoding.EncodeToString(im.Data)
+		for len(enc) > 76 {
+			if _, err := io.WriteString(ip, enc[:76]+"\r\n"); err != nil {
+				return err
+			}
+			enc = enc[76:]
+		}
+		if _, err := io.WriteString(ip, enc+"\r\n"); err != nil {
+			return err
+		}
+	}
+	if err := rw.Close(); err != nil {
+		return err
+	}
+	if _, err := rp.Write(rel.Bytes()); err != nil {
+		return err
+	}
+	return alt.Close()
 }
 
 // smtpError classifies SMTP failures: 4xx replies and network errors are

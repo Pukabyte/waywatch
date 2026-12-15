@@ -37,6 +37,8 @@ const (
 	PermStreamsMessage      Permission = "streams.message"
 	PermNotificationsView   Permission = "notifications.view"
 	PermNotificationsManage Permission = "notifications.manage"
+	PermReportsView         Permission = "reports.view"
+	PermReportsManage       Permission = "reports.manage"
 	PermInfraManage         Permission = "infrastructure.manage"
 	PermSettingsManage      Permission = "settings.manage"
 	PermAccountsManage      Permission = "accounts.manage"
@@ -63,6 +65,8 @@ var AllPermissions = []struct {
 	{PermStreamsMessage, "Send messages to viewers"},
 	{PermNotificationsView, "View notification settings"},
 	{PermNotificationsManage, "Manage notifications"},
+	{PermReportsView, "View scheduled reports, previews, run history and downloads"},
+	{PermReportsManage, "Create, change, delete and send scheduled reports"},
 	{PermInfraManage, "Manage infrastructure agents and probes"},
 	{PermSettingsManage, "Manage application settings and backups"},
 	{PermAccountsManage, "Manage Waywatch accounts and roles"},

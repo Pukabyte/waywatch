@@ -347,6 +347,10 @@ type Rendered struct {
 	// failing custom template replaced by the default).
 	Notes []string `json:"notes,omitempty"`
 	event *Event
+	// html and inline are set for pre-rendered messages (see Message); only
+	// the email driver uses them.
+	html   string
+	inline []InlineImage
 }
 
 // escapeData returns a deep copy of data with every string passed through
