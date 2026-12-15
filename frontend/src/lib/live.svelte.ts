@@ -4,6 +4,7 @@
 import { api, ApiError } from './api.ts';
 import type { LiveSession, PlaySummary, ServerSnapshot, SessionsResponse } from './types.ts';
 import { toMs } from './format.ts';
+import { can } from './session.svelte.ts';
 
 export type LiveStatus = 'idle' | 'connecting' | 'live' | 'reconnecting' | 'offline';
 
@@ -36,7 +37,7 @@ class LiveStore {
 	forbidden = $state(false);
 	/** Bumped each time the stream (re)connects, so stores can catch up. */
 	connections = $state(0);
-	/** Whether the stream is running (it needs activity.view). */
+	/** Whether the stream is running (it needs activity.view or notifications.view). */
 	running = $state(false);
 
 	#es: EventSource | null = null;
@@ -93,6 +94,8 @@ class LiveStore {
 
 	/** Re-read all snapshots (after reconnect or a server config change). */
 	async resync(): Promise<void> {
+		// Accounts with only notifications.view stream notifications, not sessions.
+		if (!can('activity.view')) return;
 		try {
 			const res = await api.get<SessionsResponse>('/api/v1/sessions');
 			const next: Record<number, ServerSnapshot> = {};

@@ -1,7 +1,7 @@
 // In-app notifications for the signed-in account: the newest items and the
 // unread count. New items arrive over the live stream's notification topic.
-// The stream needs activity.view; without it the count is refreshed when the
-// tab regains focus and once a minute while it is visible.
+// If the stream is not connected, the count is refreshed when the tab regains
+// focus and once a minute while it is visible.
 
 import { api, ApiError } from './api.ts';
 import { live } from './live.svelte.ts';

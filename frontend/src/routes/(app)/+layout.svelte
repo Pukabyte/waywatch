@@ -97,7 +97,7 @@
 			void goto(resolve('/login'), { replace: true });
 			return;
 		}
-		if (can('activity.view')) live.start();
+		if (can('activity.view') || can('notifications.view')) live.start();
 		const on = () => (online = true);
 		const off = () => (online = false);
 		window.addEventListener('online', on);

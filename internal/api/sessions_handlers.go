@@ -33,7 +33,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) error {
 	p := principal(r)
 	out := []*sessions.ServerSnapshot{}
 	for _, snap := range s.Tracker.Snapshots() {
-		if p.CanServer(snap.ServerID) {
+		if p.Can(auth.PermActivityView) && p.CanServer(snap.ServerID) {
 			out = append(out, redactSnapshot(p, snap))
 		}
 	}
@@ -133,22 +133,38 @@ func (s *Server) messageSession(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]bool{"ok": true})
 }
 
+// streamTopicAllowed reports whether a principal may receive a hub event.
+// Activity topics need activity.view; the notification topic needs
+// notifications.view. Both are limited to the principal's servers.
+func streamTopicAllowed(p *auth.Principal, e events.Event) bool {
+	if e.Topic == events.TopicNotification {
+		if !p.Can(auth.PermNotificationsView) {
+			return false
+		}
+	} else if !p.Can(auth.PermActivityView) {
+		return false
+	}
+	return e.ServerID == 0 || p.CanServer(e.ServerID)
+}
+
+func canStream(p *auth.Principal) bool {
+	return p.Can(auth.PermActivityView) || p.Can(auth.PermNotificationsView)
+}
+
 // stream serves Server-Sent Events. On connect it sends the current
-// snapshots, then forwards hub events the caller may see.
+// snapshots (with activity.view), then forwards hub events the caller may see.
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 	p := principal(r)
+	if !canStream(p) {
+		return forbidden("The live stream needs the activity.view or notifications.view permission.")
+	}
 	rc := http.NewResponseController(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no") // disable nginx buffering
 	w.WriteHeader(http.StatusOK)
 
-	sub := s.Hub.Subscribe(64, func(e events.Event) bool {
-		if e.Topic == events.TopicNotification && !p.Can(auth.PermNotificationsView) {
-			return false
-		}
-		return e.ServerID == 0 || p.CanServer(e.ServerID)
-	})
+	sub := s.Hub.Subscribe(64, func(e events.Event) bool { return streamTopicAllowed(p, e) })
 	defer sub.Close()
 
 	send := func(topic string, data any) error {
@@ -161,11 +177,16 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 		}
 		return rc.Flush()
 	}
+	// Flush right away so the client sees the stream open even when there
+	// is nothing to send yet (no servers, or a notifications-only account).
 	if _, err := fmt.Fprint(w, "retry: 3000\n\n"); err != nil {
 		return nil
 	}
+	if err := rc.Flush(); err != nil {
+		return nil
+	}
 	for _, snap := range s.Tracker.Snapshots() {
-		if p.CanServer(snap.ServerID) {
+		if p.Can(auth.PermActivityView) && p.CanServer(snap.ServerID) {
 			if err := send(events.TopicSessions, redactSnapshot(p, snap)); err != nil {
 				return nil
 			}
@@ -181,7 +202,9 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 		case <-r.Context().Done():
 			return nil
 		case <-recheck.C:
-			if np, err := s.authenticate(r); err != nil || !np.Can(auth.PermActivityView) {
+			// Permission changes take effect on the next reconnect; a
+			// revoked login or a lost stream permission ends it here.
+			if np, err := s.authenticate(r); err != nil || !canStream(np) {
 				return nil
 			}
 		case <-keepalive.C:

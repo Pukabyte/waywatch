@@ -1,0 +1,51 @@
+package api
+
+import (
+	"testing"
+
+	"github.com/TaakoOfficial/waywatch/internal/auth"
+	"github.com/TaakoOfficial/waywatch/internal/events"
+)
+
+func TestStreamTopicPermissions(t *testing.T) {
+	activity := &auth.Principal{Permissions: []auth.Permission{auth.PermActivityView}}
+	notify := &auth.Principal{Permissions: []auth.Permission{auth.PermNotificationsView}}
+	both := &auth.Principal{Permissions: []auth.Permission{auth.PermActivityView, auth.PermNotificationsView}}
+	scoped := &auth.Principal{Permissions: []auth.Permission{auth.PermAll}, ServerScope: []int64{1}}
+	neither := &auth.Principal{Permissions: []auth.Permission{auth.PermStatsView}}
+	pending := &auth.Principal{Permissions: []auth.Permission{auth.PermAll}, MFAPending: true}
+
+	play := events.Event{Topic: events.TopicPlayStarted, ServerID: 1}
+	note := events.Event{Topic: events.TopicNotification, ServerID: 1}
+	otherServer := events.Event{Topic: events.TopicPlayStarted, ServerID: 2}
+	global := events.Event{Topic: events.TopicNotification}
+
+	cases := []struct {
+		name string
+		p    *auth.Principal
+		e    events.Event
+		want bool
+	}{
+		{"activity sees play events", activity, play, true},
+		{"activity alone gets no notifications", activity, note, false},
+		{"notifications alone gets no play events", notify, play, false},
+		{"notifications alone gets notifications", notify, note, true},
+		{"both get both", both, play, true},
+		{"both get notifications", both, note, true},
+		{"server scope hides other servers", scoped, otherServer, false},
+		{"server scope keeps own server", scoped, play, true},
+		{"server-less events pass scope", scoped, global, true},
+		{"unrelated permission gets nothing", neither, note, false},
+		{"pending two-factor gets nothing", pending, play, false},
+	}
+	for _, c := range cases {
+		if got := streamTopicAllowed(c.p, c.e); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+	for p, want := range map[*auth.Principal]bool{activity: true, notify: true, both: true, neither: false, pending: false} {
+		if got := canStream(p); got != want {
+			t.Errorf("canStream(%v) = %v, want %v", p.Permissions, got, want)
+		}
+	}
+}

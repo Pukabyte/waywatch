@@ -55,7 +55,7 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/sessions", "Live", "Current sessions on every server", false, P(auth.PermActivityView), s.listSessions},
 		{"POST", "/api/v1/sessions/{server}/{session}/stop", "Live", "Stop a stream (body: confirm=true, optional message)", false, P(auth.PermStreamsTerminate), s.stopSession},
 		{"POST", "/api/v1/sessions/{server}/{session}/message", "Live", "Send a message to a viewer", false, P(auth.PermStreamsMessage), s.messageSession},
-		{"GET", "/api/v1/stream", "Live", "Server-Sent Events: sessions, play.*, server.*, user.new, device.new and (with notifications.view) notification topics", false, P(auth.PermActivityView), s.stream},
+		{"GET", "/api/v1/stream", "Live", "Server-Sent Events. Needs activity.view or notifications.view: activity.view receives sessions, play.*, server.*, user.new and device.new; notifications.view receives the notification topic", false, nil, s.stream},
 		{"GET", "/api/v1/images/{server}/{item}", "Live", "Artwork proxy (?kind=primary|backdrop|thumb&w=)", false, P(auth.PermActivityView), s.image},
 
 		{"GET", "/api/v1/history", "History", "Search playback history (server_id, user_id, provider, method, type, outcome, from, to, q, sort, limit, offset)", false, P(auth.PermHistoryView), s.listHistory},
