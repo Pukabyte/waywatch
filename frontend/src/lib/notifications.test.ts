@@ -1,0 +1,350 @@
+import { describe, expect, it } from 'vitest';
+import {
+	buildChannelInput,
+	buildRuleInput,
+	buildTemplate,
+	channelFormFrom,
+	channelToggleInput,
+	formatSeconds,
+	insertAt,
+	newChannelForm,
+	newRuleForm,
+	reasonLabel,
+	ruleFormFrom,
+	ruleToggleInput,
+	splitList,
+	statusLabel,
+	timeZoneOptions,
+	type Channel,
+	type ChannelKindInfo,
+	type Rule,
+	type TriggerInfo
+} from './notifications.ts';
+
+const webhook: ChannelKindInfo = {
+	kind: 'webhook',
+	name: 'Generic webhook',
+	available: true,
+	fields: [
+		{ key: 'url', type: 'string', required: true, secret: true, description: '' },
+		{ key: 'header_name', type: 'string', required: false, secret: false, description: '' },
+		{ key: 'header_value', type: 'string', required: false, secret: true, description: '' },
+		{ key: 'signing_secret', type: 'string', required: false, secret: true, description: '' }
+	]
+};
+
+const gotify: ChannelKindInfo = {
+	kind: 'gotify',
+	name: 'Gotify',
+	available: true,
+	fields: [
+		{ key: 'server_url', type: 'string', required: true, secret: false, description: '' },
+		{ key: 'token', type: 'string', required: true, secret: true, description: '' },
+		{ key: 'priority', type: 'int', required: false, secret: false, default: 5, description: '' },
+		{ key: 'markdown', type: 'bool', required: false, secret: false, description: '' }
+	]
+};
+
+const ntfyTags: ChannelKindInfo = {
+	kind: 'ntfy',
+	name: 'ntfy',
+	available: true,
+	fields: [{ key: 'tags', type: 'string_list', required: false, secret: false, description: '' }]
+};
+
+const storedWebhook: Channel = {
+	id: 7,
+	name: 'Hook',
+	kind: 'webhook',
+	enabled: true,
+	config: { header_name: 'Authorization' },
+	has_secret: true,
+	secret_fields: ['header_value', 'signing_secret', 'url'],
+	quiet_hours: { enabled: true, start: '22:00', end: '07:00', timezone: 'Europe/Berlin' },
+	created_at: 1,
+	updated_at: 2
+};
+
+describe('buildChannelInput', () => {
+	it('creates a channel with defaults, typed secrets and no clear list', () => {
+		const form = newChannelForm(gotify, 'Europe/Berlin');
+		expect(form.values.priority).toBe('5');
+		expect(form.quiet.timezone).toBe('Europe/Berlin');
+		form.values.server_url = ' http://gotify.lan ';
+		form.secrets.token = ' abc ';
+		const { input, errors } = buildChannelInput(form, gotify);
+		expect(errors).toEqual({});
+		expect(input).toEqual({
+			name: 'Gotify',
+			kind: 'gotify',
+			enabled: true,
+			config: { server_url: 'http://gotify.lan', priority: 5, markdown: false },
+			secret: { token: 'abc' },
+			clear_secrets: [],
+			quiet_hours: { enabled: false }
+		});
+	});
+
+	it('requires required secrets on create', () => {
+		const form = newChannelForm(gotify, 'UTC');
+		form.values.server_url = 'http://x';
+		expect(buildChannelInput(form, gotify).errors.token).toBe('Required.');
+	});
+
+	it('keeps stored secrets when left blank on edit', () => {
+		const form = channelFormFrom(storedWebhook, webhook, 'UTC');
+		expect(form.values.header_name).toBe('Authorization');
+		const { input, errors } = buildChannelInput(form, webhook, storedWebhook);
+		expect(errors).toEqual({});
+		expect(input.secret).toEqual({});
+		expect(input.clear_secrets).toEqual([]);
+		expect(input.quiet_hours).toEqual({ enabled: true, start: '22:00', end: '07:00', timezone: 'Europe/Berlin' });
+	});
+
+	it('sends clear_secrets only for stored secrets and lets a new value win', () => {
+		const form = channelFormFrom(storedWebhook, webhook, 'UTC');
+		form.clear.signing_secret = true;
+		form.clear.header_value = true;
+		form.secrets.header_value = 'Bearer new';
+		const { input, errors } = buildChannelInput(form, webhook, storedWebhook);
+		expect(errors).toEqual({});
+		expect(input.clear_secrets).toEqual(['signing_secret']);
+		expect(input.secret).toEqual({ header_value: 'Bearer new' });
+	});
+
+	it('ignores clearing a secret that is not stored', () => {
+		const ch = { ...storedWebhook, secret_fields: ['url'] };
+		const form = channelFormFrom(ch, webhook, 'UTC');
+		form.clear.signing_secret = true;
+		expect(buildChannelInput(form, webhook, ch).input.clear_secrets).toEqual([]);
+	});
+
+	it('rejects clearing a required secret without a replacement', () => {
+		const form = channelFormFrom(storedWebhook, webhook, 'UTC');
+		form.clear.url = true;
+		expect(buildChannelInput(form, webhook, storedWebhook).errors.url).toBe('Required.');
+		form.secrets.url = 'http://127.0.0.1:9/x';
+		const r = buildChannelInput(form, webhook, storedWebhook);
+		expect(r.errors.url).toBeUndefined();
+		expect(r.input.clear_secrets).toEqual([]);
+		expect(r.input.secret.url).toBe('http://127.0.0.1:9/x');
+	});
+
+	it('validates numbers, lists and quiet hours', () => {
+		const form = newChannelForm(gotify, 'UTC');
+		form.values.server_url = 'http://x';
+		form.secrets.token = 't';
+		form.values.priority = 'high';
+		form.quiet.enabled = true;
+		form.quiet.start = '07:00';
+		form.quiet.end = '07:00';
+		const r = buildChannelInput(form, gotify);
+		expect(r.errors.priority).toBe('Enter a whole number.');
+		expect(r.errors.quiet).toBe('Start and end must differ.');
+
+		const tags = newChannelForm(ntfyTags, 'UTC');
+		tags.values.tags = 'warning, tv\n  skull ';
+		expect(buildChannelInput(tags, ntfyTags).input.config).toEqual({ tags: ['warning', 'tv', 'skull'] });
+		tags.values.tags = '';
+		expect(buildChannelInput(tags, ntfyTags).input.config).toEqual({});
+	});
+
+	it('builds a toggle payload that keeps secrets and settings', () => {
+		expect(channelToggleInput(storedWebhook, false)).toEqual({
+			name: 'Hook',
+			kind: 'webhook',
+			enabled: false,
+			config: { header_name: 'Authorization' },
+			secret: {},
+			clear_secrets: [],
+			quiet_hours: storedWebhook.quiet_hours
+		});
+	});
+});
+
+const playStarted: TriggerInfo = {
+	id: 'play_started',
+	name: 'Playback started',
+	description: '',
+	severity: 'info',
+	available: true,
+	fields: [],
+	conditions: ['users', 'exclude_users', 'item_types', 'methods', 'clients'],
+	default_cooldown_seconds: 0,
+	supports_escalation: false,
+	dedup_key: 'server + user'
+};
+
+const offline: TriggerInfo = {
+	...playStarted,
+	id: 'server_offline',
+	conditions: [],
+	default_cooldown_seconds: 300,
+	supports_escalation: true
+};
+
+const bandwidth: TriggerInfo = { ...playStarted, id: 'bandwidth_exceeded', conditions: ['min_mbps'] };
+
+describe('buildRuleInput', () => {
+	it('sends only the trigger’s conditions and null servers for all', () => {
+		const f = newRuleForm('play_started');
+		f.name = ' Plays ';
+		f.channelIds = [2];
+		f.users = 'alice, bob';
+		f.methods = ['transcode'];
+		f.minMbps = '20'; // not a play_started condition
+		f.outcomes = ['completed']; // not a play_started condition
+		f.escalate = true; // not supported
+		const { input, errors } = buildRuleInput(f, playStarted, false);
+		expect(errors).toEqual({});
+		expect(input).toEqual({
+			name: 'Plays',
+			trigger: 'play_started',
+			enabled: true,
+			server_ids: null,
+			channel_ids: [2],
+			conditions: { users: ['alice', 'bob'], methods: ['transcode'] },
+			template: {},
+			cooldown_seconds: null,
+			bypass_quiet_hours: false,
+			escalation: null
+		});
+	});
+
+	it('requires servers, channels and an available trigger', () => {
+		const f = newRuleForm('new_media');
+		f.allServers = false;
+		const { errors } = buildRuleInput(f, { ...playStarted, id: 'new_media', available: false }, false);
+		expect(Object.keys(errors).sort()).toEqual(['channels', 'name', 'servers', 'trigger']);
+	});
+
+	it('builds escalation, cooldown and server lists', () => {
+		const f = newRuleForm('server_offline');
+		f.name = 'Down';
+		f.channelIds = [1];
+		f.allServers = false;
+		f.serverIds = [3, 4];
+		f.cooldown = '600';
+		f.escalate = true;
+		f.escalateAfter = '30';
+		f.escalateChannelIds = [5];
+		f.bypassQuiet = true;
+		const { input, errors } = buildRuleInput(f, offline, false);
+		expect(errors).toEqual({});
+		expect(input.server_ids).toEqual([3, 4]);
+		expect(input.cooldown_seconds).toBe(600);
+		expect(input.escalation).toEqual({ after_minutes: 30, channel_ids: [5] });
+		expect(input.bypass_quiet_hours).toBe(true);
+
+		f.escalateChannelIds = [];
+		f.cooldown = '-1';
+		const bad = buildRuleInput(f, offline, false).errors;
+		expect(bad.escalateChannels).toBeDefined();
+		expect(bad.cooldown).toBeDefined();
+	});
+
+	it('requires min_mbps for bandwidth rules', () => {
+		const f = newRuleForm('bandwidth_exceeded');
+		f.name = 'BW';
+		f.channelIds = [1];
+		expect(buildRuleInput(f, bandwidth, false).errors.min_mbps).toBeDefined();
+		f.minMbps = '12.5';
+		const r = buildRuleInput(f, bandwidth, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ min_mbps: 12.5 });
+	});
+
+	it('includes Discord settings only when a Discord channel is used', () => {
+		const f = newRuleForm('play_started');
+		f.title = '{{.User}}';
+		f.discordMode = 'both';
+		f.discordContent = 'hi {{.User}}';
+		f.embedColorOn = true;
+		f.embedColor = '#ff0000';
+		f.embedFields = [
+			{ name: 'User', value: '{{.User}}', inline: true },
+			{ name: ' ', value: '', inline: false }
+		];
+		expect(buildTemplate(f, false)).toEqual({ title: '{{.User}}' });
+		expect(buildTemplate(f, true)).toEqual({
+			title: '{{.User}}',
+			discord: {
+				mode: 'both',
+				content: 'hi {{.User}}',
+				embed: { color: '#ff0000', fields: [{ name: 'User', value: '{{.User}}', inline: true }] }
+			}
+		});
+		f.discordMode = 'text';
+		expect(buildTemplate(f, true).discord).toEqual({ mode: 'text', content: 'hi {{.User}}' });
+		f.discordMode = '';
+		expect(buildTemplate(f, true).discord?.content).toBeUndefined();
+	});
+
+	it('round-trips a stored rule through the form', () => {
+		const rule: Rule = {
+			id: 1,
+			name: 'Down',
+			trigger: 'server_offline',
+			enabled: true,
+			server_ids: [2],
+			channel_ids: [1],
+			conditions: {},
+			template: {
+				title: 'T',
+				discord: { mode: 'embed', embed: { color: '#00FF00', fields: [{ name: 'a', value: 'b' }] } }
+			},
+			cooldown_seconds: 300,
+			bypass_quiet_hours: true,
+			escalation: { after_minutes: 20, channel_ids: [9] },
+			created_at: 0,
+			updated_at: 0
+		};
+		const form = ruleFormFrom(rule);
+		const { input, errors } = buildRuleInput(form, offline, true);
+		expect(errors).toEqual({});
+		expect(input).toEqual({
+			name: 'Down',
+			trigger: 'server_offline',
+			enabled: true,
+			server_ids: [2],
+			channel_ids: [1],
+			conditions: {},
+			template: {
+				title: 'T',
+				discord: { mode: 'embed', embed: { color: '#00ff00', fields: [{ name: 'a', value: 'b', inline: false }] } }
+			},
+			cooldown_seconds: 300,
+			bypass_quiet_hours: true,
+			escalation: { after_minutes: 20, channel_ids: [9] }
+		});
+		expect(ruleToggleInput(rule, false)).toMatchObject({ enabled: false, escalation: rule.escalation, server_ids: [2] });
+	});
+});
+
+describe('helpers', () => {
+	it('splits lists', () => {
+		expect(splitList(' a, b\n\nc ,')).toEqual(['a', 'b', 'c']);
+	});
+	it('inserts at the caret', () => {
+		expect(insertAt('Hello world', 6, 6, '{{.User}} ')).toEqual({ value: 'Hello {{.User}} world', caret: 16 });
+		expect(insertAt('abc', 1, 2, 'X')).toEqual({ value: 'aXc', caret: 2 });
+		expect(insertAt('abc', 99, 99, '!')).toEqual({ value: 'abc!', caret: 4 });
+	});
+	it('labels statuses and reasons', () => {
+		expect(statusLabel('suppressed')).toBe('Suppressed');
+		expect(reasonLabel('quiet_hours')).toMatch(/Quiet hours/);
+		expect(reasonLabel('')).toBe('');
+		expect(reasonLabel('something_new')).toBe('something_new');
+	});
+	it('formats seconds', () => {
+		expect(formatSeconds(0)).toBe('none');
+		expect(formatSeconds(300)).toBe('5 min');
+		expect(formatSeconds(86400)).toBe('1 d');
+		expect(formatSeconds(5430)).toBe('1 h 30 min 30 s');
+	});
+	it('lists time zones with UTC first and extras included', () => {
+		const z = timeZoneOptions(['Mars/Olympus']);
+		expect(z[0]).toBe('UTC');
+		expect(z).toContain('Mars/Olympus');
+	});
+});

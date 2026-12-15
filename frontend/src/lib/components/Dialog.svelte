@@ -8,7 +8,7 @@
 		open: boolean;
 		title: string;
 		description?: string;
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'sm' | 'md' | 'lg' | 'xl';
 		/** 'drawer' slides in from the right edge. */
 		variant?: 'modal' | 'drawer';
 		children: Snippet;
@@ -61,7 +61,7 @@
 		if (e.target === el) open = false;
 	}
 
-	const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl' };
+	const widths = { sm: 'max-w-md', md: 'max-w-xl', lg: 'max-w-3xl', xl: 'max-w-6xl' };
 </script>
 
 <dialog

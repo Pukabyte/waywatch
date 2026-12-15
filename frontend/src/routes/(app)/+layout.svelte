@@ -12,11 +12,22 @@
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import ConnectionIndicator from '#lib/components/ConnectionIndicator.svelte';
+	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
 
-	type NavPath = '' | 'activity' | 'history' | 'analytics' | 'users' | 'libraries' | 'devices' | 'servers' | 'settings';
+	type NavPath =
+		| ''
+		| 'activity'
+		| 'history'
+		| 'analytics'
+		| 'users'
+		| 'libraries'
+		| 'devices'
+		| 'servers'
+		| 'notifications'
+		| 'settings';
 	interface NavItem {
 		path: NavPath;
 		label: string;
@@ -32,6 +43,7 @@
 		{ path: 'libraries', label: 'Libraries', icon: 'libraries', perm: 'libraries.view' },
 		{ path: 'devices', label: 'Devices', icon: 'devices', perm: 'users.view' },
 		{ path: 'servers', label: 'Servers', icon: 'servers', perm: 'servers.view' },
+		{ path: 'notifications', label: 'Notifications', icon: 'bell', perm: 'notifications.view' },
 		{ path: 'settings', label: 'Settings', icon: 'settings' }
 	];
 	const nav = $derived(NAV.filter((n) => !n.perm || can(n.perm)));
@@ -226,6 +238,7 @@
 
 			<div class="ml-auto flex items-center gap-3">
 				{#if can('activity.view')}<ConnectionIndicator />{/if}
+				{#if can('notifications.view')}<NotificationBell />{/if}
 			</div>
 		</header>
 

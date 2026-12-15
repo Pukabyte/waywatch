@@ -34,12 +34,17 @@ class LiveStore {
 	serversRev = $state(0);
 	/** Set when the caller lacks activity.view. */
 	forbidden = $state(false);
+	/** Bumped each time the stream (re)connects, so stores can catch up. */
+	connections = $state(0);
+	/** Whether the stream is running (it needs activity.view). */
+	running = $state(false);
 
 	#es: EventSource | null = null;
 	#attempt = 0;
 	#timer: ReturnType<typeof setTimeout> | null = null;
 	#seq = 0;
 	#started = false;
+	#notificationListeners = new Set<(data: unknown) => void>();
 
 	get sessions(): LiveSession[] {
 		const out: LiveSession[] = [];
@@ -53,9 +58,16 @@ class LiveStore {
 		return Object.values(this.snapshots).sort((a, b) => a.server_name.localeCompare(b.server_name));
 	}
 
+	/** Subscribes to the notification topic; returns an unsubscribe function. */
+	onNotification(fn: (data: unknown) => void): () => void {
+		this.#notificationListeners.add(fn);
+		return () => this.#notificationListeners.delete(fn);
+	}
+
 	start(): void {
 		if (this.#started || typeof window === 'undefined') return;
 		this.#started = true;
+		this.running = true;
 		window.addEventListener('online', this.#onOnline);
 		window.addEventListener('offline', this.#onOffline);
 		if (!navigator.onLine) {
@@ -67,6 +79,7 @@ class LiveStore {
 
 	stop(): void {
 		this.#started = false;
+		this.running = false;
 		window.removeEventListener('online', this.#onOnline);
 		window.removeEventListener('offline', this.#onOffline);
 		this.#close();
@@ -120,6 +133,7 @@ class LiveStore {
 			this.#attempt = 0;
 			this.status = 'live';
 			this.forbidden = false;
+			this.connections++;
 			void this.resync();
 		};
 		es.onerror = () => {
@@ -132,6 +146,11 @@ class LiveStore {
 			es.addEventListener(topic, (e) => this.#onPlay(topic, e as MessageEvent<string>));
 		}
 		es.addEventListener('server.status', (e) => this.#onServerStatus(e as MessageEvent<string>));
+		es.addEventListener('notification', (e) => {
+			const env = this.#parse<Envelope<unknown>>(e as MessageEvent<string>);
+			if (!env?.data) return;
+			for (const fn of this.#notificationListeners) fn(env.data);
+		});
 		es.addEventListener('server.changed', () => {
 			this.serversRev++;
 			void this.resync();
