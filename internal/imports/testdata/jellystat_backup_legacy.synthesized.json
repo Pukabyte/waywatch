@@ -1,0 +1,11 @@
+[
+  {"jf_libraries": [{"Id": "lib1", "Name": "Movies"}]},
+  {"jf_library_items": [{"Id": "m0000000000000000000000000000001", "Type": "Movie", "RunTimeTicks": "72000000000", "ProductionYear": 2024, "Genres": ["Drama", {"nested": [1, 2, 3]}]}]},
+  {"jf_users": [{"Id": "5d1e0c2b9a8f4e7d8c6b5a4f3e2d1c0b", "Name": "alice"}]},
+  {"jf_playback_activity": [
+    {"Id": "legacy-1", "UserId": "5d1e0c2b9a8f4e7d8c6b5a4f3e2d1c0b", "UserName": "alice", "Client": "Jellyfin Web", "DeviceName": "Firefox",
+     "NowPlayingItemId": "m0000000000000000000000000000001", "NowPlayingItemName": "Example Movie", "EpisodeId": null,
+     "PlaybackDuration": "6900", "PlayMethod": "DirectStream", "ActivityDateInserted": "2025-06-01T22:00:00.000Z",
+     "PlayState": {"PositionTicks": 69000000000}, "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "imported": false}
+  ]}
+]

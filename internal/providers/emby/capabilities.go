@@ -102,7 +102,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 // response shape was not checked by the research, so both a bare array and a
 // {Items: [...]} wrapper are accepted, matching on Name or plugin GUID.
 func (p *Provider) detectPlaybackReporting(ctx context.Context) providers.CapabilityStatus {
-	const notYet = " Waywatch does not import its history from Emby yet."
+	const notYet = " Import reads it with the plugin's custom-query API; dates are in the server's local time zone."
 	var raw json.RawMessage
 	if err := p.client.Do(ctx, http.MethodGet, "/Plugins", nil, nil, &raw); err != nil {
 		note := "Could not list plugins (" + string(providers.KindOf(err)) + "); Playback Reporting status unknown."
@@ -128,5 +128,5 @@ func (p *Provider) detectPlaybackReporting(ctx context.Context) providers.Capabi
 			return providers.CapabilityStatus{Support: providers.SupportPlugin, Note: "Playback Reporting plugin is installed." + notYet}
 		}
 	}
-	return providers.CapabilityStatus{Support: providers.SupportPluginAbsent, Note: "Install the Playback Reporting plugin to keep server-side play history." + notYet}
+	return providers.CapabilityStatus{Support: providers.SupportPluginAbsent, Note: "Install the Playback Reporting plugin to keep server-side play history that Waywatch can import."}
 }

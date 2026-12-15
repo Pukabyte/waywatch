@@ -21,6 +21,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/imports"
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
@@ -108,6 +109,7 @@ func run() error {
 	collector := metrics.New(metrics.Options{DB: db, Servers: srvStore, Tracker: tracker, Integrations: intStore, Log: log,
 		Version: version, StartedAt: started, DBPath: cfg.DatabasePath()})
 	ruleEngine := rules.New(db, hub, tracker, srvStore, notifier, authSvc, log, rules.Options{})
+	importer := imports.NewService(db, srvStore, cfg.DataDir, log)
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
@@ -115,7 +117,7 @@ func run() error {
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector,
-		Incidents: incidentSvc, Diagnostics: diagSvc})
+		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// stopWork cancels every background worker and waits for them, producers
@@ -129,6 +131,7 @@ func run() error {
 		ruleEngine.Wait()
 		diagSvc.Wait()
 		incidentSvc.Wait()
+		importer.Wait()
 		notifier.Wait()
 	}
 	// The notifier, incidents, diagnostics and rule engine subscribe to the hub before the tracker publishes.
@@ -138,6 +141,7 @@ func run() error {
 		ruleEngine.Start, tracker.Start, reporter.Start,
 		// Integrations start one worker per enabled integration (none when all are disabled).
 		intManager.Start,
+		importer.Start,
 	} {
 		if err := start(workCtx); err != nil {
 			stopWork()

@@ -165,13 +165,13 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 	caps[providers.CapScheduledTasks] = status(r, "Task state is per Silo API process.", needUnscoped)
 
 	// History: Silo stores rich per-play history readable with
-	// admin:monitor:read. Waywatch does not import it yet.
+	// admin:monitor:read; the importer reads it page by page.
 	r, err = p.probe(ctx, apiPrefix+"/admin/playback-history", one, nil)
 	if err != nil {
 		return nil, err
 	}
 	caps[providers.CapHistoryImport] = status(r,
-		"Silo exposes server-wide playback history at /api/v2/admin/playback-history. Its suitability for import is unverified against a live server, and Waywatch's Silo importer is not implemented yet.",
+		"Imports finished plays from /api/v2/admin/playback-history. The importer follows Silo's source and OpenAPI contract; it is unverified against a live server.",
 		needMonitor)
 
 	caps[providers.CapImages] = unavailable("Silo serves artwork only through signed, expiring URLs (possibly on object storage) rather than by item ID with the API key; not supported yet.")

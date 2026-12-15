@@ -1,0 +1,5 @@
+When;Who;What;Show;S;E;Watched (min);Kind;How;RowId
+2026-02-01 20:00;alice;Pilot;Example Show;1;1;42;episode;Direct Play;r1
+2026-02-02 21:30;bob;Example Movie;;;;118.5;movie;transcode;r2
+2026-02-03 25:99;carol;Broken;;;;10;movie;;r3
+2026-02-04 08:15;"carol";"Title; with separator";;;;1:02:03;;;r4

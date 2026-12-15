@@ -25,6 +25,7 @@ const (
 	PermActivityView        Permission = "activity.view"
 	PermHistoryView         Permission = "history.view"
 	PermHistoryDelete       Permission = "history.delete"
+	PermHistoryImport       Permission = "history.import"
 	PermUsersView           Permission = "users.view"
 	PermUsersViewIP         Permission = "users.view_ip"
 	PermUsersManage         Permission = "users.manage" // link people, labels, enable/disable on server
@@ -60,6 +61,7 @@ var AllPermissions = []struct {
 	{PermActivityView, "View live activity"},
 	{PermHistoryView, "View playback history"},
 	{PermHistoryDelete, "Delete playback history"},
+	{PermHistoryImport, "Import and roll back historical plays"},
 	{PermUsersView, "View media server users"},
 	{PermUsersViewIP, "View IP addresses and locations"},
 	{PermUsersManage, "Link users, manage labels and server accounts"},

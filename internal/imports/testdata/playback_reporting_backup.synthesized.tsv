@@ -1,0 +1,6 @@
+2026-01-02 20:15:42.1234567	5d1e0c2b9a8f4e7d8c6b5a4f3e2d1c0b	0f1e2d3c4b5a69788796a5b4c3d2e1f0	Episode	Example Show - s01e01 - Pilot	Transcode (v:h264 a:direct)	Jellyfin Web	Firefox	2412
+2026-01-03 09:00:00.5	6e2f1d3c0b9a5f8e9d7c6b5a4f3e2d1c	a1b2c3d4e5f60718293a4b5c6d7e8f90	Movie	Example Movie	DirectPlay	Android TV	Living Room	5400
+2026-01-03 09:00:00.5	6e2f1d3c0b9a5f8e9d7c6b5a4f3e2d1c	a1b2c3d4e5f60718293a4b5c6d7e8f90	Movie	Example Movie	DirectPlay	Android TV	Living Room	5400
+2026-01-04 21:30:00	9f8e7d6c5b4a39281706f5e4d3c2b1a0	123456	Movie	Another Movie	Transcode (v:hevc a:direct)	Emby Theater	Office PC	6120	420	198.51.100.42	ContainerNotSupported VideoCodecNotSupported
+2026-01-05 10:00:00	broken row with too few columns
+bad-date	5d1e0c2b9a8f4e7d8c6b5a4f3e2d1c0b	x	Movie	X	DirectPlay	c	d	10

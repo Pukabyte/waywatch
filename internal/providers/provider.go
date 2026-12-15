@@ -127,9 +127,23 @@ type EventStreamer interface {
 }
 
 // HistoryImporter reads historical plays stored by the server itself or a
-// server plugin (for example Playback Reporting).
+// server plugin (for example Playback Reporting). Rows that cannot be
+// interpreted are reported through opts.RowError and skipped; emit errors
+// and transport failures stop the read.
 type HistoryImporter interface {
-	ImportHistory(ctx context.Context, since time.Time, emit func(HistoricalPlay) error) error
+	ImportHistory(ctx context.Context, opts HistoryImportOptions, emit func(HistoricalPlay) error) error
+}
+
+// HistoryImportOptions controls a server-side history read.
+type HistoryImportOptions struct {
+	// Since limits the read to plays that started at or after it. Zero reads
+	// everything the server has.
+	Since time.Time
+	// Location is the media server host's time zone. Some sources (Playback
+	// Reporting) store local times without an offset. Nil means UTC.
+	Location *time.Location
+	// RowError receives rows that were skipped, with the reason. May be nil.
+	RowError func(row string, err error)
 }
 
 // ---------------------------------------------------------------- model
@@ -304,19 +318,59 @@ type Event struct {
 	At       time.Time
 }
 
-// HistoricalPlay is one play read from an external store for import.
+// HistoricalPlay is one play read from an external store for import. Every
+// optional field stays empty or nil when the source did not record it;
+// importers must never fill gaps with guesses.
 type HistoricalPlay struct {
-	Key        string // stable dedupe key within the source
-	UserID     string
-	UserName   string
-	Item       MediaItem
-	Client     string
-	DeviceName string
-	Method     PlayMethod
-	StartedAt  time.Time
-	// WatchedMS is the played duration as recorded by the source.
-	WatchedMS int64
-	Source    string // e.g. "jellyfin-playback-reporting"
+	// Key is a stable dedupe key, unique within the source kind (for example
+	// "pr:<DateCreated>|<UserId>|<ItemId>" for Playback Reporting).
+	Key string `json:"key"`
+	// SourceID is the row's own identifier in the source, kept as provenance.
+	SourceID string `json:"source_id,omitempty"`
+	// Source names where the row came from, e.g. "jellyfin-playback-reporting".
+	Source string `json:"source"`
+	// ServerKey and ServerName identify the source's media server when a
+	// source can span several servers (exports, backups).
+	ServerKey  string `json:"server_key,omitempty"`
+	ServerName string `json:"server_name,omitempty"`
+
+	UserID        string    `json:"user_id,omitempty"` // the media server's user id
+	UserName      string    `json:"user_name,omitempty"`
+	Item          MediaItem `json:"item"`
+	Client        string    `json:"client,omitempty"`
+	ClientVersion string    `json:"client_version,omitempty"`
+	DeviceID      string    `json:"device_id,omitempty"`
+	DeviceName    string    `json:"device_name,omitempty"`
+	RemoteAddress string    `json:"remote_address,omitempty"`
+
+	Method      PlayMethod     `json:"method"` // MethodUnknown when not recorded
+	Transcode   *TranscodeInfo `json:"transcode,omitempty"`
+	SourceMedia *StreamInfo    `json:"source_media,omitempty"`
+	Output      *StreamInfo    `json:"output,omitempty"`
+
+	StartedAt time.Time `json:"started_at"`
+	// StartApprox is set when StartedAt is not the recorded start: derived
+	// from other fields, or recorded some seconds after playback began.
+	StartApprox bool `json:"start_approx,omitempty"`
+	// StoppedAt is zero when the source did not record (and Waywatch cannot
+	// derive) when playback ended.
+	StoppedAt   time.Time `json:"stopped_at,omitzero"`
+	StopDerived bool      `json:"stop_derived,omitempty"`
+	// WatchedMS is the played time, excluding pauses, as recorded.
+	WatchedMS int64 `json:"watched_ms"`
+	// WatchedApprox is set when WatchedMS was derived rather than measured.
+	WatchedApprox bool   `json:"watched_approx,omitempty"`
+	PausedMS      *int64 `json:"paused_ms,omitempty"`
+	// EndPositionMS is the playback position when the play ended.
+	EndPositionMS *int64 `json:"end_position_ms,omitempty"`
+	// Completed is the source's own "watched to the end" verdict.
+	Completed *bool `json:"completed,omitempty"`
+	// CompletionPct and Outcome are only set by sources that recorded them
+	// (Waywatch's own export).
+	CompletionPct *float64 `json:"completion_pct,omitempty"`
+	Outcome       string   `json:"outcome,omitempty"`
+	// Extra holds source fields that have no column, kept as provenance.
+	Extra map[string]string `json:"extra,omitempty"`
 }
 
 // ---------------------------------------------------------------- errors

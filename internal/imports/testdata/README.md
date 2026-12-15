@@ -1,0 +1,13 @@
+# Import test files: SYNTHESIZED, not captured
+
+Every file here was written by hand from the source formats documented in
+`docs/research/import-formats.md` (which cites the upstream source at fixed
+commits). None was exported from a real installation. All ids, names and
+addresses are fake (documentation ranges such as 192.0.2.0/24).
+
+| File | Format |
+|---|---|
+| `jellystat_backup.synthesized.jsonl` | Jellystat v1 JSONL backup (`backend/classes/backup.js`): table markers and rows, including library item and episode tables used for enrichment, a row copied from Playback Reporting (`imported: true`), an unrelated table and a malformed line |
+| `jellystat_backup_legacy.synthesized.json` | Jellystat v1 legacy JSON backup: an array of one-key objects mapping table names to rows |
+| `playback_reporting_backup.synthesized.tsv` | Playback Reporting TSV backup: Jellyfin rows (9 columns), one Emby row (12 columns), a duplicate row and a broken row |
+| `generic.synthesized.csv` | A semicolon-separated CSV for the column-mapping importer |

@@ -104,6 +104,7 @@ func (s *Server) table() []route {
 	rt = append(rt, s.integrationRoutes()...)
 	rt = append(rt, s.ruleRoutes()...)
 	rt = append(append(rt, s.diagnosticsRoutes()...), s.incidentsRoutes()...)
+	rt = append(rt, s.importRoutes()...)
 	return rt
 }
 
