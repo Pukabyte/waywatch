@@ -27,6 +27,7 @@ import (
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
 	"github.com/TaakoOfficial/waywatch/internal/reports"
 	"github.com/TaakoOfficial/waywatch/internal/retention"
+	"github.com/TaakoOfficial/waywatch/internal/rules"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -102,38 +103,37 @@ func run() error {
 	intManager := integrations.NewManager(intStore, hub, log, integrations.Options{})
 	collector := metrics.New(metrics.Options{DB: db, Servers: srvStore, Tracker: tracker, Integrations: intStore, Log: log,
 		Version: version, StartedAt: started, DBPath: cfg.DatabasePath()})
+	ruleEngine := rules.New(db, hub, tracker, srvStore, notifier, authSvc, log, rules.Options{})
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
 		return err
 	}
-	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
+	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
-	// The notifier subscribes to the hub before the tracker publishes.
-	if err := notifier.Start(workCtx); err != nil {
+	// stopWork cancels every background worker and waits for them, producers
+	// first so the notifier drains last. Waiting on a worker that never
+	// started returns at once.
+	stopWork := func() {
 		cancelWork()
-		return err
-	}
-	if err := tracker.Start(workCtx); err != nil {
-		cancelWork()
-		notifier.Wait()
-		return err
-	}
-	if err := reporter.Start(workCtx); err != nil {
-		cancelWork()
-		tracker.Wait()
-		notifier.Wait()
-		return err
-	}
-	// Integrations start one worker per enabled integration (none when all are disabled).
-	if err := intManager.Start(workCtx); err != nil {
-		cancelWork()
+		intManager.Wait()
 		reporter.Wait()
 		tracker.Wait()
+		ruleEngine.Wait()
 		notifier.Wait()
-		return err
+	}
+	// The notifier and rule engine subscribe to the hub before the tracker publishes.
+	for _, start := range []func(context.Context) error{
+		notifier.Start, ruleEngine.Start, tracker.Start, reporter.Start,
+		// Integrations start one worker per enabled integration (none when all are disabled).
+		intManager.Start,
+	} {
+		if err := start(workCtx); err != nil {
+			stopWork()
+			return err
+		}
 	}
 	go housekeeping(workCtx, log, authSvc)
 	go retentionMgr.Schedule(workCtx, 15*time.Minute, 24*time.Hour)
@@ -157,11 +157,7 @@ func run() error {
 
 	select {
 	case err := <-errc:
-		cancelWork()
-		reporter.Wait()
-		tracker.Wait()
-		intManager.Wait()
-		notifier.Wait()
+		stopWork()
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -170,11 +166,7 @@ func run() error {
 		shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutCtx)
-		cancelWork()
-		reporter.Wait()
-		tracker.Wait()
-		intManager.Wait()
-		notifier.Wait()
+		stopWork()
 	}
 	log.Info("stopped")
 	return nil

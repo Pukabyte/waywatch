@@ -37,6 +37,8 @@ export type Permission =
 	| 'notifications.manage'
 	| 'reports.view'
 	| 'reports.manage'
+	| 'rules.view'
+	| 'rules.manage'
 	| 'infrastructure.manage'
 	| 'settings.manage'
 	| 'accounts.manage'

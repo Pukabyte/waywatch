@@ -102,6 +102,7 @@ func (s *Server) table() []route {
 	rt = append(rt, s.privacyRoutes()...)
 	rt = append(rt, s.reportRoutes()...)
 	rt = append(rt, s.integrationRoutes()...)
+	rt = append(rt, s.ruleRoutes()...)
 	return rt
 }
 

@@ -84,6 +84,7 @@ type Service struct {
 
 	queue    chan *job
 	retryc   chan *job
+	ruleIn   chan RuleNotice // matches from the automated rules engine
 	inflight atomic.Int64
 	wg       sync.WaitGroup
 
@@ -147,7 +148,7 @@ func NewService(db *database.DB, box *security.SecretBox, hub *events.Hub, srv *
 		MaxRedirects: 2,
 	})
 	s := &Service{Store: NewStore(db, box), hub: hub, servers: srv, log: log, opts: opts, now: time.Now, hc: hc,
-		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize)}
+		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize), ruleIn: make(chan RuleNotice, 64)}
 	s.st = engineState{seen: map[string]time.Time{}, cooldown: map[string]time.Time{}, above: map[string]bool{},
 		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{}}
 	s.cfg.Store(&config{rules: map[Trigger][]*Rule{}, byID: map[int64]*Rule{}, channels: map[int64]*cchannel{}})
@@ -262,6 +263,8 @@ func (s *Service) loop(ctx context.Context, sub *events.Subscription) {
 				return
 			}
 			s.handleHub(ctx, e)
+		case n := <-s.ruleIn:
+			s.ruleNotice(ctx, n)
 		case <-esc.C:
 			s.checkEscalations(ctx)
 			s.sweep()
@@ -593,7 +596,7 @@ func (s *Service) acquire() bool {
 func (s *Service) logDecision(ctx context.Context, r *Rule, ch *cchannel, ev *Event, status, reason string, escalation bool) int64 {
 	d := &Delivery{Trigger: string(ev.Trigger), DedupKey: ev.Key, Status: status, Reason: reason, Escalation: escalation,
 		Title: render(Template{}, ev, nil, false).Title, Test: ev.Test}
-	if r != nil {
+	if r != nil && r.ID > 0 {
 		d.RuleID = &r.ID
 	}
 	if ch != nil {

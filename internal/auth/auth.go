@@ -46,6 +46,8 @@ const (
 	PermMetricsView         Permission = "metrics.view"
 	PermIntegrationsView    Permission = "integrations.view"
 	PermIntegrationsManage  Permission = "integrations.manage"
+	PermRulesView           Permission = "rules.view"
+	PermRulesManage         Permission = "rules.manage" // enforcing rules also need streams.message / streams.terminate
 )
 
 // AllPermissions lists every grantable permission with a description.
@@ -77,6 +79,8 @@ var AllPermissions = []struct {
 	{PermMetricsView, "Scrape the Prometheus metrics endpoint"},
 	{PermIntegrationsView, "View external integrations and their status"},
 	{PermIntegrationsManage, "Add, edit and remove external integrations"},
+	{PermRulesView, "View automated rules and their activity log"},
+	{PermRulesManage, "Create, change and test automated rules"},
 }
 
 // ValidPermission reports whether p is a known permission.
@@ -569,6 +573,21 @@ func (s *Service) principalForAccount(ctx context.Context, id int64) (*Principal
 		}
 	}
 	return &p, nil
+}
+
+// AccountPrincipal returns the current permissions and server scope of an
+// account, for checks made outside a request (for example before an
+// automated rule acts on the authority of the account that enabled it).
+// Disabled accounts return ErrDisabled.
+func (s *Service) AccountPrincipal(ctx context.Context, id int64) (*Principal, error) {
+	var disabled bool
+	if err := s.db.R.QueryRowContext(ctx, `SELECT disabled FROM accounts WHERE id=?`, id).Scan(&disabled); err != nil {
+		return nil, err
+	}
+	if disabled {
+		return nil, ErrDisabled
+	}
+	return s.principalForAccount(ctx, id)
 }
 
 // PurgeExpiredSessions removes expired sessions.
