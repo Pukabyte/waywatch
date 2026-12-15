@@ -397,3 +397,10 @@
 .bg-accent-soft .text-subtle {
 	color: var(--color-muted);
 }
+
+/* Badges are tinted with their own colour over whatever is behind them; on
+   the accent tint that drops small coloured text below AA, so selected cards
+   give badges an opaque surface underneath. */
+.bg-accent-soft .badge {
+	background: color-mix(in srgb, currentColor 10%, var(--color-surface));
+}
