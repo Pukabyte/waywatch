@@ -26,6 +26,8 @@
 		| 'libraries'
 		| 'devices'
 		| 'servers'
+		| 'diagnostics'
+		| 'incidents'
 		| 'notifications'
 		| 'reports'
 		| 'integrations'
@@ -46,6 +48,8 @@
 		{ path: 'libraries', label: 'Libraries', icon: 'libraries', perm: 'libraries.view' },
 		{ path: 'devices', label: 'Devices', icon: 'devices', perm: 'users.view' },
 		{ path: 'servers', label: 'Servers', icon: 'servers', perm: 'servers.view' },
+		{ path: 'diagnostics', label: 'Diagnostics', icon: 'pulse', perm: 'diagnostics.run' },
+		{ path: 'incidents', label: 'Incidents', icon: 'flag', perm: 'incidents.view' },
 		{ path: 'notifications', label: 'Notifications', icon: 'bell', perm: 'notifications.view' },
 		{ path: 'reports', label: 'Reports', icon: 'report', perm: 'reports.view' },
 		{ path: 'integrations', label: 'Integrations', icon: 'link', perm: 'integrations.view' },

@@ -33,6 +33,8 @@ const (
 	PermServersView         Permission = "servers.view"
 	PermServersManage       Permission = "servers.manage"
 	PermDiagnosticsRun      Permission = "diagnostics.run"
+	PermIncidentsView       Permission = "incidents.view"
+	PermIncidentsManage     Permission = "incidents.manage"
 	PermStreamsTerminate    Permission = "streams.terminate"
 	PermStreamsMessage      Permission = "streams.message"
 	PermNotificationsView   Permission = "notifications.view"
@@ -66,6 +68,8 @@ var AllPermissions = []struct {
 	{PermServersView, "View servers and their status"},
 	{PermServersManage, "Add, edit and remove media servers"},
 	{PermDiagnosticsRun, "Run diagnostics"},
+	{PermIncidentsView, "View incidents, uptime and maintenance windows"},
+	{PermIncidentsManage, "Create and update incidents and maintenance windows"},
 	{PermStreamsTerminate, "Stop streams"},
 	{PermStreamsMessage, "Send messages to viewers"},
 	{PermNotificationsView, "View notification settings"},

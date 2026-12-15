@@ -36,6 +36,9 @@ unavailable, with the reason, in
 5. **Quiet hours** are evaluated per channel. Rules with `bypass_quiet_hours`
    are delivered anyway. Suppressed deliveries are logged with reason
    `quiet_hours`.
+   **Maintenance windows** (see [incidents.md](incidents.md)) suppress
+   `server.offline` and `server.restored` for the servers they cover, including
+   escalations. These are logged as `suppressed` with reason `maintenance`.
 6. Deliveries go into a bounded queue. A pool of workers sends them.
 
 Cooldown and deduplication state is kept in memory. It resets when Waywatch

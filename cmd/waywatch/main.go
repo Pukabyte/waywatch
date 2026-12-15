@@ -19,7 +19,9 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/backup"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
@@ -95,7 +97,9 @@ func run() error {
 	retentionMgr := retention.NewManager(db, log)
 
 	backups := backup.New(db, cfg.BackupDir())
-	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
+	incidentSvc := incidents.NewService(db, hub, srvStore, log, incidents.Options{})
+	diagSvc := diagnostics.NewService(db, hub, srvStore, log, version, diagnostics.Options{})
+	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
 	an := analytics.New(db)
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
 	intStore := integrations.NewStore(db, box)
@@ -110,7 +114,8 @@ func run() error {
 		return err
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
-		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector})
+		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector,
+		Incidents: incidentSvc, Diagnostics: diagSvc})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// stopWork cancels every background worker and waits for them, producers
@@ -122,11 +127,15 @@ func run() error {
 		reporter.Wait()
 		tracker.Wait()
 		ruleEngine.Wait()
+		diagSvc.Wait()
+		incidentSvc.Wait()
 		notifier.Wait()
 	}
-	// The notifier and rule engine subscribe to the hub before the tracker publishes.
+	// The notifier, incidents, diagnostics and rule engine subscribe to the hub before the tracker publishes.
 	for _, start := range []func(context.Context) error{
-		notifier.Start, ruleEngine.Start, tracker.Start, reporter.Start,
+		notifier.Start, incidentSvc.Start,
+		func(ctx context.Context) error { diagSvc.Start(ctx); return nil },
+		ruleEngine.Start, tracker.Start, reporter.Start,
 		// Integrations start one worker per enabled integration (none when all are disabled).
 		intManager.Start,
 	} {

@@ -22,7 +22,9 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/backup"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
@@ -57,6 +59,9 @@ type Deps struct {
 	// Integrations runs external integration checks; Metrics renders /metrics.
 	Integrations *integrations.Manager
 	Metrics      *metrics.Collector
+	// Incidents and Diagnostics may be nil in tests that do not use them.
+	Incidents   *incidents.Service
+	Diagnostics *diagnostics.Service
 }
 
 // Server is the HTTP handler.

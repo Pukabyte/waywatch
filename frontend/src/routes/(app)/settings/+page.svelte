@@ -16,7 +16,9 @@
 	import AboutSection from '#lib/components/settings/AboutSection.svelte';
 	import RuleEnforcementSection from '#lib/components/settings/RuleEnforcementSection.svelte';
 
-	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'privacy' | 'metrics' | 'enforcement' | 'appearance' | 'about';
+	import StatusPageSection from '#lib/components/settings/StatusPageSection.svelte';
+
+	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'privacy' | 'metrics' | 'enforcement' | 'status-page' | 'appearance' | 'about';
 	interface Tab {
 		id: TabId;
 		label: string;
@@ -32,6 +34,7 @@
 		{ id: 'privacy', label: 'Privacy & data retention', icon: 'eye-off', perm: 'settings.manage' },
 		{ id: 'metrics', label: 'Metrics', icon: 'chart', perm: 'settings.manage' },
 		{ id: 'enforcement', label: 'Rule enforcement', icon: 'zap', perm: 'settings.manage' },
+		{ id: 'status-page', label: 'Status page', icon: 'globe', perm: 'settings.manage' },
 		{ id: 'appearance', label: 'Appearance', icon: 'sun' },
 		{ id: 'about', label: 'About', icon: 'info' }
 	];
@@ -85,6 +88,8 @@
 			<MetricsSection />
 		{:else if active === 'enforcement'}
 			<RuleEnforcementSection />
+		{:else if active === 'status-page'}
+			<StatusPageSection />
 		{:else if active === 'appearance'}
 			<AppearanceSection />
 		{:else}

@@ -64,7 +64,7 @@ func newRulesEnv(t *testing.T) *env {
 	return &env{t: t, srv: srv, db: db, tracker: tr, hub: hub}
 }
 
-func (e *env) account(admin *client, name string, perms []string) *client {
+func (e *env) accountWithPerms(admin *client, name string, perms []string) *client {
 	e.t.Helper()
 	var role struct{ ID int64 }
 	if _, err := e.db.W.Exec(`INSERT INTO roles(name,permissions) VALUES(?,?)`, name+"-role", `["`+strings.Join(perms, `","`)+`"]`); err != nil {
@@ -113,7 +113,7 @@ func TestRulesPermissionsAndDefaults(t *testing.T) {
 	}
 
 	// A viewer cannot see rules; an operator can see but not change them.
-	viewer := e.account(a, "viewer1", []string{"activity.view"})
+	viewer := e.accountWithPerms(a, "viewer1", []string{"activity.view"})
 	if code := viewer.do("GET", "/api/v1/rules", nil, nil); code != 403 {
 		t.Fatalf("viewer list: %d", code)
 	}
@@ -130,7 +130,7 @@ func TestRulesPermissionsAndDefaults(t *testing.T) {
 	}
 
 	// rules.manage alone may create non-enforcing rules but not enforcing ones.
-	mgr := e.account(a, "mgr", []string{"rules.view", "rules.manage"})
+	mgr := e.accountWithPerms(a, "mgr", []string{"rules.view", "rules.manage"})
 	if code := mgr.do("POST", "/api/v1/rules", stopRule(false, ch.ID), nil); code != 201 {
 		t.Fatalf("manager non-enforcing: %d", code)
 	}
@@ -138,7 +138,7 @@ func TestRulesPermissionsAndDefaults(t *testing.T) {
 	if code := mgr.do("POST", "/api/v1/rules", stopRule(true, ch.ID), &errBody); code != 403 || !strings.Contains(errBody.Error.Message, "streams.terminate") {
 		t.Fatalf("manager enforcing: %d %s", code, errBody.Error.Message)
 	}
-	enf := e.account(a, "enf", []string{"rules.view", "rules.manage", "streams.terminate"})
+	enf := e.accountWithPerms(a, "enf", []string{"rules.view", "rules.manage", "streams.terminate"})
 	if code := enf.do("POST", "/api/v1/rules", stopRule(true, ch.ID), &r); code != 201 {
 		t.Fatalf("enforcer: %d", code)
 	}
@@ -185,16 +185,16 @@ func TestRuleEnforcementSettings(t *testing.T) {
 	if code := a.do("PATCH", "/api/v1/rules/settings", map[string]any{"allow_stops": true}, nil); code != 400 {
 		t.Fatalf("enable without confirm: %d", code)
 	}
-	mgr := e.account(a, "mgr", []string{"rules.view", "rules.manage", "streams.terminate"})
+	mgr := e.accountWithPerms(a, "mgr", []string{"rules.view", "rules.manage", "streams.terminate"})
 	if code := mgr.do("PATCH", "/api/v1/rules/settings", map[string]any{"allow_stops": true, "confirm": true}, nil); code != 403 {
 		t.Fatalf("without settings.manage: %d", code)
 	}
 	// The switches are readable with rules.view or settings.manage, not otherwise.
-	settingsOnly := e.account(a, "settingsonly", []string{"settings.manage"})
+	settingsOnly := e.accountWithPerms(a, "settingsonly", []string{"settings.manage"})
 	if code := settingsOnly.do("GET", "/api/v1/rules/settings", nil, nil); code != 200 {
 		t.Fatalf("settings.manage read: %d", code)
 	}
-	viewer := e.account(a, "viewer1", []string{"activity.view"})
+	viewer := e.accountWithPerms(a, "viewer1", []string{"activity.view"})
 	if code := viewer.do("GET", "/api/v1/rules/settings", nil, nil); code != 403 {
 		t.Fatalf("viewer read: %d", code)
 	}

@@ -31,6 +31,8 @@ export type Permission =
 	| 'servers.view'
 	| 'servers.manage'
 	| 'diagnostics.run'
+	| 'incidents.view'
+	| 'incidents.manage'
 	| 'streams.terminate'
 	| 'streams.message'
 	| 'notifications.view'
