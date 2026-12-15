@@ -2,6 +2,8 @@ module github.com/TaakoOfficial/waywatch
 
 go 1.27.1
 
+toolchain go1.27.5
+
 require (
 	github.com/coder/websocket v1.8.16
 	golang.org/x/crypto v0.61.0

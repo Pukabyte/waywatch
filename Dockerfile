@@ -2,7 +2,7 @@
 # Waywatch container image: one static binary on a distroless base, running
 # as a non-root user with a single persistent volume at /data.
 
-ARG GO_VERSION=1.27
+ARG GO_VERSION=1.27.5
 ARG NODE_VERSION=24
 
 # ---- frontend (built once, on the build platform)

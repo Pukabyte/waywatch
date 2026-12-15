@@ -1,0 +1,15 @@
+# gitleaks configuration: the default rules, plus an allowlist for the fake
+# credentials that tests use to check that real keys are never leaked.
+title = "waywatch"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake credentials used by leak-prevention tests"
+regexTarget = "secret"
+regexes = [
+  '''^k3y-SECRET-0123456789abcdef$''',
+  '''^a9f7d6c5b4a3928170615243f3e2d1c0$''',
+  '''^s3cr3t-API-key-0123456789$''',
+]
