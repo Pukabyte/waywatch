@@ -372,7 +372,7 @@ func TestDiagnosticsOverviewAndPlay(t *testing.T) {
 	if code := a.do("GET", "/api/v1/diagnostics/overview?server_id="+itoa(sid), nil, &ov); code != 200 {
 		t.Fatalf("overview: %d", code)
 	}
-	if ov.ObservedFrom == "" || ov.Summary.Plays != 0 {
+	if ov.ObservedFrom == "" || ov.Summary.Plays != 0 || ov.Findings == nil || ov.Flagged == nil {
 		t.Fatalf("overview: %+v", ov)
 	}
 	if code := a.do("GET", "/api/v1/diagnostics/overview?from=10&to=5", nil, nil); code != 400 {

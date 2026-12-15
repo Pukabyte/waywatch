@@ -483,6 +483,13 @@ func (s *Service) DiagnosePlay(ctx context.Context, playID int64, scope []int64)
 	if err != nil {
 		return nil, err
 	}
+	// Empty lists are sent as [] rather than null.
+	if d.Findings == nil {
+		d.Findings = []Finding{}
+	}
+	if d.Timeline == nil {
+		d.Timeline = []TimelineItem{}
+	}
 	return d, nil
 }
 
@@ -735,6 +742,9 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 		return nil, err
 	}
 	ov.Findings = AnalyzeAggregate(list, ov.Availability)
+	if ov.Findings == nil {
+		ov.Findings = []Finding{}
+	}
 	return ov, nil
 }
 
