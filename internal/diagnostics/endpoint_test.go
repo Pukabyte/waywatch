@@ -19,7 +19,7 @@ import (
 func fileServer(t *testing.T, size int64, ranges bool) (*httptest.Server, *atomic.Int64) {
 	t.Helper()
 	var sent atomic.Int64
-	hits := 0
+	var hits atomic.Int64 // parallel range requests hit the handler concurrently
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Server", "cloudflare")
 		w.Header().Set("CF-Ray", "8c1a2b3c4d5e6f70-AMS")
@@ -29,8 +29,7 @@ func fileServer(t *testing.T, size int64, ranges bool) (*httptest.Server, *atomi
 			_, _ = io.WriteString(w, "<html>home</html>")
 			return
 		}
-		hits++
-		if hits > 2 {
+		if hits.Add(1) > 2 {
 			w.Header().Set("CF-Cache-Status", "HIT")
 		} else {
 			w.Header().Set("CF-Cache-Status", "MISS")
