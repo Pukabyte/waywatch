@@ -18,6 +18,7 @@ internal/sessions       state machine (pure), persistence, per-server tracker wo
 internal/analytics      statistics queries and time bucketing
 internal/events         in-process pub/sub (feeds SSE and notifications)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
+internal/reports        scheduled reports: definitions, scheduler, HTML/CSV/JSON rendering, delivery via notify
 internal/api            REST API, SSE, route table (also generates OpenAPI)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
 frontend/               SvelteKit 3 + Svelte 5 + Tailwind 4 + ECharts source
