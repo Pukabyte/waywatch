@@ -152,7 +152,11 @@ type Service struct {
 	log     *slog.Logger
 	// MaxUpload bounds one uploaded file.
 	MaxUpload int64
-	now       func() time.Time
+	// AddressFilter, when set, is applied to imported client IP addresses
+	// (the privacy IP storage setting: keep, truncate or drop). It must be
+	// safe for concurrent use.
+	AddressFilter func(string) string
+	now           func() time.Time
 
 	mu     sync.Mutex
 	ctx    context.Context

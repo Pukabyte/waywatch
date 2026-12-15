@@ -293,8 +293,11 @@ func (s *Service) Preview(ctx context.Context, id int64, allowed func(int64) boo
 			return nil, err
 		}
 		if json.Unmarshal([]byte(data), &sr.Play) == nil {
-			if !imp.Mapping.IncludeAddresses {
+			switch {
+			case !imp.Mapping.IncludeAddresses:
 				sr.Play.RemoteAddress = ""
+			case s.AddressFilter != nil:
+				sr.Play.RemoteAddress = s.AddressFilter(sr.Play.RemoteAddress)
 			}
 			p.Sample = append(p.Sample, sr)
 		}

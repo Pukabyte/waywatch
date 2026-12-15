@@ -85,6 +85,7 @@ type commitState struct {
 	created  map[[2]string]int64 // (server_key,user_key) → media user id
 	names    map[int64]string    // media user id → name
 	window   int64
+	addr     func(string) string
 	res      Result
 	insert   *sql.Stmt
 	exists   *sql.Stmt
@@ -95,7 +96,8 @@ func (s *Service) commit(ctx context.Context, j *job, imp *Import) {
 	id := imp.ID
 	j.total.Store(imp.Summary.Staged)
 	cs := &commitState{imp: imp, servers: map[string]*int64{}, users: map[[2]string]UserDecision{},
-		created: map[[2]string]int64{}, names: map[int64]string{}, window: int64(imp.Mapping.DuplicateWindowMinutes) * 60_000}
+		created: map[[2]string]int64{}, names: map[int64]string{}, window: int64(imp.Mapping.DuplicateWindowMinutes) * 60_000,
+		addr: s.AddressFilter}
 	for _, d := range imp.Mapping.Servers {
 		cs.servers[d.ServerKey] = d.TargetServerID
 	}
@@ -387,6 +389,9 @@ func (cs *commitState) playArgs(serverID int64, mediaUserID any, userName, key s
 	addr := ""
 	if cs.imp.Mapping.IncludeAddresses {
 		addr = clean(h.RemoteAddress, 64)
+		if cs.addr != nil {
+			addr = cs.addr(addr)
+		}
 	}
 	var stopped any
 	lastSeen := h.StartedAt.UnixMilli() + h.WatchedMS

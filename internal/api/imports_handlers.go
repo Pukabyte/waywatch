@@ -225,6 +225,11 @@ func (s *Server) previewImport(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return importErr(err)
 	}
+	if !principal(r).Can(auth.PermUsersViewIP) {
+		for i := range pv.Sample {
+			pv.Sample[i].Play.RemoteAddress = ""
+		}
+	}
 	return ok(w, pv)
 }
 

@@ -110,6 +110,7 @@ func run() error {
 		Version: version, StartedAt: started, DBPath: cfg.DatabasePath()})
 	ruleEngine := rules.New(db, hub, tracker, srvStore, notifier, authSvc, log, rules.Options{})
 	importer := imports.NewService(db, srvStore, cfg.DataDir, log)
+	importer.AddressFilter = privacySvc.IngestAddress // IP storage setting
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {

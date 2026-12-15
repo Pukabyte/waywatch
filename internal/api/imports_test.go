@@ -67,8 +67,8 @@ func newImportEnv(t *testing.T) *env {
 	return &env{t: t, srv: srv, db: db, tracker: tr, hub: hub}
 }
 
-// raw sends a non-JSON body.
-func (c *client) raw(method, path, body string, out any) int {
+// sendRaw sends a non-JSON body.
+func (c *client) sendRaw(method, path, body string, out any) int {
 	c.e.t.Helper()
 	req, _ := http.NewRequest(method, c.e.srv.URL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/octet-stream")
@@ -163,7 +163,7 @@ func TestImportRoundTrip(t *testing.T) {
 	}
 
 	var imp imports.Import
-	if code := a.raw("POST", "/api/v1/imports/upload?kind=waywatch_json&name="+url.QueryEscape("history.json"), string(export), &imp); code != 201 {
+	if code := a.sendRaw("POST", "/api/v1/imports/upload?kind=waywatch_json&name="+url.QueryEscape("history.json"), string(export), &imp); code != 201 {
 		t.Fatalf("upload: %d", code)
 	}
 	if code := a.do("POST", "/api/v1/imports/"+itoa(imp.ID)+"/analyze", map[string]any{}, nil); code != 202 {
@@ -298,7 +298,7 @@ func TestImportPermissionsAndErrors(t *testing.T) {
 		if code := c.do("GET", "/api/v1/imports", nil, nil); code != 403 {
 			t.Errorf("%s lists imports: %d", role, code)
 		}
-		if code := c.raw("POST", "/api/v1/imports/upload?kind=jellystat", "[]", nil); code != 403 {
+		if code := c.sendRaw("POST", "/api/v1/imports/upload?kind=jellystat", "[]", nil); code != 403 {
 			t.Errorf("%s uploads: %d", role, code)
 		}
 	}
@@ -307,11 +307,11 @@ func TestImportPermissionsAndErrors(t *testing.T) {
 	noCSRF := e.client()
 	noCSRF.login("admin", "admin-password-1")
 	noCSRF.csrf = ""
-	if code := noCSRF.raw("POST", "/api/v1/imports/upload?kind=jellystat", "[]", nil); code != 403 {
+	if code := noCSRF.sendRaw("POST", "/api/v1/imports/upload?kind=jellystat", "[]", nil); code != 403 {
 		t.Errorf("upload without CSRF: %d", code)
 	}
 
-	if code := a.raw("POST", "/api/v1/imports/upload?kind=tautulli", "x", nil); code != 400 {
+	if code := a.sendRaw("POST", "/api/v1/imports/upload?kind=tautulli", "x", nil); code != 400 {
 		t.Errorf("unknown kind: %d", code)
 	}
 	// The fake Jellyfin adapter has no history reader.

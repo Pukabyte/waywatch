@@ -396,6 +396,8 @@ func TestCreateUserAndAddresses(t *testing.T) {
 	if err := e.svc.SetMapping(e.ctx, imp.ID, m, allowAll); err != nil {
 		t.Fatal(err)
 	}
+	// The privacy setting applies to imported addresses too.
+	e.svc.AddressFilter = func(a string) string { return "net:" + a }
 	if err := e.svc.Commit(e.ctx, imp.ID, allowAll); err != nil {
 		t.Fatal(err)
 	}
@@ -407,7 +409,7 @@ func TestCreateUserAndAddresses(t *testing.T) {
 	if err := e.db.R.QueryRow(`SELECT mu.name, p.ip_address FROM plays p JOIN media_users mu ON mu.id=p.media_user_id WHERE p.import_id=?`, imp.ID).Scan(&name, &ip); err != nil {
 		t.Fatal(err)
 	}
-	if name != "bob" || ip != "192.0.2.44" {
+	if name != "bob" || ip != "net:192.0.2.44" {
 		t.Errorf("created user %q ip %q", name, ip)
 	}
 	if n := e.count(`SELECT COUNT(*) FROM media_users WHERE server_id=1 AND remote_id='6e2f1d3c0b9a5f8e9d7c6b5a4f3e2d1c'`); n != 1 {
