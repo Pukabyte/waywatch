@@ -21,6 +21,7 @@ internal/notify         notification engine: rules, channels, templates, deliver
 internal/privacy        IP storage and masking settings, selective history deletion, forget user
 internal/retention      retention policy registry, daily batched pruning job, storage stats, compaction
 internal/reports        scheduled reports: definitions, scheduler, HTML/CSV/JSON rendering, delivery via notify
+internal/imports        history import: streaming parsers, server pulls, staging, mapping, batched commit and rollback
 internal/api            REST API, SSE, route table (also generates OpenAPI)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
 frontend/               SvelteKit 3 + Svelte 5 + Tailwind 4 + ECharts source

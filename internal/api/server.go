@@ -24,6 +24,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/imports"
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
@@ -50,7 +51,8 @@ type Deps struct {
 	Privacy   *privacy.Service   // created from DB when nil
 	Retention *retention.Manager // created from DB when nil
 	Reports   *reports.Service
-	Rules     *rules.Engine // automated rules; nil disables the /rules endpoints
+	Rules     *rules.Engine    // automated rules; nil disables the /rules endpoints
+	Imports   *imports.Service // historical data import; nil disables the endpoints
 	Log       *slog.Logger
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil

@@ -1,0 +1,9 @@
+{
+  "colums": ["rowid", "DateCreated", "UserId", "ItemId", "ItemType", "ItemName", "PlaybackMethod", "ClientName", "DeviceName", "PlayDuration", "PauseDuration", "RemoteAddress", "TranscodeReasons"],
+  "results": [
+    ["7", "2026-12-14 20:15:22.5", "11111111111111111111111111111111", "123456", "Movie", "Example Movie", "Transcode (v:hevc a:direct)", "Emby Theater", "Office PC", "6120", "420", "198.51.100.42", "ContainerNotSupported VideoCodecNotSupported"],
+    ["9", "2026-12-14 21:02:10.0412", "22222222222222222222222222222222", "223344", "Episode", "Example Show - s03e10 - Finale", "DirectPlay", "Emby for Android", "Phone", "1500", "0", "203.0.113.9", ""],
+    ["12", "not a date", "22222222222222222222222222222222", "223345", "Episode", "Broken Row", "DirectPlay", "Emby for Android", "Phone", "10", "0", "", ""]
+  ],
+  "message": ""
+}

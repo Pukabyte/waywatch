@@ -217,6 +217,7 @@
 			<p class="mx-auto mt-1 max-w-md text-sm text-muted">
 				{#if added.length}
 					Monitoring {added.length} {added.length === 1 ? 'server' : 'servers'}. History builds up from now on as people watch.
+					Plays from before today can be imported from the Playback Reporting plugin, a Jellystat backup or a file.
 				{:else}
 					No servers yet. Add one any time from Servers.
 				{/if}
@@ -224,6 +225,9 @@
 			<div class="mt-6 flex justify-center gap-2">
 				{#if !added.length}
 					<a class="btn" href={resolve('servers')}>Add a server</a>
+				{/if}
+				{#if added.length && can('history.import')}
+					<a class="btn" href={resolve('history/import')}>Import past history</a>
 				{/if}
 				<a class="btn btn-primary" href={resolve('')}>Open the overview</a>
 			</div>
