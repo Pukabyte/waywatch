@@ -262,7 +262,8 @@ const REASON_LABELS: Record<string, string> = {
 	queue_full: 'The delivery queue was full',
 	rate_limited: 'The service asked Waywatch to wait too long (rate limited)',
 	shutdown: 'Waywatch shut down before sending',
-	restart: 'Waywatch restarted before sending'
+	restart: 'Waywatch restarted before sending',
+	maintenance: 'A maintenance window covered this server'
 };
 
 /** Human-readable delivery reason; unknown codes are passed through. */

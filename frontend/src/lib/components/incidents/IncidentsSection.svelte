@@ -112,7 +112,7 @@
 	</div>
 
 	<p class="text-xs text-subtle">
-		Waywatch opens an incident on its own when a server stays unreachable from the Waywatch host for two minutes, and resolves it when the server answers again. Brief blips and maintenance windows do not open incidents.
+		Waywatch opens an incident on its own when its polls mark a server offline (two failed polls in a row) and it stays offline for two more minutes, and resolves it when the server answers again. Brief blips and maintenance windows do not open incidents.
 	</p>
 
 	{#if list.error}
