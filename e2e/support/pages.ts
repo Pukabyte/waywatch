@@ -26,6 +26,8 @@ export const STATIC_PAGES: AppPage[] = [
 	{ path: '/rules?tab=rules', heading: 'Rules' },
 	{ path: '/rules?tab=log', heading: 'Rules' },
 	{ path: '/integrations', heading: 'Integrations' },
+	{ path: '/infrastructure?tab=agents', heading: 'Infrastructure' },
+	{ path: '/infrastructure?tab=probes', heading: 'Infrastructure' },
 	{ path: '/notifications?tab=rules', heading: 'Notifications' },
 	{ path: '/notifications?tab=channels', heading: 'Notifications' },
 	{ path: '/notifications?tab=log', heading: 'Notifications' },

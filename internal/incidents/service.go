@@ -160,7 +160,7 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 	sub := s.hub.Subscribe(256, func(e events.Event) bool {
 		switch e.Topic {
-		case events.TopicServerStatus, events.TopicServerChange, events.TopicAvailability:
+		case events.TopicServerStatus, events.TopicServerChange, events.TopicAvailability, events.TopicProbeResult:
 			return true
 		}
 		return false
@@ -260,6 +260,10 @@ func (s *Service) handle(ctx context.Context, e events.Event) {
 	case events.TopicAvailability:
 		if o, ok := e.Data.(Observation); ok && validObservation(o) {
 			s.observe(ctx, autoKey{o.ServerID, strings.TrimSpace(o.Source), strings.TrimSpace(o.Region)}, o.Down, o.At, o.Detail)
+		}
+	case events.TopicProbeResult:
+		if o, ok := probeObservation(e); ok {
+			s.observe(ctx, autoKey{o.ServerID, o.Source, o.Region}, o.Down, o.At, o.Detail)
 		}
 	case events.TopicServerChange:
 		sv, err := s.servers.Get(ctx, e.ServerID)

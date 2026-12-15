@@ -135,6 +135,12 @@ delay, flap handling and incidents. A regional probe that sees an outage
 therefore does not resolve, or open, the incidents of another source. These
 incidents carry the source and region, so the UI shows who detected them.
 
+Remote probes ([agent.md](agent.md)) feed this automatically. Every result
+of an HTTP, TCP, DNS or latency check that is linked to a media server becomes
+an observation whose source is the agent and check and whose region is the
+agent's location. TLS, range and throughput checks measure quality, not
+reachability, and never open outage incidents.
+
 Uptime and the status page are still computed only from Waywatch's own polls.
 A probe that feeds uptime would need its own check storage.
 

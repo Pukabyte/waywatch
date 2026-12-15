@@ -284,8 +284,10 @@ or `tracert` on the probe host.
 
 ## Events
 
-The server publishes these topics on its internal event hub (not yet consumed
-by notification rules or incidents):
+The server publishes these topics on its internal event hub. Incidents use
+`probe.result` to open regional incidents for HTTP, TCP, DNS and latency checks
+linked to a media server ([incidents.md](incidents.md)); notification rules do
+not use these topics yet.
 
 | Topic | When | Payload |
 |---|---|---|
