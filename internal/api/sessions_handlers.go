@@ -134,15 +134,37 @@ func (s *Server) messageSession(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]bool{"ok": true})
 }
 
+// activityTopics are the hub topics forwarded to activity.view holders. The
+// hub also carries incident, infrastructure, probe and integration events;
+// those are guarded by other permissions and are never forwarded here, so a
+// new topic stays private until it is added deliberately.
+var activityTopics = map[string]bool{
+	events.TopicSessions:     true,
+	events.TopicPlayStarted:  true,
+	events.TopicPlayStopped:  true,
+	events.TopicPlayPaused:   true,
+	events.TopicPlayResumed:  true,
+	events.TopicServerStatus: true,
+	events.TopicServerChange: true,
+	events.TopicServerTLS:    true,
+	events.TopicUserNew:      true,
+	events.TopicDeviceNew:    true,
+}
+
 // streamTopicAllowed reports whether a principal may receive a hub event.
 // Activity topics need activity.view; the notification topic needs
 // notifications.view. Both are limited to the principal's servers.
 func streamTopicAllowed(p *auth.Principal, e events.Event) bool {
-	if e.Topic == events.TopicNotification {
+	switch {
+	case e.Topic == events.TopicNotification:
 		if !p.Can(auth.PermNotificationsView) {
 			return false
 		}
-	} else if !p.Can(auth.PermActivityView) {
+	case activityTopics[e.Topic]:
+		if !p.Can(auth.PermActivityView) {
+			return false
+		}
+	default:
 		return false
 	}
 	return e.ServerID == 0 || p.CanServer(e.ServerID)

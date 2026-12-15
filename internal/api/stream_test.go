@@ -43,6 +43,26 @@ func TestStreamTopicPermissions(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
 		}
 	}
+	// Topics outside the allowlist (incidents, agents, probes, integration
+	// status, availability) never reach the stream, even for an
+	// administrator: they carry data guarded by other permissions.
+	admin := &auth.Principal{Permissions: []auth.Permission{auth.PermAll}}
+	for _, topic := range []string{events.TopicIncident, events.TopicAgentStatus, events.TopicProbeResult, events.TopicProbeStatus,
+		events.TopicAvailability, "integration.status", "some.future.topic"} {
+		for _, sid := range []int64{0, 1} {
+			if streamTopicAllowed(admin, events.Event{Topic: topic, ServerID: sid}) {
+				t.Errorf("topic %q (server %d) must not be forwarded", topic, sid)
+			}
+		}
+	}
+	for topic := range activityTopics {
+		if !streamTopicAllowed(activity, events.Event{Topic: topic, ServerID: 1}) {
+			t.Errorf("activity.view should receive %q", topic)
+		}
+		if streamTopicAllowed(notify, events.Event{Topic: topic, ServerID: 1}) {
+			t.Errorf("notifications.view alone should not receive %q", topic)
+		}
+	}
 	for p, want := range map[*auth.Principal]bool{activity: true, notify: true, both: true, neither: false, pending: false} {
 		if got := canStream(p); got != want {
 			t.Errorf("canStream(%v) = %v, want %v", p.Permissions, got, want)
