@@ -35,8 +35,17 @@ why).
   Microsoft Teams (Workflows), Telegram, email (SMTP), Gotify, ntfy, generic
   webhooks and in-app. Includes custom templates with preview, quiet hours,
   cooldowns and retries. See [docs/notifications.md](docs/notifications.md).
-- **Private.** No telemetry, no accounts, no cloud services. IP addresses are
-  only shown to roles that hold the `users.view_ip` permission.
+- **Diagnostics and incidents.** Playback findings with their evidence and a
+  confidence grade, bounded endpoint tests, automatic and manual incidents,
+  maintenance windows, uptime history and an optional public status page.
+- **Infrastructure.** An optional `waywatch-agent` reports host, GPU and
+  transcode metrics and runs remote probes from other locations.
+- **Automation and reporting.** Automated rules (dry run by default; stopping
+  or messaging viewers needs explicit opt-in), scheduled reports, Prometheus
+  metrics, monitoring of Sonarr, Radarr and other services, and history import.
+- **Private.** No telemetry, no accounts, no cloud services, no geolocation.
+  You choose whether IP addresses are stored, how long data is kept, and who
+  can see addresses.
 
 ## Quick start (Docker)
 
@@ -95,20 +104,30 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Session state machine and history | Implemented, tested |
 | Statistics API | Implemented, tested |
 | Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
-| Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested and smoke-tested in a browser; no end-to-end test suite yet |
+| Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested, and covered by the end-to-end suite |
 | Backups (scheduled and manual, verified) and offline restore | Implemented, tested |
 | Two-factor sign-in (TOTP, recovery codes) | Implemented, tested |
 | Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Implemented (rules, channels, templates with preview, delivery log, in-app inbox); tested against local test servers; **live service verification pending** |
-| Reports, history imports | Planned (Phase 3) |
-| Agents, probes, diagnostics, incidents | Planned (Phase 4) |
-| Integrations, Prometheus, status page, rules | Planned (Phase 5) |
+| Privacy and data retention (IP storage and masking, retention policies, selective deletion, forget user; [docs/privacy.md](docs/privacy.md)) | Implemented, tested |
+| Scheduled reports (HTML/CSV/JSON, delivered through notification channels; [docs/reports.md](docs/reports.md)) | Implemented, tested; "recently added" and email/chat delivery **not yet verified against live services** |
+| History import (Playback Reporting, Silo history, Jellystat v1, Waywatch export, mapped CSV; [docs/imports.md](docs/imports.md)) | Implemented, tested against source-derived fixtures; **live verification pending** |
+| Streaming diagnostics and bounded endpoint tests ([docs/diagnostics.md](docs/diagnostics.md)) | Implemented, tested |
+| Incidents, uptime, maintenance windows, opt-in public status page ([docs/incidents.md](docs/incidents.md)) | Implemented, tested |
+| Monitoring agent (`waywatch-agent`) and remote probes ([docs/agent.md](docs/agent.md)) | Implemented; Linux, Windows and partial macOS metrics; run end to end on Windows only; Linux GPU/container collectors tested with fixtures; **agent image build not yet verified** |
+| Automated rules with dry run and opt-in enforcement ([docs/rules.md](docs/rules.md)) | Implemented, tested; stream stop/message only tested against a fake controller |
+| Prometheus metrics, opt-in ([docs/prometheus.md](docs/prometheus.md)) | Implemented, tested |
+| External integrations (Sonarr, Radarr, Lidarr, Prowlarr, Seerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma, Cloudflare Tunnel; [docs/integrations.md](docs/integrations.md)) | Implemented from published API docs; **not yet verified against live instances** |
+| End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
 
 ## Documentation
 
 - [Architecture](docs/architecture.md)
 - [Metric definitions](docs/metrics.md)
 - [Capability matrix](docs/capability-matrix.md)
-- [Notifications](docs/notifications.md)
+- [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md)
+- [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md)
+- [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md)
+- [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
 - [Development](docs/development.md)
 - Research: [Jellyfin](docs/research/jellyfin-api.md), [Emby](docs/research/emby-api.md), [Silo](docs/research/silo-api.md), [competitors](docs/research/competitors.md), [import formats](docs/research/import-formats.md)
 - [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

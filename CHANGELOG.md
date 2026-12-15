@@ -27,3 +27,22 @@ All notable changes are documented here. The project follows
   - Delivery: bounded queue and worker pool, retries with capped exponential backoff that honour Retry-After, and a pruned delivery log.
   - Channel secrets are encrypted at rest and never returned.
 - `user.new`, `device.new`, `server.tls` and `notification` event topics. New users and devices are only announced after a server's first inventory sync.
+- Privacy and data retention: per-table retention with previews and confirmation, a daily batched pruning job, database size and compaction, IP storage (full, network only or none), IP masking for accounts without `users.view_ip`, selective history deletion and "forget user". An optional privacy step in the setup wizard.
+- Scheduled reports: daily, weekly or monthly summaries (activity, top titles, users and clients, playback quality, estimated bandwidth, server availability, recently added) in any time zone, delivered through notification channels, with preview, "Send now", run history and HTML/CSV/JSON downloads. Email channels can send HTML with inline images.
+- History import wizard: Playback Reporting (Jellyfin and Emby, from the server or a TSV backup), Silo playback history, Jellystat v1 backups, Waywatch exports and mapped CSV; preview, server and user mapping that never links accounts by name on its own, duplicate detection, cancel, all-or-nothing commits and rollback. Imported plays keep their provenance.
+- Streaming diagnostics: findings with evidence and confirmed/likely/suspected grades, a per-play timeline, transcoder speed sampling, and bounded endpoint tests (DNS, TCP, TLS, first byte, CDN headers, range, throughput) run from the Waywatch host.
+- Incidents and uptime: automatic outage incidents with flap suppression, regional incidents from remote probes, manual incidents with public and internal updates, maintenance windows that suppress incidents and offline notifications, and 24h/7d/30d/90d uptime.
+- Optional public status page at `/status` that shows only chosen display names and public incidents.
+- `waywatch-agent`: a separate monitoring agent with single-use enrollment tokens and revocable per-agent credentials. Reports CPU, memory, disk, network, GPU (NVIDIA, AMD, Intel and Windows GPU engines where available), transcode and container metrics, and runs remote probes (HTTP, DNS, TCP, latency, TLS, HTTP range, capped throughput) with per-location status. Agent binaries and the `ghcr.io/taakoofficial/waywatch-agent` image are part of releases.
+- Automated rules: concurrent streams, transcodes, bandwidth, repeated transcoding and server offline conditions with filters, exceptions, hold-for and cooldowns. Actions notify (new `rule_matched` trigger), message viewers or stop streams. New rules start in dry run; messaging and stopping are off by default behind global switches and a per-rule opt-in. Test and replay show matches without acting.
+- Prometheus `/metrics` endpoint, off by default, with low-cardinality metrics and an example Grafana dashboard.
+- Integrations with Sonarr, Radarr, Lidarr, Prowlarr, Seerr/Jellyseerr/Overseerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma and Cloudflare Tunnel; polled only while enabled, secrets encrypted.
+- New permissions: `reports.view`, `reports.manage`, `history.import`, `incidents.view`, `incidents.manage`, `rules.view`, `rules.manage`, `metrics.view`, `integrations.view`, `integrations.manage`.
+- End-to-end browser test suite (Playwright) against the production build, run in CI, with a fake Jellyfin server used only as a test fixture.
+
+### Fixed
+- The audit log showed sign-in IP addresses to accounts without the `users.view_ip` permission.
+- Low-contrast helper text in selected option cards, and inline links that relied on colour alone.
+
+### Changed
+- Server reachability checks older than 90 days are now pruned automatically.
