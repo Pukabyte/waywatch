@@ -102,6 +102,11 @@ func (s *Server) testServer(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if in.APIKey == "" && in.ServerID > 0 {
+		// The stored key is sent to the URL in the request, so only a
+		// caller who may manage that server can borrow it.
+		if !principal(r).CanServer(in.ServerID) {
+			return servers.ErrNotFound
+		}
 		_, cfg, err := s.Servers.ProviderConfig(r.Context(), in.ServerID)
 		if err != nil {
 			return err
