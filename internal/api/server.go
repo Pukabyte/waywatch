@@ -25,6 +25,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/privacy"
+	"github.com/TaakoOfficial/waywatch/internal/reports"
 	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -43,6 +44,7 @@ type Deps struct {
 	Notify    *notify.Service
 	Privacy   *privacy.Service   // created from DB when nil
 	Retention *retention.Manager // created from DB when nil
+	Reports   *reports.Service
 	Log       *slog.Logger
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil

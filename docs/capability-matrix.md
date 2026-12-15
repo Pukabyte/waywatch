@@ -35,7 +35,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Client buffering state | No | No | No |
 | User enable/disable | Not yet | Not yet | No verified endpoint |
 | Server device registry | Not yet | Not yet | Not yet |
-| Recently added | Not yet | Not yet | Not yet |
+| Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Scope (probed; scheduled reports) |
 | Scheduled tasks | Not yet | Not yet | Not yet |
 | History import | Not yet (Playback Reporting plugin detected) | Not yet (Playback Reporting plugin detected) | Not yet (`/admin/playback-history` detected) |
 | Server activity log | Not yet | Not yet | Not yet |

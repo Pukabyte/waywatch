@@ -23,6 +23,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/privacy"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
+	"github.com/TaakoOfficial/waywatch/internal/reports"
 	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
@@ -92,12 +93,14 @@ func run() error {
 
 	backups := backup.New(db, cfg.BackupDir())
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
+	an := analytics.New(db)
+	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
 		return err
 	}
-	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: analytics.New(db), Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
+	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
@@ -108,6 +111,12 @@ func run() error {
 	}
 	if err := tracker.Start(workCtx); err != nil {
 		cancelWork()
+		notifier.Wait()
+		return err
+	}
+	if err := reporter.Start(workCtx); err != nil {
+		cancelWork()
+		tracker.Wait()
 		notifier.Wait()
 		return err
 	}
@@ -134,6 +143,7 @@ func run() error {
 	select {
 	case err := <-errc:
 		cancelWork()
+		reporter.Wait()
 		tracker.Wait()
 		notifier.Wait()
 		if !errors.Is(err, http.ErrServerClosed) {
@@ -145,6 +155,7 @@ func run() error {
 		defer cancel()
 		_ = srv.Shutdown(shutCtx)
 		cancelWork()
+		reporter.Wait()
 		tracker.Wait()
 		notifier.Wait()
 	}
