@@ -26,7 +26,7 @@ func (s *Server) integrationRoutes() []route {
 		{"POST", "/api/v1/integrations/{id}/check", "Integrations", "Check an integration now", false, manage, s.checkIntegration},
 
 		{"GET", "/api/v1/settings/metrics", "Settings", "Prometheus endpoint settings", false, P(auth.PermSettingsManage), s.getMetricsSettings},
-		{"PUT", "/api/v1/settings/metrics", "Settings", "Enable or disable the Prometheus endpoint and unauthenticated scraping", false, P(auth.PermSettingsManage), s.putMetricsSettings},
+		{"PATCH", "/api/v1/settings/metrics", "Settings", "Enable or disable the Prometheus endpoint and unauthenticated scraping", false, P(auth.PermSettingsManage), s.updateMetricsSettings},
 	}
 }
 

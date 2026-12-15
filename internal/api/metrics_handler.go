@@ -74,7 +74,7 @@ func (s *Server) getMetricsSettings(w http.ResponseWriter, r *http.Request) erro
 	return ok(w, metricsSettingsBody{Enabled: st.Enabled, AllowUnauthenticated: st.AllowUnauthenticated, Path: "/metrics"})
 }
 
-func (s *Server) putMetricsSettings(w http.ResponseWriter, r *http.Request) error {
+func (s *Server) updateMetricsSettings(w http.ResponseWriter, r *http.Request) error {
 	p := principal(r)
 	if p.ServerScope != nil {
 		return forbidden("Accounts restricted to specific servers cannot change the metrics endpoint: it exposes every server.")

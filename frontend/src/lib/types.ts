@@ -38,7 +38,10 @@ export type Permission =
 	| 'infrastructure.manage'
 	| 'settings.manage'
 	| 'accounts.manage'
-	| 'audit.view';
+	| 'audit.view'
+	| 'metrics.view'
+	| 'integrations.view'
+	| 'integrations.manage';
 
 export interface Principal {
 	id: number;

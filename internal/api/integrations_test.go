@@ -77,7 +77,7 @@ func TestMetricsEndpoint(t *testing.T) {
 	if code := a.do("GET", "/api/v1/settings/metrics", nil, &st); code != 200 || st.Enabled {
 		t.Fatalf("settings: %d %+v", code, st)
 	}
-	if code := a.do("PUT", "/api/v1/settings/metrics", map[string]any{"enabled": true}, nil); code != 200 {
+	if code := a.do("PATCH", "/api/v1/settings/metrics", map[string]any{"enabled": true}, nil); code != 200 {
 		t.Fatalf("enable: %d", code)
 	}
 
@@ -125,14 +125,14 @@ func TestMetricsEndpoint(t *testing.T) {
 	}
 
 	// Unauthenticated scraping only after an explicit opt-in.
-	if code := a.do("PUT", "/api/v1/settings/metrics", map[string]any{"enabled": true, "allow_unauthenticated": true}, nil); code != 200 {
+	if code := a.do("PATCH", "/api/v1/settings/metrics", map[string]any{"enabled": true, "allow_unauthenticated": true}, nil); code != 200 {
 		t.Fatalf("opt in: %d", code)
 	}
 	if code, _, _ := e.client().raw("GET", "/metrics"); code != 200 {
 		t.Fatalf("unauthenticated after opt-in: %d", code)
 	}
 	// Disabling again hides the endpoint and resets the opt-in.
-	a.do("PUT", "/api/v1/settings/metrics", map[string]any{"enabled": false, "allow_unauthenticated": true}, &st)
+	a.do("PATCH", "/api/v1/settings/metrics", map[string]any{"enabled": false, "allow_unauthenticated": true}, &st)
 	if st.AllowUnauthenticated {
 		t.Fatal("unauthenticated scraping must be off while the endpoint is disabled")
 	}
@@ -144,7 +144,7 @@ func TestMetricsEndpoint(t *testing.T) {
 	a.do("POST", "/api/v1/accounts", map[string]any{"username": "op", "password": "operator-password", "role_id": e.roleID(a, "operator")}, nil)
 	op := e.client()
 	op.login("op", "operator-password")
-	if code := op.do("PUT", "/api/v1/settings/metrics", map[string]any{"enabled": true}, nil); code != 403 {
+	if code := op.do("PATCH", "/api/v1/settings/metrics", map[string]any{"enabled": true}, nil); code != 403 {
 		t.Fatalf("operator changed metrics settings: %d", code)
 	}
 }

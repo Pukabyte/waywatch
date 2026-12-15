@@ -2,7 +2,9 @@ package metrics
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -176,5 +178,36 @@ func mustExec(t *testing.T, db *database.DB, q string, args ...any) {
 	t.Helper()
 	if _, err := db.W.Exec(q, args...); err != nil {
 		t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// TestEveryMetricIsDocumented keeps docs/prometheus.md in step with the
+// collector: every family the collector can emit, and every integration
+// statistic, must be listed there.
+func TestEveryMetricIsDocumented(t *testing.T) {
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "prometheus.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile("metrics.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := regexp.MustCompile(`e\.(?:Gauge|Counter)\("([a-z_]+)"`).FindAllSubmatch(src, -1)
+	if len(names) < 30 {
+		t.Fatalf("found only %d metric names in metrics.go", len(names))
+	}
+	for _, m := range names {
+		if strings.HasSuffix(string(m[1]), "_") {
+			continue // prefix of the per-statistic families, checked below
+		}
+		if !strings.Contains(string(doc), "`"+string(m[1])+"`") {
+			t.Errorf("%s is not documented in docs/prometheus.md", m[1])
+		}
+	}
+	for _, s := range integrations.Stats() {
+		if name := "waywatch_integration_" + string(s.Key); !strings.Contains(string(doc), "`"+name+"`") {
+			t.Errorf("%s is not documented in docs/prometheus.md", name)
+		}
 	}
 }
