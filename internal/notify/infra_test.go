@@ -79,7 +79,7 @@ func TestHostCPUHoldRearmAndMissingData(t *testing.T) {
 		t.Fatal("fired twice in one episode")
 	}
 	// No data while fired keeps the episode: no new notification after.
-	if n := step(13*time.Minute); n != 0 {
+	if n := step(13 * time.Minute); n != 0 {
 		t.Fatal("empty report fired")
 	}
 	if n := step(14*time.Minute, cpu(99)); n != 0 {
