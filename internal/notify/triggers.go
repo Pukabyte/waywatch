@@ -61,6 +61,9 @@ type TriggerInfo struct {
 	DefaultCooldownSeconds int      `json:"default_cooldown_seconds"`
 	SupportsEscalation     bool     `json:"supports_escalation"`
 	DedupKey               string   `json:"dedup_key"`
+	// Infrastructure triggers come from monitoring agents and probes. Their
+	// events carry the linked media server, or none (see notifications.md).
+	Infrastructure bool `json:"infrastructure,omitempty"`
 }
 
 // CommonFields are available in every template.
@@ -201,14 +204,9 @@ var triggerInfos = []TriggerInfo{
 // observed by Waywatch yet. They are listed so the UI can explain why.
 var unavailableTriggers = []TriggerInfo{
 	{ID: "new_media", Name: "New media added", Reason: "Waywatch only records library item counts, which cannot tell which items were added. Not offered until per-item library tracking exists."},
-	{ID: "high_cpu", Name: "High CPU utilization", Reason: "Requires infrastructure agents, which are not implemented yet."},
-	{ID: "high_gpu", Name: "High GPU utilization", Reason: "Requires infrastructure agents, which are not implemented yet."},
-	{ID: "high_memory", Name: "High memory utilization", Reason: "Requires infrastructure agents, which are not implemented yet."},
-	{ID: "low_disk", Name: "Low disk space", Reason: "Requires infrastructure agents, which are not implemented yet."},
 	{ID: "playback_error", Name: "Playback errors", Reason: "None of the supported media server APIs report playback errors."},
 	{ID: "buffering", Name: "Repeated buffering reports", Reason: "None of the supported media server APIs report buffering."},
 	{ID: "cdn_degradation", Name: "CDN performance degradation", Reason: "Requires CDN monitoring, which is not implemented yet."},
-	{ID: "probe_failure", Name: "Network probe failures", Reason: "Network probes are planned for a later phase."},
 }
 
 // Triggers returns every trigger, available ones first.
@@ -292,7 +290,11 @@ func sampleEvent(t Trigger, now time.Time) *Event {
 		ev.Fields = map[string]any{"ChannelName": "Sample channel"}
 		ev.Test = true
 	default:
-		ev.Fields = map[string]any{}
+		if f, ok := infraSample(t); ok {
+			ev.Fields = f
+		} else {
+			ev.Fields = map[string]any{}
+		}
 	}
 	return ev
 }

@@ -35,6 +35,10 @@ type Event struct {
 	user, itemType, method, client, outcome string
 	watchedMS                               int64
 	metric                                  float64 // transcodes, Mbps or days left
+	agentID, checkID                        int64   // infrastructure triggers
+	probeStatus                             string  // probe_failure: partial or down
+	// sev overrides the trigger's severity (probe_failure: down is critical).
+	sev string
 }
 
 // data returns the template data: common fields plus trigger fields.
@@ -59,6 +63,9 @@ func (e *Event) data() map[string]any {
 func (e *Event) severity() string {
 	if e.Escalation {
 		return SevCritical
+	}
+	if e.sev != "" {
+		return e.sev
 	}
 	return triggerSeverity(e.Trigger)
 }
@@ -164,6 +171,16 @@ type Conditions struct {
 	MinTranscodes     int      `json:"min_transcodes,omitempty"`
 	MinMbps           float64  `json:"min_mbps,omitempty"`
 	DaysBefore        int      `json:"days_before,omitempty"`
+
+	// Infrastructure triggers (see infra.go).
+	ThresholdPercent float64  `json:"threshold_percent,omitempty"` // CPU, memory, GPU, disk used
+	MinFreeGiB       float64  `json:"min_free_gib,omitempty"`      // disk: free space below this
+	HoldMinutes      int      `json:"hold_minutes,omitempty"`      // how long the condition must last
+	Agents           []int64  `json:"agents,omitempty"`            // only these agent ids
+	Mounts           []string `json:"mounts,omitempty"`            // disk: only these mount points or drives
+	GPUMetrics       []string `json:"gpu_metrics,omitempty"`       // utilization, encoder, decoder, engine
+	Checks           []int64  `json:"checks,omitempty"`            // only these probe check ids
+	ProbeStatuses    []string `json:"probe_statuses,omitempty"`    // partial, down
 }
 
 func (c *Conditions) setKeys() []string {
@@ -183,6 +200,14 @@ func (c *Conditions) setKeys() []string {
 	add(c.MinTranscodes != 0, "min_transcodes")
 	add(c.MinMbps != 0, "min_mbps")
 	add(c.DaysBefore != 0, "days_before")
+	add(c.ThresholdPercent != 0, "threshold_percent")
+	add(c.MinFreeGiB != 0, "min_free_gib")
+	add(c.HoldMinutes != 0, "hold_minutes")
+	add(len(c.Agents) > 0, "agents")
+	add(len(c.Mounts) > 0, "mounts")
+	add(len(c.GPUMetrics) > 0, "gpu_metrics")
+	add(len(c.Checks) > 0, "checks")
+	add(len(c.ProbeStatuses) > 0, "probe_statuses")
 	return k
 }
 
@@ -239,6 +264,9 @@ func (c *Conditions) normalize(t Trigger) error {
 		return err
 	}
 	if c.Outcomes, err = cleanList("outcomes", c.Outcomes, validOutcomes); err != nil {
+		return err
+	}
+	if err := c.normalizeInfra(t); err != nil {
 		return err
 	}
 	for _, k := range c.setKeys() {
@@ -306,6 +334,15 @@ func (c *Conditions) match(e *Event) bool {
 		return false
 	}
 	if e.Trigger == TrigTLSExpiring && e.metric > float64(c.DaysBefore) {
+		return false
+	}
+	if len(c.Agents) > 0 && !slices.Contains(c.Agents, e.agentID) {
+		return false
+	}
+	if len(c.Checks) > 0 && !slices.Contains(c.Checks, e.checkID) {
+		return false
+	}
+	if e.Trigger == TrigProbeFailure && len(c.ProbeStatuses) > 0 && !slices.Contains(c.ProbeStatuses, e.probeStatus) {
 		return false
 	}
 	return true

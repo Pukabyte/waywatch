@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/TaakoOfficial/waywatch/internal/agentproto"
+	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 )
 
@@ -43,6 +44,9 @@ type Agent struct {
 	OS               string                  `json:"os"`
 	Arch             string                  `json:"arch"`
 	Capabilities     []agentproto.Capability `json:"capabilities"`
+	// ServerID links the agent to the media server on its host (nil = not
+	// linked). Alerts about the agent are routed like that server's events.
+	ServerID *int64 `json:"server_id"`
 }
 
 // AgentIdentity is the authenticated agent behind an agent-facing request.
@@ -52,6 +56,7 @@ type AgentIdentity struct {
 	Location        string
 	Roles           []string
 	IntervalSeconds int
+	ServerID        *int64
 }
 
 // HasRole reports whether the administrator enabled role for this agent.
@@ -64,6 +69,39 @@ type AgentStatusEvent struct {
 	Location string `json:"location"`
 	Status   string `json:"status"`   // online, offline, revoked, enrolled
 	Previous string `json:"previous"` // empty for enrolled
+	ServerID *int64 `json:"server_id"`
+	// LastSeenAt is the last time the agent reported (Unix ms, 0 = never).
+	LastSeenAt int64 `json:"last_seen_at,omitempty"`
+}
+
+// AgentMetricsEvent is the payload of events.TopicAgentMetrics: the newest
+// sample of an accepted report. Metrics the host does not report are absent
+// from Values, never zero.
+type AgentMetricsEvent struct {
+	AgentID         int64         `json:"agent_id"`
+	Name            string        `json:"name"`
+	Location        string        `json:"location"`
+	ServerID        *int64        `json:"server_id"`
+	IntervalSeconds int           `json:"interval_seconds"`
+	TS              int64         `json:"ts"`
+	Values          []LatestValue `json:"values"`
+}
+
+// StaleAfter is how long a sample stays current for alerting: three report
+// intervals plus 15 s, the same grace after which the agent counts as
+// offline.
+func StaleAfter(intervalSeconds int) time.Duration {
+	if intervalSeconds <= 0 {
+		intervalSeconds = agentproto.DefaultIntervalSecond
+	}
+	return time.Duration(intervalSeconds)*3*time.Second + 15*time.Second
+}
+
+func sid(p *int64) int64 {
+	if p == nil {
+		return 0
+	}
+	return *p
 }
 
 func statusOf(revokedAt, lastSeen *int64, interval int, now int64) string {
@@ -76,8 +114,7 @@ func statusOf(revokedAt, lastSeen *int64, interval int, now int64) string {
 	if interval <= 0 {
 		interval = agentproto.DefaultIntervalSecond
 	}
-	grace := int64(interval)*3000 + 15000
-	if now-*lastSeen <= grace {
+	if now-*lastSeen <= StaleAfter(interval).Milliseconds() {
 		return StatusOnline
 	}
 	return StatusOffline
@@ -315,8 +352,9 @@ func (s *Service) Authenticate(ctx context.Context, credential string) (*AgentId
 		a     AgentIdentity
 		roles string
 	)
-	err := s.db.R.QueryRowContext(ctx, `SELECT id,name,location,roles,interval_seconds FROM infra_agents
-		WHERE credential_hash=? AND revoked_at IS NULL`, security.HashToken(credential)).Scan(&a.ID, &a.Name, &a.Location, &roles, &a.IntervalSeconds)
+	var server sql.NullInt64
+	err := s.db.R.QueryRowContext(ctx, `SELECT id,name,location,roles,interval_seconds,server_id FROM infra_agents
+		WHERE credential_hash=? AND revoked_at IS NULL`, security.HashToken(credential)).Scan(&a.ID, &a.Name, &a.Location, &roles, &a.IntervalSeconds, &server)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrUnauthorized
 	}
@@ -324,6 +362,7 @@ func (s *Service) Authenticate(ctx context.Context, credential string) (*AgentId
 		return nil, err
 	}
 	_ = json.Unmarshal([]byte(roles), &a.Roles)
+	a.ServerID = nullable(server)
 	return &a, nil
 }
 
@@ -339,7 +378,8 @@ func (s *Service) Touch(ctx context.Context, a *AgentIdentity, ip string) error 
 func (s *Service) markOnline(a *AgentIdentity) {
 	prev := s.setAgentStatus(a.ID, StatusOnline)
 	if prev != StatusOnline && prev != "" {
-		s.publish(eventsTopicAgentStatus, 0, AgentStatusEvent{AgentID: a.ID, Name: a.Name, Location: a.Location, Status: StatusOnline, Previous: prev})
+		s.publish(eventsTopicAgentStatus, sid(a.ServerID), AgentStatusEvent{AgentID: a.ID, Name: a.Name, Location: a.Location, Status: StatusOnline,
+			Previous: prev, ServerID: a.ServerID, LastSeenAt: s.nowMS()})
 	}
 }
 
@@ -352,16 +392,17 @@ func (s *Service) setAgentStatus(id int64, st string) string {
 }
 
 const agentCols = `id,name,location,roles,agent_roles,interval_seconds,credential_prefix,revoked_at,created_at,last_seen_at,last_sample_at,
-	last_ip,version,hostname,os,arch,capabilities`
+	last_ip,version,hostname,os,arch,capabilities,server_id`
 
 func (s *Service) scanAgent(sc interface{ Scan(...any) error }, now int64) (Agent, error) {
 	var (
 		a                          Agent
 		roles, agentRoles, caps    string
 		revoked, seen, lastSampled sql.NullInt64
+		server                     sql.NullInt64
 	)
 	if err := sc.Scan(&a.ID, &a.Name, &a.Location, &roles, &agentRoles, &a.IntervalSeconds, &a.CredentialPrefix, &revoked, &a.CreatedAt,
-		&seen, &lastSampled, &a.LastIP, &a.Version, &a.Hostname, &a.OS, &a.Arch, &caps); err != nil {
+		&seen, &lastSampled, &a.LastIP, &a.Version, &a.Hostname, &a.OS, &a.Arch, &caps, &server); err != nil {
 		return a, err
 	}
 	a.Roles, a.AgentRoles, a.Capabilities = []string{}, []string{}, []agentproto.Capability{}
@@ -369,6 +410,7 @@ func (s *Service) scanAgent(sc interface{ Scan(...any) error }, now int64) (Agen
 	_ = json.Unmarshal([]byte(agentRoles), &a.AgentRoles)
 	_ = json.Unmarshal([]byte(caps), &a.Capabilities)
 	a.RevokedAt, a.LastSeenAt, a.LastSampleAt = nullable(revoked), nullable(seen), nullable(lastSampled)
+	a.ServerID = nullable(server)
 	a.Status = statusOf(a.RevokedAt, a.LastSeenAt, a.IntervalSeconds, now)
 	return a, nil
 }
@@ -407,6 +449,31 @@ type AgentUpdate struct {
 	Location        *string   `json:"location"`
 	Roles           *[]string `json:"roles"`
 	IntervalSeconds *int      `json:"interval_seconds"`
+	// ServerID links the agent to a media server; null removes the link,
+	// absent keeps it.
+	ServerID OptionalID `json:"server_id"`
+}
+
+// OptionalID is a JSON id that distinguishes an absent field (Set false)
+// from an explicit null (Set true, Value nil).
+type OptionalID struct {
+	Set   bool
+	Value *int64
+}
+
+// UnmarshalJSON records that the field was present.
+func (o *OptionalID) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		o.Value = nil
+		return nil
+	}
+	var v int64
+	if err := json.Unmarshal(b, &v); err != nil {
+		return invalid("server_id must be a server id or null")
+	}
+	o.Value = &v
+	return nil
 }
 
 // UpdateAgent applies administrator changes.
@@ -415,7 +482,7 @@ func (s *Service) UpdateAgent(ctx context.Context, id int64, u AgentUpdate) (Age
 	if err != nil {
 		return a, err
 	}
-	name, loc, roles, interval := a.Name, a.Location, a.Roles, a.IntervalSeconds
+	name, loc, roles, interval, server := a.Name, a.Location, a.Roles, a.IntervalSeconds, a.ServerID
 	if u.Name != nil {
 		if name, err = validName(*u.Name); err != nil {
 			return a, err
@@ -437,9 +504,18 @@ func (s *Service) UpdateAgent(ctx context.Context, id int64, u AgentUpdate) (Age
 			return a, invalid("report interval must be between 10 and 300 seconds")
 		}
 	}
+	if u.ServerID.Set {
+		server = u.ServerID.Value
+		if server != nil && *server <= 0 {
+			return a, invalid("server_id must be a server id or null")
+		}
+		if err := validServerID(ctx, s.db.R, server); err != nil {
+			return a, err
+		}
+	}
 	rolesJSON, _ := json.Marshal(roles)
-	if _, err := s.db.W.ExecContext(ctx, `UPDATE infra_agents SET name=?,location=?,roles=?,interval_seconds=?,updated_at=? WHERE id=?`,
-		name, loc, string(rolesJSON), interval, s.nowMS(), id); err != nil {
+	if _, err := s.db.W.ExecContext(ctx, `UPDATE infra_agents SET name=?,location=?,roles=?,interval_seconds=?,server_id=?,updated_at=? WHERE id=?`,
+		name, loc, string(rolesJSON), interval, server, s.nowMS(), id); err != nil {
 		return a, err
 	}
 	s.bump()
@@ -462,7 +538,8 @@ func (s *Service) RevokeAgent(ctx context.Context, id int64) (Agent, error) {
 	}
 	s.bump()
 	prev := s.setAgentStatus(id, StatusRevoked)
-	s.publish(eventsTopicAgentStatus, 0, AgentStatusEvent{AgentID: id, Name: a.Name, Location: a.Location, Status: StatusRevoked, Previous: prev})
+	s.publish(eventsTopicAgentStatus, sid(a.ServerID), AgentStatusEvent{AgentID: id, Name: a.Name, Location: a.Location, Status: StatusRevoked,
+		Previous: prev, ServerID: a.ServerID})
 	return s.GetAgent(ctx, id)
 }
 
@@ -579,6 +656,16 @@ func (s *Service) IngestReport(ctx context.Context, a *AgentIdentity, r agentpro
 		return agentproto.ReportResponse{}, err
 	}
 	s.markOnline(a)
+	if accepted > 0 {
+		ev := AgentMetricsEvent{AgentID: a.ID, Name: a.Name, Location: a.Location, ServerID: a.ServerID, IntervalSeconds: a.IntervalSeconds,
+			TS: lastTS, Values: []LatestValue{}}
+		for _, x := range rows {
+			if x.ts == lastTS {
+				ev.Values = append(ev.Values, LatestValue{Metric: x.metric, Label: x.label, Value: x.v})
+			}
+		}
+		s.publish(events.TopicAgentMetrics, sid(a.ServerID), ev)
+	}
 	return agentproto.ReportResponse{IntervalSeconds: a.IntervalSeconds, Roles: a.Roles, ProbesRevision: s.Revision(), Accepted: accepted}, nil
 }
 
@@ -602,12 +689,17 @@ func (s *Service) refreshStatuses(ctx context.Context) {
 		prev, seen := s.agentStatus[a.ID]
 		s.agentStatus[a.ID] = a.Status
 		if primed && seen && prev != a.Status {
-			changes = append(changes, AgentStatusEvent{AgentID: a.ID, Name: a.Name, Location: a.Location, Status: a.Status, Previous: prev})
+			var last int64
+			if a.LastSeenAt != nil {
+				last = *a.LastSeenAt
+			}
+			changes = append(changes, AgentStatusEvent{AgentID: a.ID, Name: a.Name, Location: a.Location, Status: a.Status, Previous: prev,
+				ServerID: a.ServerID, LastSeenAt: last})
 		}
 	}
 	s.mu.Unlock()
 	for _, c := range changes {
-		s.publish(eventsTopicAgentStatus, 0, c)
+		s.publish(eventsTopicAgentStatus, sid(c.ServerID), c)
 	}
 	s.refreshCheckStatuses(ctx, nil, !primed)
 }

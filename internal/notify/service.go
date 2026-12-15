@@ -17,6 +17,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -39,7 +40,9 @@ type Options struct {
 	TLSCheckInterval time.Duration // default 12h
 	// Maintenance, when set, suppresses server offline and restored
 	// notifications (and escalations) while a maintenance window covers
-	// the server. Suppressed decisions are logged with reason maintenance.
+	// the server, as well as infrastructure notifications about agents and
+	// probe checks linked to that server. Suppressed decisions are logged
+	// with reason maintenance.
 	Maintenance MaintenanceChecker
 }
 
@@ -50,13 +53,13 @@ type MaintenanceChecker interface {
 	InMaintenance(serverID int64, at time.Time) bool
 }
 
-// inMaintenance reports whether ev is an availability notification for a
-// server under maintenance.
+// inMaintenance reports whether ev is an availability or infrastructure
+// notification for a server under maintenance.
 func (s *Service) inMaintenance(ev *Event, at time.Time) bool {
 	if s.opts.Maintenance == nil || ev.ServerID == 0 || ev.Test || ev.Sample {
 		return false
 	}
-	if ev.Trigger != TrigServerOffline && ev.Trigger != TrigServerRestored {
+	if ev.Trigger != TrigServerOffline && ev.Trigger != TrigServerRestored && !isInfraTrigger(ev.Trigger) {
 		return false
 	}
 	return s.opts.Maintenance.InMaintenance(ev.ServerID, at)
@@ -124,6 +127,7 @@ type engineState struct {
 	offlineSince map[int64]time.Time
 	escalations  map[escKey]*pendingEscalation
 	meta         map[int64]serverMeta
+	infra        infraState
 }
 
 type escKey struct{ rule, server int64 }
@@ -173,7 +177,8 @@ func NewService(db *database.DB, box *security.SecretBox, hub *events.Hub, srv *
 	s := &Service{Store: NewStore(db, box), hub: hub, servers: srv, log: log, opts: opts, now: time.Now, hc: hc,
 		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize), ruleIn: make(chan RuleNotice, 64)}
 	s.st = engineState{seen: map[string]time.Time{}, cooldown: map[string]time.Time{}, above: map[string]bool{},
-		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{}}
+		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{},
+		infra: newInfraState()}
 	s.cfg.Store(&config{rules: map[Trigger][]*Rule{}, byID: map[int64]*Rule{}, channels: map[int64]*cchannel{}})
 	return s
 }
@@ -225,7 +230,8 @@ func (s *Service) Start(ctx context.Context) error {
 	sub := s.hub.Subscribe(1024, func(e events.Event) bool {
 		switch e.Topic {
 		case events.TopicPlayStarted, events.TopicPlayStopped, events.TopicServerStatus, events.TopicSessions,
-			events.TopicUserNew, events.TopicDeviceNew, events.TopicServerTLS, events.TopicServerChange:
+			events.TopicUserNew, events.TopicDeviceNew, events.TopicServerTLS, events.TopicServerChange,
+			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicProbeResult:
 			return true
 		}
 		return false
@@ -290,6 +296,7 @@ func (s *Service) loop(ctx context.Context, sub *events.Subscription) {
 			s.ruleNotice(ctx, n)
 		case <-esc.C:
 			s.checkEscalations(ctx)
+			s.checkInfraHolds(ctx)
 			s.sweep()
 		case <-prune.C:
 			if err := s.Store.prune(ctx, s.now().UnixMilli()); err != nil && ctx.Err() == nil {
@@ -323,6 +330,7 @@ func (s *Service) sweep() {
 	if len(s.st.above) > maxStateKeys {
 		clear(s.st.above)
 	}
+	s.sweepInfra()
 }
 
 // ---------------------------------------------------------------- event intake
@@ -392,6 +400,22 @@ func (s *Service) handleHub(ctx context.Context, e events.Event) {
 	case events.TopicServerTLS:
 		if t, ok := e.Data.(TLSStatus); ok {
 			s.match(ctx, s.withServer(ctx, s.tlsEvent(t, at)))
+		}
+	case events.TopicAgentMetrics:
+		if m, ok := e.Data.(infra.AgentMetricsEvent); ok {
+			s.agentMetrics(ctx, m)
+		}
+	case events.TopicAgentStatus:
+		if a, ok := e.Data.(infra.AgentStatusEvent); ok {
+			s.agentStatus(ctx, a, at)
+		}
+	case events.TopicProbeStatus:
+		if p, ok := e.Data.(infra.ProbeStatusEvent); ok {
+			s.probeStatus(ctx, p, at)
+		}
+	case events.TopicProbeResult:
+		if r, ok := e.Data.(infra.ProbeResultEvent); ok {
+			s.probeResult(r)
 		}
 	case events.TopicServerChange:
 		delete(s.st.meta, e.ServerID)

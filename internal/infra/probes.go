@@ -672,21 +672,7 @@ func (s *Service) refreshCheckStatuses(ctx context.Context, ids map[int64]bool, 
 		if silent || (seen && prev == st.Status) || (!seen && st.Status == CheckUnknown) {
 			continue
 		}
-		ev := ProbeStatusEvent{CheckID: c.ID, CheckName: c.Name, Kind: c.Kind, Target: c.Target, ServerID: c.ServerID,
-			Status: st.Status, Previous: prev, FailingLocations: []string{}, OKLocations: []string{}}
-		for _, r := range st.Regions {
-			switch r.Status {
-			case CheckDown, CheckPartial:
-				ev.FailingLocations = append(ev.FailingLocations, r.Location)
-			case CheckOK:
-				ev.OKLocations = append(ev.OKLocations, r.Location)
-			}
-		}
-		var sid int64
-		if c.ServerID != nil {
-			sid = *c.ServerID
-		}
-		evs = append(evs, events.Event{Topic: events.TopicProbeStatus, ServerID: sid, Data: ev})
+		evs = append(evs, events.Event{Topic: events.TopicProbeStatus, ServerID: sid(c.ServerID), Data: statusEvent(c, st, prev)})
 	}
 	s.mu.Unlock()
 	if s.hub != nil {

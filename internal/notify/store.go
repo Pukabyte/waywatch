@@ -436,6 +436,12 @@ func (s *Store) writeRule(ctx context.Context, tx *sql.Tx, id int64, in *RuleInp
 			return err
 		}
 	}
+	if err := s.checkExist(ctx, tx, "infra_agents", "conditions.agents", in.Conditions.Agents); err != nil {
+		return err
+	}
+	if err := s.checkExist(ctx, tx, "infra_probe_checks", "conditions.checks", in.Conditions.Checks); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM notification_rule_channels WHERE rule_id=?`, id); err != nil {
 		return err
 	}
@@ -692,13 +698,17 @@ type DeliveryFilter struct {
 	Scope []int64
 }
 
-func scopeClause(col string, scope []int64, includeNull bool) (string, []any) {
+// scopeClause restricts col to scope. Rows without a server are excluded,
+// unless nullCond is set: then they are included when nullCond holds.
+func scopeClause(col string, scope []int64, nullCond string) (string, []any) {
 	if scope == nil {
 		return "", nil
 	}
+	includeNull := nullCond != ""
+	nullPart := "(" + col + " IS NULL AND " + nullCond + ")"
 	if len(scope) == 0 {
 		if includeNull {
-			return " AND " + col + " IS NULL", nil
+			return " AND " + nullPart, nil
 		}
 		return " AND 0", nil
 	}
@@ -708,7 +718,7 @@ func scopeClause(col string, scope []int64, includeNull bool) (string, []any) {
 		args[i] = v
 	}
 	if includeNull {
-		return " AND (" + col + " IS NULL OR " + col + " IN (" + ph + "))", args
+		return " AND (" + nullPart + " OR " + col + " IN (" + ph + "))", args
 	}
 	return " AND " + col + " IN (" + ph + ")", args
 }
@@ -734,7 +744,7 @@ func (s *Store) ListDeliveries(ctx context.Context, f DeliveryFilter) ([]*Delive
 		q += ` AND id<?`
 		args = append(args, f.Before)
 	}
-	sc, sa := scopeClause("server_id", f.Scope, false)
+	sc, sa := scopeClause("server_id", f.Scope, "")
 	q += sc
 	args = append(args, sa...)
 	if f.Limit <= 0 || f.Limit > 500 {
@@ -804,6 +814,11 @@ func (s *Store) insertInApp(ctx context.Context, ruleID, channelID int64, r *Ren
 	return n, err
 }
 
+// inboxNullCond: server-scoped accounts see in-app notifications that are
+// not tied to a server (infrastructure alerts of unlinked agents and checks,
+// automated rules spanning servers) only when they are test messages.
+const inboxNullCond = "n.test = 1"
+
 // InboxFilter selects in-app notifications for one account.
 type InboxFilter struct {
 	AccountID  int64
@@ -816,7 +831,7 @@ type InboxFilter struct {
 // ListInbox returns notifications visible to the account, newest first, and
 // the number of unread ones.
 func (s *Store) ListInbox(ctx context.Context, f InboxFilter) ([]*InApp, int, error) {
-	sc, sa := scopeClause("n.server_id", f.Scope, true)
+	sc, sa := scopeClause("n.server_id", f.Scope, inboxNullCond)
 	q := `SELECT n.id,n.ts,n.trigger,n.server_id,n.severity,n.title,n.body,n.test,r.read_at IS NOT NULL
 		FROM notifications_inapp n LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.account_id=?
 		WHERE 1=1` + sc
@@ -865,7 +880,7 @@ func (s *Store) ListInbox(ctx context.Context, f InboxFilter) ([]*InApp, int, er
 // visible notification is marked. Ids outside the account's scope are
 // ignored. It returns the number of newly read notifications.
 func (s *Store) MarkRead(ctx context.Context, accountID int64, scope []int64, ids []int64, all bool) (int64, error) {
-	sc, sa := scopeClause("n.server_id", scope, true)
+	sc, sa := scopeClause("n.server_id", scope, inboxNullCond)
 	q := `INSERT OR IGNORE INTO notification_reads(notification_id,account_id,read_at)
 		SELECT n.id, ?, ? FROM notifications_inapp n WHERE 1=1` + sc
 	args := append([]any{accountID, database.NowMS()}, sa...)
