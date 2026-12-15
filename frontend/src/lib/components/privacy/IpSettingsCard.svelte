@@ -76,7 +76,7 @@
 							<input type="radio" name="ww-ip-storage" class="sr-only" value={o.value} bind:group={form.ip_storage} />
 							<span>
 								<span class="block font-medium text-fg">{o.label}</span>
-								<span class="block text-xs text-subtle">{o.help}</span>
+								<span class="block text-xs text-muted">{o.help}</span>
 							</span>
 						</label>
 					{/each}
@@ -95,7 +95,7 @@
 							<input type="radio" name="ww-ip-masking" class="sr-only" value={o.value} bind:group={form.ip_masking} />
 							<span>
 								<span class="block font-medium text-fg">{o.label}</span>
-								<span class="block text-xs text-subtle">{o.help}</span>
+								<span class="block text-xs text-muted">{o.help}</span>
 							</span>
 						</label>
 					{/each}

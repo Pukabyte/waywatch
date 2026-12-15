@@ -328,8 +328,9 @@
 	.num {
 		font-variant-numeric: tabular-nums;
 	}
+	/* Always underlined: inside running text a link must not rely on colour alone. */
 	.link {
-		@apply text-accent underline-offset-2 hover:underline;
+		@apply text-accent underline decoration-current/40 underline-offset-2 hover:decoration-current;
 	}
 	.table {
 		@apply w-full border-collapse text-left text-sm;
@@ -388,4 +389,11 @@
 	.card {
 		border: 1px solid CanvasText;
 	}
+}
+
+/* Helper text inside a selected option card sits on the accent tint, where
+   the subtle colour falls below WCAG AA contrast. Unlayered, so it wins over
+   the text-subtle utility. */
+.bg-accent-soft .text-subtle {
+	color: var(--color-muted);
 }

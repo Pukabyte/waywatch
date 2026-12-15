@@ -30,6 +30,9 @@ test('first-run setup creates the administrator account', async ({ anonContext }
 	// The administrator is signed in and offered the server step.
 	await expect(page.getByRole('heading', { name: 'Add your first media server' })).toBeVisible();
 	await page.getByRole('button', { name: 'Skip for now' }).click();
+	// The optional privacy step keeps the defaults when skipped.
+	await expect(page.getByRole('heading', { name: 'Monitoring and privacy' })).toBeVisible();
+	await page.getByRole('button', { name: 'Skip, keep the defaults' }).click();
 	await expect(page.getByRole('heading', { name: 'Waywatch is ready' })).toBeVisible();
 	await expect(page.getByText('No servers yet. Add one any time from Servers.')).toBeVisible();
 	await page.getByRole('link', { name: 'Open the overview' }).click();
