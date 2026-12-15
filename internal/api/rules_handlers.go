@@ -21,7 +21,7 @@ func (s *Server) ruleRoutes() []route {
 		{"POST", "/api/v1/rules", "Rules", "Create an automated rule (dry-run unless dry_run is false; enforce needs the stream permissions)", false, P(auth.PermRulesManage), s.createRule},
 		{"GET", "/api/v1/rules/log", "Rules", "Rule activity log, newest first (rule_id, status, before, limit)", false, P(auth.PermRulesView), s.listRuleLog},
 		{"POST", "/api/v1/rules/test", "Rules", "Test a rule without acting: mode=now (current sessions) or replay (days of history)", false, P(auth.PermRulesManage), s.testRule},
-		{"GET", "/api/v1/rules/settings", "Rules", "Global enforcement switches", false, P(auth.PermRulesView), s.getRuleSettings},
+		{"GET", "/api/v1/rules/settings", "Rules", "Global enforcement switches (rules.view or settings.manage)", false, nil, s.getRuleSettings},
 		{"PATCH", "/api/v1/rules/settings", "Rules", "Change the global enforcement switches (turning one on needs confirm: true)", false, P(auth.PermSettingsManage), s.updateRuleSettings},
 		{"GET", "/api/v1/rules/{id}", "Rules", "Get an automated rule", false, P(auth.PermRulesView), s.getRule},
 		{"PATCH", "/api/v1/rules/{id}", "Rules", "Replace an automated rule", false, P(auth.PermRulesManage), s.updateRule},
@@ -360,6 +360,10 @@ func (s *Server) getRuleSettings(w http.ResponseWriter, r *http.Request) error {
 	eng, err := s.rulesEngine()
 	if err != nil {
 		return err
+	}
+	// Readable by rule viewers and by whoever may change the switches.
+	if p := principal(r); !p.Can(auth.PermRulesView) && !p.Can(auth.PermSettingsManage) {
+		return forbidden("You do not have permission to do this.")
 	}
 	return ok(w, eng.Settings())
 }

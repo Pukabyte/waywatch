@@ -53,6 +53,7 @@ killed.
 | `new_user` | server + user id |
 | `new_device` | server + device id |
 | `tls_certificate_expiring` | server |
+| `rule_matched` | automated rule + subject |
 
 ### Delivery guarantees and limits
 
@@ -87,6 +88,7 @@ dedup key.
 | `new_user` | Inventory sync (about every 6 h) or playback finds an account not seen before | 0 | none |
 | `new_device` | Playback on a device not seen before on that server | 0 | `users`, `exclude_users`, `clients` |
 | `tls_certificate_expiring` | Certificate of an `https` server URL expires within `days_before` (default 14) days, or has expired | 24 h | `days_before` |
+| `rule_matched` | An [automated rule](rules.md) with a Notify action matched (never in dry run). The automated rule delivers to its own channels; notification rules on this trigger receive the same event. | 0 | none |
 
 Notes:
 
@@ -209,6 +211,7 @@ Additional fields per trigger:
 | `new_user` | `.User .Source` (`inventory` or `playback`) |
 | `new_device` | `.Device .Client .AppVersion .User` |
 | `tls_certificate_expiring` | `.Host .NotAfter .DaysLeft .Expired .Subject .Issuer` |
+| `rule_matched` | `.RuleID .RuleName .Condition .ConditionName .Subject .Summary .Value .Threshold .Unit .ActionsText .Sessions` |
 
 `.Sessions` is a list whose items have `.User .Title .Client .Device .Method
 .State .Mbps`. IP addresses are never part of notification data.

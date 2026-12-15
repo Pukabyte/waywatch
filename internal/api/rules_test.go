@@ -189,6 +189,15 @@ func TestRuleEnforcementSettings(t *testing.T) {
 	if code := mgr.do("PATCH", "/api/v1/rules/settings", map[string]any{"allow_stops": true, "confirm": true}, nil); code != 403 {
 		t.Fatalf("without settings.manage: %d", code)
 	}
+	// The switches are readable with rules.view or settings.manage, not otherwise.
+	settingsOnly := e.account(a, "settingsonly", []string{"settings.manage"})
+	if code := settingsOnly.do("GET", "/api/v1/rules/settings", nil, nil); code != 200 {
+		t.Fatalf("settings.manage read: %d", code)
+	}
+	viewer := e.account(a, "viewer1", []string{"activity.view"})
+	if code := viewer.do("GET", "/api/v1/rules/settings", nil, nil); code != 403 {
+		t.Fatalf("viewer read: %d", code)
+	}
 	if code := a.do("PATCH", "/api/v1/rules/settings", map[string]any{"allow_stops": true, "confirm": true}, &st); code != 200 || !st.AllowStops || st.AllowMessages || st.UpdatedBy != "admin" {
 		t.Fatalf("enable: %d %+v", code, st)
 	}

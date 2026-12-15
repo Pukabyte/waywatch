@@ -54,7 +54,7 @@ type RuleNotice struct {
 func init() {
 	triggerInfos = append(triggerInfos, TriggerInfo{
 		ID: TrigRuleMatched, Name: "Automated rule matched", Severity: SevWarning, Available: true,
-		Description: "An automated rule (Rules page) matched and has a notify action. Rules choose their own channels; a notification rule with this trigger additionally receives every rule match. Rules in dry-run mode never notify.",
+		Description: "An automated rule (Rules page) matched and has a notify action. Rules choose their own channels; a notification rule with this trigger additionally receives each of these notifications. Rules in dry-run mode never notify.",
 		Fields: []Field{
 			{"RuleID", "int", "Automated rule id"},
 			{"RuleName", "string", "Automated rule name"},

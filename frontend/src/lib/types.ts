@@ -35,6 +35,8 @@ export type Permission =
 	| 'streams.message'
 	| 'notifications.view'
 	| 'notifications.manage'
+	| 'rules.view'
+	| 'rules.manage'
 	| 'infrastructure.manage'
 	| 'settings.manage'
 	| 'accounts.manage'
