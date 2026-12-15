@@ -81,6 +81,7 @@ class NotifyData {
 
 	triggerName(id: string): string {
 		if (id === 'test') return 'Test message';
+		if (id === 'scheduled_report') return 'Scheduled report';
 		return this.trigger(id)?.name ?? id;
 	}
 
