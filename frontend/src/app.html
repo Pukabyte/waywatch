@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="text-scale" content="scale" />
+		<meta name="color-scheme" content="dark light" />
+		<meta name="theme-color" content="#0d1014" />
+		<meta name="description" content="Waywatch: every stream, every server, one view." />
+		<link rel="icon" href="%sveltekit.assets%/icons/favicon-32.png" type="image/png" sizes="32x32" />
+		<link rel="icon" href="%sveltekit.assets%/icons/favicon-64.png" type="image/png" sizes="64x64" />
+		<link rel="apple-touch-icon" href="%sveltekit.assets%/icons/apple-touch-icon.png" />
+		<link rel="manifest" href="%sveltekit.assets%/manifest.webmanifest" />
+		<title>Waywatch</title>
+		<script>
+			// Apply saved appearance before first paint (non-sensitive prefs only).
+			(function () {
+				try {
+					var p = JSON.parse(localStorage.getItem('waywatch.prefs') || '{}');
+					var t = p.theme || 'dark';
+					if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+					var d = document.documentElement;
+					d.dataset.theme = t;
+					d.dataset.density = p.density || 'comfortable';
+					if (p.reducedMotion) d.dataset.motion = 'reduce';
+					if (p.accent) d.dataset.accent = p.accent;
+				} catch (e) {}
+			})();
+		</script>
+		%sveltekit.head%
+	</head>
+	<body data-sveltekit-preload-data="hover">
+		<div style="display: contents">%sveltekit.body%</div>
+	</body>
+</html>

@@ -1,0 +1,384 @@
+package api
+
+import (
+	"database/sql"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/analytics"
+	"github.com/TaakoOfficial/waywatch/internal/auth"
+)
+
+// statsFilter parses from/to (Unix ms), server_id and tz (IANA). Defaults to
+// the last 30 days. Ranges are limited to 5 years.
+func statsFilter(r *http.Request) (analytics.Filter, error) {
+	q := r.URL.Query()
+	f := analytics.Filter{ServerScope: principal(r).ServerScope, Loc: time.UTC}
+	if tz := q.Get("tz"); tz != "" {
+		loc, err := time.LoadLocation(tz)
+		if err != nil {
+			return f, badRequest("unknown time zone")
+		}
+		f.Loc = loc
+	}
+	now := time.Now()
+	f.To = now
+	f.From = now.AddDate(0, 0, -30)
+	if v := q.Get("from"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return f, badRequest("invalid from")
+		}
+		f.From = time.UnixMilli(n)
+	}
+	if v := q.Get("to"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return f, badRequest("invalid to")
+		}
+		f.To = time.UnixMilli(n)
+	}
+	if !f.From.Before(f.To) {
+		return f, badRequest("from must be before to")
+	}
+	if f.To.Sub(f.From) > 5*366*24*time.Hour {
+		return f, badRequest("range is limited to 5 years")
+	}
+	if v := q.Get("server_id"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n <= 0 {
+			return f, badRequest("invalid server_id")
+		}
+		f.ServerID = n
+	}
+	return f, nil
+}
+
+func analyticsErr(err error) error {
+	if errors.Is(err, analytics.ErrBadRequest) {
+		return badRequest(strings.TrimPrefix(err.Error(), "bad request: "))
+	}
+	return err
+}
+
+func (s *Server) statsSummary(w http.ResponseWriter, r *http.Request) error {
+	f, err := statsFilter(r)
+	if err != nil {
+		return err
+	}
+	sum, err := s.Analytics.Summary(r.Context(), f)
+	if err != nil {
+		return err
+	}
+	return ok(w, sum)
+}
+
+func (s *Server) statsTimeseries(w http.ResponseWriter, r *http.Request) error {
+	f, err := statsFilter(r)
+	if err != nil {
+		return err
+	}
+	bucket := r.URL.Query().Get("bucket")
+	if bucket == "" {
+		bucket = "day"
+	}
+	pts, err := s.Analytics.Timeseries(r.Context(), f, bucket)
+	if err != nil {
+		return analyticsErr(err)
+	}
+	return ok(w, map[string]any{"bucket": bucket, "points": pts})
+}
+
+func (s *Server) statsBreakdown(w http.ResponseWriter, r *http.Request) error {
+	f, err := statsFilter(r)
+	if err != nil {
+		return err
+	}
+	dim := r.URL.Query().Get("dimension")
+	items, err := s.Analytics.Breakdown(r.Context(), f, dim, clampInt(r.URL.Query().Get("limit"), 10, 1, 100))
+	if err != nil {
+		return analyticsErr(err)
+	}
+	return ok(w, map[string]any{"dimension": dim, "items": items})
+}
+
+func (s *Server) statsTop(w http.ResponseWriter, r *http.Request) error {
+	f, err := statsFilter(r)
+	if err != nil {
+		return err
+	}
+	items, err := s.Analytics.Top(r.Context(), f, r.URL.Query().Get("kind"), clampInt(r.URL.Query().Get("limit"), 10, 1, 100))
+	if err != nil {
+		return analyticsErr(err)
+	}
+	return ok(w, map[string]any{"items": items})
+}
+
+func (s *Server) statsConcurrency(w http.ResponseWriter, r *http.Request) error {
+	f, err := statsFilter(r)
+	if err != nil {
+		return err
+	}
+	bucket := r.URL.Query().Get("bucket")
+	if bucket == "" {
+		bucket = "day"
+	}
+	pts, err := s.Analytics.Concurrency(r.Context(), f, bucket)
+	if err != nil {
+		return analyticsErr(err)
+	}
+	return ok(w, map[string]any{"bucket": bucket, "points": pts})
+}
+
+// scopeClause restricts a server_id column to the principal's scope.
+func scopeClause(p *auth.Principal, col string) (string, []any) {
+	if p.ServerScope == nil {
+		return "1=1", nil
+	}
+	if len(p.ServerScope) == 0 {
+		return "0", nil
+	}
+	args := make([]any, len(p.ServerScope))
+	for i, id := range p.ServerScope {
+		args[i] = id
+	}
+	return col + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(p.ServerScope)), ",") + ")", args
+}
+
+// MediaUser is a media server account with aggregates.
+type MediaUser struct {
+	ID             int64  `json:"id"`
+	ServerID       int64  `json:"server_id"`
+	ServerName     string `json:"server_name"`
+	Provider       string `json:"provider"`
+	RemoteID       string `json:"remote_id"`
+	Name           string `json:"name"`
+	IsAdmin        bool   `json:"is_admin"`
+	IsDisabled     bool   `json:"is_disabled"`
+	PersonID       *int64 `json:"person_id"`
+	Plays          int64  `json:"plays"`
+	WatchedMS      int64  `json:"watched_ms"`
+	LastActivityAt *int64 `json:"last_activity_at"`
+	FirstSeenAt    int64  `json:"first_seen_at"`
+}
+
+const mediaUserSelect = `SELECT u.id,u.server_id,s.name,s.provider,u.remote_id,u.name,u.is_admin,u.is_disabled,u.person_id,
+	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
+	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
+	u.last_activity_at,u.first_seen_at
+	FROM media_users u JOIN servers s ON s.id=u.server_id`
+
+func scanMediaUser(row interface{ Scan(...any) error }) (MediaUser, error) {
+	var u MediaUser
+	err := row.Scan(&u.ID, &u.ServerID, &u.ServerName, &u.Provider, &u.RemoteID, &u.Name, &u.IsAdmin, &u.IsDisabled, &u.PersonID,
+		&u.Plays, &u.WatchedMS, &u.LastActivityAt, &u.FirstSeenAt)
+	return u, err
+}
+
+func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
+	p := principal(r)
+	where, args := scopeClause(p, "u.server_id")
+	if v := r.URL.Query().Get("server_id"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return badRequest("invalid server_id")
+		}
+		where += " AND u.server_id=?"
+		args = append(args, n)
+	}
+	if v := strings.TrimSpace(r.URL.Query().Get("q")); v != "" {
+		where += ` AND u.name LIKE ? ESCAPE '\'`
+		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)+"%")
+	}
+	var total int64
+	if err := s.DB.R.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM media_users u WHERE `+where, args...).Scan(&total); err != nil {
+		return err
+	}
+	limit := clampInt(r.URL.Query().Get("limit"), 50, 1, 500)
+	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
+	rows, err := s.DB.R.QueryContext(r.Context(), mediaUserSelect+` WHERE `+where+` ORDER BY COALESCE(u.last_activity_at,0) DESC, u.name LIMIT ? OFFSET ?`,
+		append(args, limit, offset)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	out := []MediaUser{}
+	for rows.Next() {
+		u, err := scanMediaUser(rows)
+		if err != nil {
+			return err
+		}
+		out = append(out, u)
+	}
+	return ok(w, map[string]any{"total": total, "items": out})
+}
+
+func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	p := principal(r)
+	u, err := scanMediaUser(s.DB.R.QueryRowContext(r.Context(), mediaUserSelect+` WHERE u.id=?`, id))
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !p.CanServer(u.ServerID)) {
+		return notFound("User not found.")
+	}
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	var st struct {
+		Plays        int64    `json:"plays"`
+		WatchedMS    int64    `json:"watched_ms"`
+		TranscodePct *float64 `json:"transcode_pct"`
+		EstBytes     int64    `json:"est_bytes"`
+		Completed    int64    `json:"completed"`
+	}
+	var transcodes int64
+	if err := s.DB.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(play_method='transcode'),0),
+		COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0) FROM plays WHERE media_user_id=? AND state='ended'`, id).
+		Scan(&st.Plays, &st.WatchedMS, &transcodes, &st.EstBytes, &st.Completed); err != nil {
+		return err
+	}
+	if st.Plays > 0 {
+		v := float64(transcodes) / float64(st.Plays) * 100
+		st.TranscodePct = &v
+	}
+	type dev struct {
+		Name   string `json:"name"`
+		Client string `json:"client"`
+		Plays  int64  `json:"plays"`
+	}
+	devices := []dev{}
+	rows, err := s.DB.R.QueryContext(ctx, `SELECT device_name, MAX(client), COUNT(*) FROM plays WHERE media_user_id=? AND state='ended'
+		GROUP BY device_name ORDER BY 3 DESC LIMIT 10`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var d dev
+		if err := rows.Scan(&d.Name, &d.Client, &d.Plays); err != nil {
+			rows.Close()
+			return err
+		}
+		devices = append(devices, d)
+	}
+	rows.Close()
+	type cl struct {
+		Label string `json:"label"`
+		Plays int64  `json:"plays"`
+	}
+	clients := []cl{}
+	rows, err = s.DB.R.QueryContext(ctx, `SELECT client, COUNT(*) FROM plays WHERE media_user_id=? AND state='ended' GROUP BY client ORDER BY 2 DESC LIMIT 10`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var c cl
+		if err := rows.Scan(&c.Label, &c.Plays); err != nil {
+			rows.Close()
+			return err
+		}
+		clients = append(clients, c)
+	}
+	rows.Close()
+	recent := []HistoryRow{}
+	rows, err = s.DB.R.QueryContext(ctx, `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE p.media_user_id=? AND p.state='ended'
+		ORDER BY p.started_at DESC LIMIT 20`, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	showIP := p.Can(auth.PermUsersViewIP)
+	for rows.Next() {
+		h, err := scanHistory(rows, showIP)
+		if err != nil {
+			return err
+		}
+		recent = append(recent, h)
+	}
+	return ok(w, map[string]any{"user": u, "stats": st, "devices": devices, "clients": clients, "recent": recent})
+}
+
+func (s *Server) listLibraries(w http.ResponseWriter, r *http.Request) error {
+	where, args := scopeClause(principal(r), "l.server_id")
+	if v := r.URL.Query().Get("server_id"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return badRequest("invalid server_id")
+		}
+		where += " AND l.server_id=?"
+		args = append(args, n)
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT l.id,l.server_id,s.name,l.remote_id,l.name,l.kind,l.item_count,l.updated_at
+		FROM libraries l JOIN servers s ON s.id=l.server_id WHERE `+where+` ORDER BY s.name, l.name`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type lib struct {
+		ID         int64  `json:"id"`
+		ServerID   int64  `json:"server_id"`
+		ServerName string `json:"server_name"`
+		RemoteID   string `json:"remote_id"`
+		Name       string `json:"name"`
+		Kind       string `json:"kind"`
+		ItemCount  *int64 `json:"item_count"`
+		UpdatedAt  int64  `json:"updated_at"`
+	}
+	out := []lib{}
+	for rows.Next() {
+		var l lib
+		if err := rows.Scan(&l.ID, &l.ServerID, &l.ServerName, &l.RemoteID, &l.Name, &l.Kind, &l.ItemCount, &l.UpdatedAt); err != nil {
+			return err
+		}
+		out = append(out, l)
+	}
+	return ok(w, map[string]any{"items": out})
+}
+
+func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
+	where, args := scopeClause(principal(r), "d.server_id")
+	if v := r.URL.Query().Get("server_id"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil {
+			return badRequest("invalid server_id")
+		}
+		where += " AND d.server_id=?"
+		args = append(args, n)
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT d.id,d.server_id,s.name,d.remote_id,d.name,d.client,d.app_version,COALESCE(u.name,''),
+		d.first_seen_at,d.last_seen_at,(SELECT COUNT(*) FROM plays p WHERE p.device_id=d.id AND p.state='ended')
+		FROM devices d JOIN servers s ON s.id=d.server_id LEFT JOIN media_users u ON u.id=d.last_user_id
+		WHERE `+where+` ORDER BY d.last_seen_at DESC LIMIT 1000`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type device struct {
+		ID           int64  `json:"id"`
+		ServerID     int64  `json:"server_id"`
+		ServerName   string `json:"server_name"`
+		RemoteID     string `json:"remote_id"`
+		Name         string `json:"name"`
+		Client       string `json:"client"`
+		AppVersion   string `json:"app_version"`
+		LastUserName string `json:"last_user_name"`
+		FirstSeenAt  int64  `json:"first_seen_at"`
+		LastSeenAt   int64  `json:"last_seen_at"`
+		Plays        int64  `json:"plays"`
+	}
+	out := []device{}
+	for rows.Next() {
+		var d device
+		if err := rows.Scan(&d.ID, &d.ServerID, &d.ServerName, &d.RemoteID, &d.Name, &d.Client, &d.AppVersion, &d.LastUserName,
+			&d.FirstSeenAt, &d.LastSeenAt, &d.Plays); err != nil {
+			return err
+		}
+		out = append(out, d)
+	}
+	return ok(w, map[string]any{"items": out})
+}

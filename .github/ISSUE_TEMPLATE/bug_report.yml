@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in Waywatch does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please remove API keys, IP addresses, user names and other private data from anything you paste.
+        Security problems: do not open an issue; follow SECURITY.md instead.
+  - type: input
+    id: version
+    attributes:
+      label: Waywatch version
+      description: Settings → About, or `waywatch version`.
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run Waywatch?
+      options: [Docker / Compose, Binary, Built from source, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: server
+    attributes:
+      label: Media server
+      multiple: true
+      options: [Jellyfin, Emby, Silo, Not server-specific]
+    validations:
+      required: true
+  - type: input
+    id: server_version
+    attributes:
+      label: Media server version
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log lines
+      description: Run with `WAYWATCH_LOG_LEVEL=debug` if possible. Redact private data.
+      render: text

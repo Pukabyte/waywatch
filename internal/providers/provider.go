@@ -1,0 +1,378 @@
+// Package providers defines the contract every media server adapter
+// implements and the normalized data model they translate into.
+//
+// Adapters live in sub-packages (emby, jellyfin, silo). The core never imports
+// an adapter directly; it uses the registry package. An adapter implements
+// Provider plus any of the optional interfaces below that its server supports.
+// Optional features are only shown in the UI when both the interface is
+// implemented and DetectCapabilities reports them as available, so unsupported
+// functionality is never presented as working.
+package providers
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+// Kind identifies a media server platform.
+type Kind string
+
+const (
+	KindEmby     Kind = "emby"
+	KindJellyfin Kind = "jellyfin"
+	KindSilo     Kind = "silo"
+)
+
+// Valid reports whether k is a known kind.
+func (k Kind) Valid() bool { return k == KindEmby || k == KindJellyfin || k == KindSilo }
+
+// Credential is the secret material for one server. It is stored encrypted
+// and never serialized to API responses or logs.
+type Credential struct {
+	APIKey string `json:"api_key"`
+}
+
+// String hides the secret when a Credential is accidentally logged.
+func (Credential) String() string { return "Credential{redacted}" }
+
+// LogValue keeps the secret out of slog output.
+func (Credential) LogValue() any { return "redacted" }
+
+// Config is everything an adapter needs to talk to one server.
+type Config struct {
+	ServerID   int64
+	BaseURL    string // validated, no trailing slash
+	Credential Credential
+	HTTP       *http.Client // policy-enforcing client from the security package
+	// ClientName/DeviceID identify Waywatch to servers that track devices.
+	ClientName string
+	DeviceID   string
+	Version    string
+}
+
+// ServerInfo is the identity of a connected server.
+type ServerInfo struct {
+	ID              string `json:"id"`      // server's own identifier
+	Name            string `json:"name"`    // server's friendly name
+	Version         string `json:"version"` // product version string
+	Product         string `json:"product"` // product name as reported
+	OperatingSystem string `json:"operating_system,omitempty"`
+}
+
+// Provider is the minimum every adapter implements.
+type Provider interface {
+	Kind() Kind
+	// Info returns authenticated server identity. It doubles as the
+	// connection and credential test.
+	Info(ctx context.Context) (ServerInfo, error)
+	// DetectCapabilities probes what this server instance supports.
+	DetectCapabilities(ctx context.Context) (Capabilities, error)
+	// Sessions returns sessions that currently have media loaded (playing or
+	// paused). Idle sessions are omitted.
+	Sessions(ctx context.Context) ([]Session, error)
+}
+
+// SessionController can act on live sessions.
+type SessionController interface {
+	StopPlayback(ctx context.Context, sessionID string) error
+	SendMessage(ctx context.Context, sessionID, header, text string, timeout time.Duration) error
+}
+
+// UserLister lists the server's user accounts.
+type UserLister interface {
+	Users(ctx context.Context) ([]User, error)
+}
+
+// UserManager can enable or disable a server user account.
+type UserManager interface {
+	SetUserDisabled(ctx context.Context, userID string, disabled bool) error
+}
+
+// DeviceLister lists devices known to the server.
+type DeviceLister interface {
+	Devices(ctx context.Context) ([]Device, error)
+}
+
+// LibraryLister lists libraries and their sizes.
+type LibraryLister interface {
+	Libraries(ctx context.Context) ([]Library, error)
+}
+
+// RecentlyAddedLister returns the newest items.
+type RecentlyAddedLister interface {
+	RecentlyAdded(ctx context.Context, limit int) ([]MediaItem, error)
+}
+
+// ImageFetcher streams artwork so the browser never needs server credentials.
+type ImageFetcher interface {
+	// Image returns the image body and content type. kind is "primary",
+	// "backdrop" or "thumb". maxWidth bounds the size.
+	Image(ctx context.Context, itemID, kind string, maxWidth int) (io.ReadCloser, string, error)
+}
+
+// ScheduledTaskLister lists server maintenance tasks.
+type ScheduledTaskLister interface {
+	ScheduledTasks(ctx context.Context) ([]ScheduledTask, error)
+}
+
+// EventStreamer delivers push events. Stream blocks until ctx is cancelled or
+// the connection fails; callers reconnect with backoff. A nil error return
+// with a live ctx means the server closed the stream normally.
+type EventStreamer interface {
+	Stream(ctx context.Context, emit func(Event)) error
+}
+
+// HistoryImporter reads historical plays stored by the server itself or a
+// server plugin (for example Playback Reporting).
+type HistoryImporter interface {
+	ImportHistory(ctx context.Context, since time.Time, emit func(HistoricalPlay) error) error
+}
+
+// ---------------------------------------------------------------- model
+
+// PlayState is the playback state reported by the server.
+type PlayState string
+
+const (
+	StatePlaying PlayState = "playing"
+	StatePaused  PlayState = "paused"
+	StateUnknown PlayState = "unknown"
+)
+
+// PlayMethod is how media reaches the client.
+type PlayMethod string
+
+const (
+	MethodDirectPlay   PlayMethod = "direct_play"   // file sent as-is
+	MethodDirectStream PlayMethod = "direct_stream" // remuxed/copied streams, no re-encode of video
+	MethodTranscode    PlayMethod = "transcode"     // at least one stream re-encoded
+	MethodUnknown      PlayMethod = "unknown"
+)
+
+// ItemType is a normalized media type.
+type ItemType string
+
+const (
+	ItemMovie     ItemType = "movie"
+	ItemEpisode   ItemType = "episode"
+	ItemTrack     ItemType = "track"
+	ItemAudiobook ItemType = "audiobook"
+	ItemVideo     ItemType = "video"
+	ItemLiveTV    ItemType = "livetv"
+	ItemOther     ItemType = "other"
+)
+
+// MediaItem is a normalized library item.
+type MediaItem struct {
+	ID            string   `json:"id"`
+	Type          ItemType `json:"type"`
+	Title         string   `json:"title"`
+	SeriesTitle   string   `json:"series_title,omitempty"`
+	SeasonNumber  *int     `json:"season_number,omitempty"`
+	EpisodeNumber *int     `json:"episode_number,omitempty"`
+	Year          *int     `json:"year,omitempty"`
+	DurationMS    int64    `json:"duration_ms,omitempty"` // 0 = unknown
+	LibraryID     string   `json:"library_id,omitempty"`
+	// ImageItemID is the item whose artwork best represents this item
+	// (for an episode, often the series). Empty when no artwork.
+	ImageItemID string    `json:"image_item_id,omitempty"`
+	AddedAt     time.Time `json:"added_at,omitzero"`
+}
+
+// StreamInfo describes the media as stored (source) or as delivered (output).
+// Zero values mean unknown.
+type StreamInfo struct {
+	Container     string  `json:"container,omitempty"`
+	VideoCodec    string  `json:"video_codec,omitempty"`
+	AudioCodec    string  `json:"audio_codec,omitempty"`
+	Width         int     `json:"width,omitempty"`
+	Height        int     `json:"height,omitempty"`
+	Bitrate       int64   `json:"bitrate,omitempty"` // bits per second
+	Framerate     float64 `json:"framerate,omitempty"`
+	HDR           string  `json:"hdr,omitempty"` // "", SDR, HDR10, HDR10+, HLG, DOVI, ...
+	AudioChannels int     `json:"audio_channels,omitempty"`
+	SubtitleCodec string  `json:"subtitle_codec,omitempty"`
+}
+
+// TranscodeInfo is present only when the server reports transcoding details.
+type TranscodeInfo struct {
+	VideoDecision string   `json:"video_decision,omitempty"` // direct, copy, transcode
+	AudioDecision string   `json:"audio_decision,omitempty"`
+	Reasons       []string `json:"reasons,omitempty"`  // provider reason codes, unmodified
+	HWAccel       string   `json:"hw_accel,omitempty"` // e.g. vaapi, qsv, nvenc; "" = none/unknown
+	// Framerate is the transcoder's output rate in frames per second.
+	Framerate *float64 `json:"framerate,omitempty"`
+	// Speed is Framerate divided by the source framerate (1.0 = realtime).
+	// Nil when it cannot be computed honestly.
+	Speed    *float64 `json:"speed,omitempty"`
+	Progress *float64 `json:"progress,omitempty"` // percent of the item transcoded
+	CPUUsage *float64 `json:"cpu_usage,omitempty"`
+}
+
+// Session is one active playback session.
+type Session struct {
+	ID            string    `json:"id"`
+	UserID        string    `json:"user_id"`
+	UserName      string    `json:"user_name"`
+	DeviceID      string    `json:"device_id"`
+	DeviceName    string    `json:"device_name"`
+	Client        string    `json:"client"`
+	ClientVersion string    `json:"client_version,omitempty"`
+	RemoteAddress string    `json:"remote_address,omitempty"`
+	IsRemote      *bool     `json:"is_remote,omitempty"`
+	LastActivity  time.Time `json:"last_activity,omitzero"`
+	Item          MediaItem `json:"item"`
+	State         PlayState `json:"state"`
+	PositionMS    int64     `json:"position_ms"`
+	// PositionAt is when the server last received a position report from the
+	// client, if the server says so. Adapters must report the position as the
+	// server has it and never extrapolate; the history engine uses this
+	// timestamp to avoid counting repeated reports as stalls.
+	PositionAt time.Time  `json:"position_at,omitzero"`
+	Method     PlayMethod `json:"method"`
+	Source     StreamInfo `json:"source"`
+	// Output is set when the server reports what is being delivered.
+	Output         *StreamInfo    `json:"output,omitempty"`
+	Transcode      *TranscodeInfo `json:"transcode,omitempty"`
+	SubtitleBurnIn *bool          `json:"subtitle_burn_in,omitempty"`
+}
+
+// User is a media server account.
+type User struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	IsAdmin      bool      `json:"is_admin"`
+	IsDisabled   bool      `json:"is_disabled"`
+	LastActivity time.Time `json:"last_activity,omitzero"`
+	LastLogin    time.Time `json:"last_login,omitzero"`
+}
+
+// Device is a client device known to the server.
+type Device struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Client       string    `json:"client"`
+	AppVersion   string    `json:"app_version,omitempty"`
+	LastUserID   string    `json:"last_user_id,omitempty"`
+	LastUserName string    `json:"last_user_name,omitempty"`
+	LastActivity time.Time `json:"last_activity,omitzero"`
+}
+
+// Library is a top-level media library.
+type Library struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Kind is movies, tvshows, music, books, mixed or other.
+	Kind      string `json:"kind"`
+	ItemCount *int64 `json:"item_count,omitempty"` // nil = unknown
+}
+
+// ScheduledTask is a server maintenance task.
+type ScheduledTask struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Category    string    `json:"category,omitempty"`
+	State       string    `json:"state"` // idle, running, cancelling
+	Progress    *float64  `json:"progress,omitempty"`
+	LastStatus  string    `json:"last_status,omitempty"` // completed, failed, cancelled, aborted
+	LastStarted time.Time `json:"last_started,omitzero"`
+	LastEnded   time.Time `json:"last_ended,omitzero"`
+}
+
+// EventKind classifies push events.
+type EventKind string
+
+const (
+	EventSessionsChanged    EventKind = "sessions_changed"
+	EventPlaybackStarted    EventKind = "playback_started"
+	EventPlaybackStopped    EventKind = "playback_stopped"
+	EventLibraryChanged     EventKind = "library_changed"
+	EventServerRestarting   EventKind = "server_restarting"
+	EventServerShuttingDown EventKind = "server_shutting_down"
+	EventConnected          EventKind = "connected"
+)
+
+// Event is a push notification from the server. Sessions is populated when
+// the event carries a full session list; otherwise the consumer should poll.
+type Event struct {
+	Kind     EventKind
+	Sessions []Session
+	At       time.Time
+}
+
+// HistoricalPlay is one play read from an external store for import.
+type HistoricalPlay struct {
+	Key        string // stable dedupe key within the source
+	UserID     string
+	UserName   string
+	Item       MediaItem
+	Client     string
+	DeviceName string
+	Method     PlayMethod
+	StartedAt  time.Time
+	// WatchedMS is the played duration as recorded by the source.
+	WatchedMS int64
+	Source    string // e.g. "jellyfin-playback-reporting"
+}
+
+// ---------------------------------------------------------------- errors
+
+// ErrorKind classifies adapter failures for troubleshooting output.
+type ErrorKind string
+
+const (
+	ErrUnreachable  ErrorKind = "unreachable"   // DNS, TCP, TLS, timeout
+	ErrTLS          ErrorKind = "tls"           // certificate problems
+	ErrUnauthorized ErrorKind = "unauthorized"  // 401/403
+	ErrNotFound     ErrorKind = "not_found"     // wrong URL/base path
+	ErrWrongServer  ErrorKind = "wrong_product" // reachable, but not this provider
+	ErrRateLimited  ErrorKind = "rate_limited"  // 429
+	ErrServer       ErrorKind = "server_error"  // 5xx
+	ErrProtocol     ErrorKind = "protocol"      // unexpected response shape
+	ErrUnsupported  ErrorKind = "unsupported"   // feature not available on this server
+	ErrBlocked      ErrorKind = "blocked"       // refused by Waywatch's network policy
+)
+
+// Error is a classified adapter error with an actionable hint.
+type Error struct {
+	Kind       ErrorKind
+	Op         string // e.g. "GET /Sessions"
+	StatusCode int
+	Hint       string
+	Err        error
+	RetryAfter time.Duration
+}
+
+func (e *Error) Error() string {
+	s := string(e.Kind)
+	if e.Op != "" {
+		s = e.Op + ": " + s
+	}
+	if e.StatusCode != 0 {
+		s += fmt.Sprintf(" (HTTP %d)", e.StatusCode)
+	}
+	if e.Err != nil {
+		s += ": " + e.Err.Error()
+	}
+	return s
+}
+
+func (e *Error) Unwrap() error { return e.Err }
+
+// KindOf returns the ErrorKind of err, or "" if it is not an *Error.
+func KindOf(err error) ErrorKind {
+	var pe *Error
+	if errors.As(err, &pe) {
+		return pe.Kind
+	}
+	return ""
+}
+
+// Unsupported builds an ErrUnsupported error.
+func Unsupported(op string) error {
+	return &Error{Kind: ErrUnsupported, Op: op, Hint: "This server does not support this operation."}
+}

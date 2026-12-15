@@ -1,0 +1,26 @@
+# Waywatch — minimal deployment: one container, one data directory.
+# Usage: docker compose up -d, then open http://<host>:8181 and follow setup.
+services:
+  waywatch:
+    image: ghcr.io/taakoofficial/waywatch:latest
+    build: .
+    container_name: waywatch
+    restart: unless-stopped
+    ports:
+      - "8181:8181"
+    volumes:
+      - ./data:/data        # database, encryption key, backups — back this up
+    environment:
+      TZ: America/Chicago
+      # WAYWATCH_BASE_URL: https://waywatch.example.com   # enables Secure cookies
+      # WAYWATCH_TRUSTED_PROXIES: 172.16.0.0/12           # when behind a reverse proxy
+    # The image runs as UID 65532. If ./data is created by the host first,
+    # make it writable: sudo chown -R 65532:65532 ./data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits:
+          memory: 256M

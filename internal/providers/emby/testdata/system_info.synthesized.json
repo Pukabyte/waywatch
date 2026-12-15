@@ -1,0 +1,42 @@
+{
+  "SystemUpdateLevel": "Release",
+  "OperatingSystemDisplayName": "Linux",
+  "PackageName": "emby-server",
+  "HasPendingRestart": false,
+  "IsShuttingDown": false,
+  "HasImageEnhancers": false,
+  "OperatingSystem": "Linux",
+  "SupportsLibraryMonitor": true,
+  "SupportsLocalPortConfiguration": true,
+  "SupportsWakeServer": false,
+  "WebSocketPortNumber": 8096,
+  "CompletedInstallations": [],
+  "CanSelfRestart": true,
+  "CanSelfUpdate": false,
+  "CanLaunchWebBrowser": false,
+  "ProgramDataPath": "/var/lib/emby",
+  "ItemsByNamePath": "/var/lib/emby/metadata",
+  "CachePath": "/var/lib/emby/cache",
+  "LogPath": "/var/lib/emby/logs",
+  "InternalMetadataPath": "/var/lib/emby/metadata",
+  "TranscodingTempPath": "/var/lib/emby/transcoding-temp",
+  "HttpServerPortNumber": 8096,
+  "SupportsHttps": true,
+  "HttpsPortNumber": 8920,
+  "HasUpdateAvailable": false,
+  "SupportsAutoRunAtStartup": false,
+  "HardwareAccelerationRequiresPremiere": true,
+  "WakeOnLanInfo": [],
+  "IsInMaintenanceMode": false,
+  "LocalAddress": "http://192.0.2.10:8096",
+  "LocalAddresses": [
+    "http://192.0.2.10:8096"
+  ],
+  "WanAddress": "https://198.51.100.20:8920",
+  "RemoteAddresses": [
+    "https://198.51.100.20:8920"
+  ],
+  "ServerName": "Example Emby",
+  "Version": "4.10.3.0",
+  "Id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
+}

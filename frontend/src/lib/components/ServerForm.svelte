@@ -1,0 +1,364 @@
+<script lang="ts">
+	// Add or edit a media server: platform, address, API key, TLS options,
+	// a step-by-step connection test and the detected capability matrix.
+	// Used by the setup wizard and the Servers page.
+	import { api, ApiError, errorText } from '../api.ts';
+	import { providerLabel } from '../format.ts';
+	import type { ProviderKind, Server, TestResult } from '../types.ts';
+	import CapabilityMatrix from './CapabilityMatrix.svelte';
+	import Icon from './Icon.svelte';
+	import Notice from './Notice.svelte';
+	import TestSteps from './TestSteps.svelte';
+
+	interface Props {
+		/** Existing server to edit; omit to add a new one. */
+		server?: Server | null;
+		onsaved: (server: Server) => void;
+		oncancel?: () => void;
+		submitLabel?: string;
+	}
+	let { server = null, onsaved, oncancel, submitLabel }: Props = $props();
+
+	const editing = $derived(server !== null);
+	const uid = Math.random().toString(36).slice(2, 8);
+
+	// svelte-ignore state_referenced_locally
+	let provider = $state<'' | ProviderKind>(server?.provider ?? '');
+	// svelte-ignore state_referenced_locally
+	let name = $state(server?.name ?? '');
+	// svelte-ignore state_referenced_locally
+	let url = $state(server?.url ?? '');
+	let apiKey = $state('');
+	let showKey = $state(false);
+	// svelte-ignore state_referenced_locally
+	let tlsSkip = $state(server?.tls_skip_verify ?? false);
+	let caPem = $state('');
+	let caMode = $state<'keep' | 'replace' | 'remove'>('keep');
+	// svelte-ignore state_referenced_locally
+	let advanced = $state(Boolean(server?.tls_skip_verify || server?.has_ca_cert));
+
+	let test = $state<TestResult | null>(null);
+	let testing = $state(false);
+	let saving = $state(false);
+	let error = $state<{ message: string; hint: string } | null>(null);
+	let fieldErrors = $state<Record<string, string>>({});
+
+	const effectiveProvider = $derived<ProviderKind | ''>(provider || test?.provider || '');
+
+	const KEY_HELP: Record<ProviderKind, string[]> = {
+		jellyfin: [
+			'Open the Jellyfin web interface as an administrator.',
+			'Go to Dashboard → API Keys and select +.',
+			'Name it "Waywatch", save, and paste the key here.'
+		],
+		emby: [
+			'Open Emby Server settings (the gear icon) as an administrator.',
+			'Go to Advanced → API Keys → New API Key.',
+			'Name the app "Waywatch", save, and paste the key here.'
+		],
+		silo: [
+			'Open Silo admin settings and create an API key.',
+			'Grant the admin:monitor:read scope (required).',
+			'Add admin:sessions:control to allow stopping streams and sending messages.'
+		]
+	};
+
+	// Changing connection details invalidates an earlier test.
+	$effect(() => {
+		void [provider, url, apiKey, tlsSkip, caPem, caMode];
+		test = null;
+	});
+
+	function caForRequest(): string | null | undefined {
+		if (!advanced) return editing ? undefined : '';
+		if (editing && server?.has_ca_cert) {
+			if (caMode === 'keep') return undefined;
+			if (caMode === 'remove') return '';
+		}
+		return caPem.trim();
+	}
+
+	function validate(forSave: boolean): boolean {
+		const fe: Record<string, string> = {};
+		if (!url.trim()) fe.url = 'Enter the server address.';
+		else if (!/^https?:\/\//i.test(url.trim())) fe.url = 'Start with http:// or https://';
+		if (!editing && !apiKey.trim()) fe.apiKey = 'Enter an API key.';
+		if (forSave && editing && !name.trim()) fe.name = 'Enter a name.';
+		fieldErrors = fe;
+		return Object.keys(fe).length === 0;
+	}
+
+	async function runTest(): Promise<TestResult | null> {
+		error = null;
+		if (!validate(false)) return null;
+		testing = true;
+		try {
+			const ca = caForRequest();
+			const body: Record<string, unknown> = {
+				provider: provider || '',
+				url: url.trim(),
+				api_key: apiKey.trim(),
+				tls_skip_verify: advanced && tlsSkip,
+				ca_cert_pem: ca ?? ''
+			};
+			if (editing && server) body.server_id = server.id;
+			const res = await api.post<TestResult>('/api/v1/servers/test', body);
+			test = res;
+			if (res.ok && !name.trim() && res.info?.name) name = res.info.name;
+			return res;
+		} catch (err) {
+			error = errorText(err);
+			return null;
+		} finally {
+			testing = false;
+		}
+	}
+
+	async function save(e: SubmitEvent) {
+		e.preventDefault();
+		error = null;
+		if (!validate(true)) return;
+		let result = test;
+		if (!editing && (!result || !result.ok)) {
+			result = await runTest();
+			if (!result?.ok) return;
+		}
+		const prov = effectiveProvider;
+		if (!prov) {
+			error = { message: 'Choose the platform or run the connection test to detect it.', hint: '' };
+			return;
+		}
+		saving = true;
+		try {
+			const ca = caForRequest();
+			const body: Record<string, unknown> = {
+				name: name.trim() || result?.info?.name || providerLabel(prov),
+				provider: prov,
+				url: url.trim(),
+				api_key: apiKey.trim(),
+				tls_skip_verify: advanced && tlsSkip
+			};
+			if (ca !== undefined) body.ca_cert_pem = ca;
+			let saved: Server;
+			if (editing && server) {
+				body.enabled = server.enabled;
+				saved = await api.patch<Server>(`/api/v1/servers/${server.id}`, body);
+			} else {
+				body.enabled = true;
+				saved = await api.post<Server>('/api/v1/servers', body);
+			}
+			onsaved(saved);
+		} catch (err) {
+			if (err instanceof ApiError && err.status === 422) {
+				const t = (err.body as { test?: TestResult } | null)?.test;
+				if (t) test = t;
+			}
+			error = errorText(err);
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<form class="space-y-5" onsubmit={save} novalidate>
+	<fieldset class="space-y-2">
+		<legend class="label">Platform</legend>
+		{#if editing}
+			<p class="text-sm text-fg">
+				{providerLabel(server?.provider)}
+				<span class="text-subtle">· The platform of an existing server cannot be changed.</span>
+			</p>
+		{:else}
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+				{#each [['', 'Auto-detect'], ['emby', 'Emby'], ['jellyfin', 'Jellyfin'], ['silo', 'Silo']] as [value, label] (value)}
+					<label
+						class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors {provider === value
+							? 'border-accent bg-accent-soft text-fg'
+							: 'border-line-strong text-muted hover:bg-hover'}"
+					>
+						<input type="radio" name="provider-{uid}" {value} bind:group={provider} class="checkbox" />
+						{label}
+					</label>
+				{/each}
+			</div>
+			{#if !provider}
+				<p class="help">Waywatch identifies the platform from the server's public system information.</p>
+			{/if}
+		{/if}
+	</fieldset>
+
+	<div class="grid gap-4 sm:grid-cols-2">
+		<div class="sm:col-span-2">
+			<label class="label" for="url-{uid}">Server address</label>
+			<input
+				id="url-{uid}"
+				class="input font-mono"
+				type="url"
+				inputmode="url"
+				autocomplete="off"
+				spellcheck="false"
+				placeholder="http://192.168.1.20:8096"
+				bind:value={url}
+				aria-invalid={fieldErrors.url ? 'true' : undefined}
+				aria-describedby="url-{uid}-help"
+			/>
+			<p id="url-{uid}-help" class="help {fieldErrors.url ? 'text-bad!' : ''}">
+				{fieldErrors.url ?? 'The address you open the server’s web interface with. Inside Docker, “localhost” is the Waywatch container itself.'}
+			</p>
+		</div>
+
+		<div class="sm:col-span-2">
+			<label class="label" for="key-{uid}">API key</label>
+			<div class="flex gap-2">
+				<input
+					id="key-{uid}"
+					class="input font-mono"
+					type={showKey ? 'text' : 'password'}
+					autocomplete="off"
+					spellcheck="false"
+					placeholder={editing ? 'Leave blank to keep the stored key' : ''}
+					bind:value={apiKey}
+					aria-invalid={fieldErrors.apiKey ? 'true' : undefined}
+					aria-describedby="key-{uid}-help"
+				/>
+				<button type="button" class="btn btn-icon" onclick={() => (showKey = !showKey)} aria-pressed={showKey}>
+					<Icon name={showKey ? 'eye-off' : 'eye'} />
+					<span class="sr-only">{showKey ? 'Hide' : 'Show'} API key</span>
+				</button>
+			</div>
+			<p id="key-{uid}-help" class="help {fieldErrors.apiKey ? 'text-bad!' : ''}">
+				{fieldErrors.apiKey ??
+					(editing
+						? 'The stored key is encrypted and never shown. Enter a new key only to replace it.'
+						: 'Stored encrypted. Waywatch never shows it again.')}
+			</p>
+			{#if effectiveProvider}
+				<details class="mt-2 rounded-md border border-line bg-raised px-3 py-2 text-sm">
+					<summary class="cursor-pointer text-muted">How to create a {providerLabel(effectiveProvider)} API key</summary>
+					<ol class="mt-2 list-decimal space-y-1 pl-5 text-muted">
+						{#each KEY_HELP[effectiveProvider] as step, i (i)}<li>{step}</li>{/each}
+					</ol>
+				</details>
+			{:else}
+				<details class="mt-2 rounded-md border border-line bg-raised px-3 py-2 text-sm">
+					<summary class="cursor-pointer text-muted">How to create an API key</summary>
+					<div class="mt-2 space-y-2 text-muted">
+						{#each Object.entries(KEY_HELP) as [k, steps] (k)}
+							<div>
+								<p class="font-medium text-fg">{providerLabel(k)}</p>
+								<p>{steps.join(' ')}</p>
+							</div>
+						{/each}
+					</div>
+				</details>
+			{/if}
+		</div>
+
+		<div class="sm:col-span-2">
+			<label class="label" for="name-{uid}">Display name {#if !editing}<span class="font-normal text-subtle">(optional)</span>{/if}</label>
+			<input
+				id="name-{uid}"
+				class="input"
+				maxlength="100"
+				placeholder={editing ? '' : 'Defaults to the server’s own name'}
+				bind:value={name}
+				aria-invalid={fieldErrors.name ? 'true' : undefined}
+			/>
+			{#if fieldErrors.name}<p class="help text-bad!">{fieldErrors.name}</p>{/if}
+		</div>
+	</div>
+
+	<div class="rounded-md border border-line">
+		<button
+			type="button"
+			class="flex w-full items-center justify-between px-3 py-2 text-left text-sm text-muted hover:text-fg"
+			aria-expanded={advanced}
+			aria-controls="adv-{uid}"
+			onclick={() => (advanced = !advanced)}
+		>
+			Advanced TLS options
+			<Icon name={advanced ? 'chevron-up' : 'chevron-down'} />
+		</button>
+		{#if advanced}
+			<div id="adv-{uid}" class="space-y-4 border-t border-line px-3 py-3">
+				<div>
+					<label class="label" for="ca-{uid}">Trusted CA certificate (PEM)</label>
+					{#if editing && server?.has_ca_cert}
+						<div class="mb-2 flex flex-wrap gap-3 text-sm" role="radiogroup" aria-label="Stored CA certificate">
+							<label class="flex items-center gap-1.5"><input type="radio" class="checkbox" value="keep" bind:group={caMode} /> Keep stored certificate</label>
+							<label class="flex items-center gap-1.5"><input type="radio" class="checkbox" value="replace" bind:group={caMode} /> Replace</label>
+							<label class="flex items-center gap-1.5"><input type="radio" class="checkbox" value="remove" bind:group={caMode} /> Remove</label>
+						</div>
+					{/if}
+					{#if !(editing && server?.has_ca_cert) || caMode === 'replace'}
+						<textarea
+							id="ca-{uid}"
+							class="textarea"
+							rows="4"
+							spellcheck="false"
+							placeholder="-----BEGIN CERTIFICATE-----"
+							bind:value={caPem}
+						></textarea>
+						<p class="help">For servers using a certificate from your own certificate authority.</p>
+					{/if}
+				</div>
+				<div>
+					<label class="flex items-start gap-2 text-sm">
+						<input type="checkbox" class="checkbox mt-0.5" bind:checked={tlsSkip} />
+						<span>
+							<span class="font-medium text-fg">Skip TLS certificate verification</span>
+							<span class="block text-muted">Not recommended.</span>
+						</span>
+					</label>
+					{#if tlsSkip}
+						<Notice kind="warn" class="mt-2" title="Certificate verification disabled">
+							Waywatch will accept any certificate from this server, so a device in the network path could
+							impersonate it and capture the API key. Prefer adding your CA certificate above.
+						</Notice>
+					{/if}
+				</div>
+			</div>
+		{/if}
+	</div>
+
+	{#if error}
+		<Notice kind="bad" title={error.message} hint={error.hint} />
+	{/if}
+
+	{#if test}
+		<section class="space-y-3" aria-live="polite">
+			<div class="flex items-center gap-2">
+				<h3 class="text-sm font-semibold">Connection test</h3>
+				{#if test.ok}
+					<span class="badge text-ok">Passed</span>
+				{:else}
+					<span class="badge text-bad">Failed</span>
+				{/if}
+				{#if test.detected && test.provider}
+					<span class="text-xs text-muted">Detected {providerLabel(test.provider)}</span>
+				{/if}
+			</div>
+			<TestSteps steps={test.steps} />
+			{#if test.ok && test.capabilities}
+				<CapabilityMatrix capabilities={test.capabilities} />
+				<p class="text-xs text-subtle">
+					Features marked unavailable or plugin missing are hidden in Waywatch for this server instead of
+					appearing broken.
+				</p>
+			{/if}
+		</section>
+	{/if}
+
+	<div class="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+		{#if oncancel}
+			<button type="button" class="btn btn-ghost" onclick={oncancel}>Cancel</button>
+		{/if}
+		<button type="button" class="btn" onclick={runTest} disabled={testing || saving}>
+			<Icon name="signal" size={14} />
+			{testing ? 'Testing…' : 'Test connection'}
+		</button>
+		<button type="submit" class="btn btn-primary" disabled={testing || saving}>
+			{saving ? 'Saving…' : (submitLabel ?? (editing ? 'Save changes' : 'Save server'))}
+		</button>
+	</div>
+</form>

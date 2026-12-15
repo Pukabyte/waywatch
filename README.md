@@ -1,0 +1,138 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="Waywatch" width="420">
+</p>
+
+<p align="center"><strong>Every stream. Every server. One view.</strong></p>
+
+Waywatch is a lightweight, self-hosted monitoring and analytics platform for
+**Emby**, **Jellyfin** and **Silo** media servers. It shows what is playing
+right now across all your servers, keeps an accurate playback history, and
+explains how media reaches your viewers (direct play, remux or transcode, and
+why).
+
+> [!WARNING]
+> Waywatch is in early development (pre-alpha). The provider adapters have been
+> tested against fixtures built from each server's published API schema, **not
+> yet against live servers**. See [Status](#status).
+
+## Highlights
+
+- **One binary, one data folder.** Go backend with the web UI embedded, SQLite
+  database in WAL mode. No PostgreSQL, Redis or extra containers.
+- **Multiple servers, mixed platforms.** Every record keeps its server and
+  provider identity; accounts are never merged automatically.
+- **Accurate history.** A tested playback state machine excludes paused time and
+  skipped content from watch time, survives restarts and outages, and labels
+  plays whose observation had gaps as *estimated*. See [docs/metrics.md](docs/metrics.md).
+- **Honest capabilities.** Each server's features are detected at connect time;
+  unsupported features are shown as unavailable, never faked.
+- **Secure by default.** Argon2id passwords, CSRF protection, scoped API tokens,
+  server-scoped roles, encrypted media server credentials, audit log, strict
+  Content Security Policy, and outbound-request guards against SSRF.
+- **Notifications.** Rules for playback, server offline/restored (with
+  escalation), excessive transcoding, estimated bandwidth, new users and
+  devices, and expiring TLS certificates. Destinations: Discord, Slack,
+  Microsoft Teams (Workflows), Telegram, email (SMTP), Gotify, ntfy, generic
+  webhooks and in-app. Includes custom templates with preview, quiet hours,
+  cooldowns and retries. See [docs/notifications.md](docs/notifications.md).
+- **Private.** No telemetry, no accounts, no cloud services. IP addresses are
+  only shown to roles that hold the `users.view_ip` permission.
+
+## Quick start (Docker)
+
+Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
+release (linux/amd64 and linux/arm64). Until the first release is tagged, build
+the image yourself with `make docker` or see [Build from source](#build-from-source).
+
+```sh
+mkdir -p waywatch/data && cd waywatch
+curl -O https://raw.githubusercontent.com/TaakoOfficial/waywatch/main/compose.yml
+sudo chown -R 65532:65532 data     # the container runs as UID 65532
+docker compose up -d
+```
+
+Open `http://<host>:8181`, create the administrator account, and add your
+first server with its URL and an API key.
+
+## Build from source
+
+Requirements: Go 1.27+, Node.js 24+, pnpm 10+.
+
+```sh
+make frontend   # builds the UI into internal/web/dist
+make build      # builds bin/waywatch (static, no cgo)
+./bin/waywatch --data-dir ./data
+```
+
+`make release` cross-compiles Linux, Windows and macOS binaries for amd64 and
+arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
+
+## Configuration
+
+| Variable | Flag | Default | Purpose |
+|---|---|---|---|
+| `WAYWATCH_LISTEN` | `--listen` | `:8181` | HTTP listen address |
+| `WAYWATCH_DATA_DIR` | `--data-dir` | `/data` in containers, else `./data` | Database, encryption key, backups |
+| `WAYWATCH_BASE_URL` | `--base-url` | — | External URL; `https://` turns on Secure cookies |
+| `WAYWATCH_TRUSTED_PROXIES` | `--trusted-proxies` | — | CIDRs whose `X-Forwarded-*` headers are trusted |
+| `WAYWATCH_SECURE_COOKIES` | — | from base URL | Force the Secure cookie flag |
+| `WAYWATCH_POLL_INTERVAL` | `--poll-interval` | `10s` | Base polling interval while streams are active |
+| `WAYWATCH_MAX_CONCURRENT_POLLS` | `--max-concurrent-polls` | `8` | Bound on simultaneous outbound requests |
+| `WAYWATCH_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
+| `WAYWATCH_LOG_FORMAT` | `--log-format` | `text` | `text` or `json` |
+| `WAYWATCH_SECRET_KEY` | — | generated `secret.key` | Base64 32-byte key for credential encryption |
+
+> [!IMPORTANT]
+> Media server API keys are encrypted with the key in `data/secret.key` (or
+> `WAYWATCH_SECRET_KEY`). Back it up together with the database; without it the
+> stored API keys cannot be decrypted and servers must be re-entered.
+
+## Status
+
+| Area | State |
+|---|---|
+| Database, migrations, auth, roles, API tokens, audit log | Implemented, tested |
+| Session state machine and history | Implemented, tested |
+| Statistics API | Implemented, tested |
+| Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
+| Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested and smoke-tested in a browser; no end-to-end test suite yet |
+| Backups (scheduled and manual, verified) and offline restore | Implemented, tested |
+| Two-factor sign-in (TOTP, recovery codes) | Implemented, tested |
+| Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Backend and API implemented, tested against local test servers; **live service verification pending**; settings UI in development |
+| Reports, history imports | Planned (Phase 3) |
+| Agents, probes, diagnostics, incidents | Planned (Phase 4) |
+| Integrations, Prometheus, status page, rules | Planned (Phase 5) |
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Metric definitions](docs/metrics.md)
+- [Capability matrix](docs/capability-matrix.md)
+- [Notifications](docs/notifications.md)
+- [Development](docs/development.md)
+- Research: [Jellyfin](docs/research/jellyfin-api.md), [Emby](docs/research/emby-api.md), [Silo](docs/research/silo-api.md), [competitors](docs/research/competitors.md), [import formats](docs/research/import-formats.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+
+## Contributing and bug reports
+
+Contributions are welcome: bug reports, fixes, new features, adapters,
+translations and documentation. Please read [CONTRIBUTING.md](CONTRIBUTING.md)
+first, and open an issue before starting on a larger change so we can agree on
+the approach. Report security problems privately as described in
+[SECURITY.md](SECURITY.md).
+
+## License
+
+Waywatch is **source-available** under the
+[PolyForm Noncommercial License 1.0.0](LICENSE.md). You may use, study, modify
+and share it for any noncommercial purpose: running it for yourself, your
+family and friends, a hobby or a nonprofit is fine. Selling it, offering it as
+a paid service or using it for commercial advantage is not permitted under this
+license. Because commercial use is restricted, this is not an OSI-approved open
+source license.
+
+Third-party components keep their own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+Waywatch is an independent project, not affiliated with Emby, Jellyfin, Silo or
+Tautulli.

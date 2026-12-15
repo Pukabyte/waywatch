@@ -1,0 +1,385 @@
+package api
+
+import (
+	"database/sql"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/auth"
+)
+
+// HistoryRow is one play as returned by the API.
+type HistoryRow struct {
+	ID               int64           `json:"id"`
+	ServerID         int64           `json:"server_id"`
+	ServerName       string          `json:"server_name"`
+	Provider         string          `json:"provider"`
+	MediaUserID      *int64          `json:"media_user_id"`
+	UserName         string          `json:"user_name"`
+	ItemID           string          `json:"item_id"`
+	ItemType         string          `json:"item_type"`
+	Title            string          `json:"title"`
+	SeriesTitle      string          `json:"series_title"`
+	SeasonNumber     *int64          `json:"season_number"`
+	EpisodeNumber    *int64          `json:"episode_number"`
+	Year             *int64          `json:"year"`
+	Client           string          `json:"client"`
+	DeviceName       string          `json:"device_name"`
+	IPAddress        string          `json:"ip_address,omitempty"`
+	StartedAt        int64           `json:"started_at"`
+	StoppedAt        *int64          `json:"stopped_at"`
+	DurationMS       *int64          `json:"media_duration_ms"`
+	WatchedMS        int64           `json:"watched_ms"`
+	PausedMS         int64           `json:"paused_ms"`
+	CompletionPct    *float64        `json:"completion_pct"`
+	PlayMethod       string          `json:"play_method"`
+	VideoDecision    string          `json:"video_decision"`
+	AudioDecision    string          `json:"audio_decision"`
+	TranscodeReasons json.RawMessage `json:"transcode_reasons"`
+	SourceResolution string          `json:"source_resolution"`
+	StreamResolution string          `json:"stream_resolution"`
+	SourceVideoCodec string          `json:"source_video_codec"`
+	StreamVideoCodec string          `json:"stream_video_codec"`
+	EstBytes         *int64          `json:"est_bytes"`
+	State            string          `json:"state"`
+	Outcome          *string         `json:"outcome"`
+	EndReason        string          `json:"end_reason"`
+	Source           string          `json:"source"`
+}
+
+const historyCols = `p.id,p.server_id,s.name,s.provider,p.media_user_id,p.user_name,p.item_remote_id,p.item_type,p.title,p.series_title,
+	p.season_number,p.episode_number,p.year,p.client,p.device_name,p.ip_address,p.started_at,p.stopped_at,p.media_duration_ms,
+	p.watched_ms,p.paused_ms,p.completion_pct,p.play_method,p.video_decision,p.audio_decision,p.transcode_reasons,
+	p.source_width,p.source_height,p.stream_width,p.stream_height,p.source_video_codec,p.stream_video_codec,p.est_bytes,p.state,p.outcome,p.end_reason,p.source`
+
+func scanHistory(rows *sql.Rows, showIP bool) (HistoryRow, error) {
+	var h HistoryRow
+	var reasons string
+	var sw, sh, ow, oh sql.NullInt64
+	err := rows.Scan(&h.ID, &h.ServerID, &h.ServerName, &h.Provider, &h.MediaUserID, &h.UserName, &h.ItemID, &h.ItemType, &h.Title,
+		&h.SeriesTitle, &h.SeasonNumber, &h.EpisodeNumber, &h.Year, &h.Client, &h.DeviceName, &h.IPAddress, &h.StartedAt, &h.StoppedAt,
+		&h.DurationMS, &h.WatchedMS, &h.PausedMS, &h.CompletionPct, &h.PlayMethod, &h.VideoDecision, &h.AudioDecision, &reasons,
+		&sw, &sh, &ow, &oh, &h.SourceVideoCodec, &h.StreamVideoCodec, &h.EstBytes, &h.State, &h.Outcome, &h.EndReason, &h.Source)
+	if err != nil {
+		return h, err
+	}
+	h.TranscodeReasons = json.RawMessage(reasons)
+	h.SourceResolution = resolution(sw, sh)
+	h.StreamResolution = resolution(ow, oh)
+	if !showIP {
+		h.IPAddress = ""
+	}
+	return h, nil
+}
+
+// resolution labels a frame size the way users talk about it (by height,
+// widened for cinema aspect ratios).
+func resolution(w, h sql.NullInt64) string {
+	if !h.Valid || h.Int64 <= 0 {
+		return ""
+	}
+	width, height := w.Int64, h.Int64
+	switch {
+	case width >= 3800 || height >= 2000:
+		return "4K"
+	case width >= 1900 || height >= 1000:
+		return "1080p"
+	case width >= 1260 || height >= 700:
+		return "720p"
+	case height >= 560:
+		return "576p"
+	case height >= 470:
+		return "480p"
+	default:
+		return "SD"
+	}
+}
+
+// historyFilter builds the WHERE clause shared by listing and export.
+func historyFilter(r *http.Request, p *auth.Principal) (string, []any, error) {
+	q := r.URL.Query()
+	where := []string{"1=1"}
+	args := []any{}
+	if p.ServerScope != nil {
+		if len(p.ServerScope) == 0 {
+			where = append(where, "0")
+		} else {
+			ph := strings.TrimSuffix(strings.Repeat("?,", len(p.ServerScope)), ",")
+			where = append(where, "p.server_id IN ("+ph+")")
+			for _, id := range p.ServerScope {
+				args = append(args, id)
+			}
+		}
+	}
+	intParam := func(name, clause string) error {
+		if v := q.Get(name); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return badRequest("invalid " + name)
+			}
+			where = append(where, clause)
+			args = append(args, n)
+		}
+		return nil
+	}
+	for _, f := range []struct{ name, clause string }{
+		{"server_id", "p.server_id=?"},
+		{"user_id", "p.media_user_id=?"},
+		{"from", "p.started_at>=?"},
+		{"to", "p.started_at<?"},
+	} {
+		if err := intParam(f.name, f.clause); err != nil {
+			return "", nil, err
+		}
+	}
+	if v := q.Get("provider"); v != "" {
+		where = append(where, "s.provider=?")
+		args = append(args, v)
+	}
+	if v := q.Get("method"); v != "" {
+		where = append(where, "p.play_method=?")
+		args = append(args, v)
+	}
+	if v := q.Get("type"); v != "" {
+		where = append(where, "p.item_type=?")
+		args = append(args, v)
+	}
+	if v := q.Get("outcome"); v != "" {
+		where = append(where, "p.outcome=?")
+		args = append(args, v)
+	}
+	if v := strings.TrimSpace(q.Get("q")); v != "" {
+		if len(v) > 100 {
+			return "", nil, badRequest("search text is too long")
+		}
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+		where = append(where, `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`)
+		args = append(args, like, like, like, like)
+	}
+	if q.Get("include_active") != "1" {
+		where = append(where, "p.state='ended'")
+	}
+	return strings.Join(where, " AND "), args, nil
+}
+
+func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
+	p := principal(r)
+	where, args, err := historyFilter(r, p)
+	if err != nil {
+		return err
+	}
+	limit := clampInt(r.URL.Query().Get("limit"), 50, 1, 500)
+	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
+	order := "p.started_at DESC, p.id DESC"
+	switch r.URL.Query().Get("sort") {
+	case "started_asc":
+		order = "p.started_at ASC, p.id ASC"
+	case "watched_desc":
+		order = "p.watched_ms DESC, p.id DESC"
+	}
+	var total int64
+	if err := s.DB.R.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where, args...).Scan(&total); err != nil {
+		return err
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+
+		` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	showIP := p.Can(auth.PermUsersViewIP)
+	out := []HistoryRow{}
+	for rows.Next() {
+		h, err := scanHistory(rows, showIP)
+		if err != nil {
+			return err
+		}
+		out = append(out, h)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"total": total, "limit": limit, "offset": offset, "items": out})
+}
+
+func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	p := principal(r)
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE p.id=?`, id)
+	if err != nil {
+		return err
+	}
+	var h HistoryRow
+	found := false
+	for rows.Next() {
+		if h, err = scanHistory(rows, p.Can(auth.PermUsersViewIP)); err != nil {
+			rows.Close()
+			return err
+		}
+		found = true
+	}
+	rows.Close()
+	if !found || !p.CanServer(h.ServerID) {
+		return notFound("Play not found.")
+	}
+	evRows, err := s.DB.R.QueryContext(r.Context(), `SELECT ts,kind,position_ms,details FROM play_events WHERE play_id=? ORDER BY ts,id`, id)
+	if err != nil {
+		return err
+	}
+	defer evRows.Close()
+	type ev struct {
+		TS         int64           `json:"ts"`
+		Kind       string          `json:"kind"`
+		PositionMS *int64          `json:"position_ms"`
+		Details    json.RawMessage `json:"details"`
+	}
+	evs := []ev{}
+	for evRows.Next() {
+		var e ev
+		var d string
+		if err := evRows.Scan(&e.TS, &e.Kind, &e.PositionMS, &d); err != nil {
+			return err
+		}
+		e.Details = json.RawMessage(d)
+		evs = append(evs, e)
+	}
+	return ok(w, map[string]any{"play": h, "events": evs})
+}
+
+func (s *Server) deleteHistory(w http.ResponseWriter, r *http.Request) error {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return err
+	}
+	p := principal(r)
+	var serverID int64
+	var title string
+	err = s.DB.R.QueryRowContext(r.Context(), `SELECT server_id,title FROM plays WHERE id=?`, id).Scan(&serverID, &title)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !p.CanServer(serverID)) {
+		return notFound("Play not found.")
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.W.ExecContext(r.Context(), `DELETE FROM plays WHERE id=? AND state='ended'`, id); err != nil {
+		return err
+	}
+	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "history.deleted", strconv.FormatInt(id, 10), map[string]any{"title": title, "server_id": serverID})
+	return ok(w, map[string]bool{"ok": true})
+}
+
+// exportHistory streams matching history as CSV or JSON (format=csv|json).
+func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
+	p := principal(r)
+	where, args, err := historyFilter(r, p)
+	if err != nil {
+		return err
+	}
+	format := r.URL.Query().Get("format")
+	if format != "csv" && format != "json" {
+		return badRequest("format must be csv or json")
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+` ORDER BY p.started_at, p.id`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	showIP := p.Can(auth.PermUsersViewIP)
+	name := "waywatch-history-" + time.Now().UTC().Format("20060102-150405")
+	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "history.exported", format, map[string]any{"query": r.URL.RawQuery})
+	if format == "json" {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.json"`)
+		enc := json.NewEncoder(w)
+		_, _ = w.Write([]byte(`{"format":"waywatch.history.v1","exported_at":"` + time.Now().UTC().Format(time.RFC3339) + `","items":[`))
+		first := true
+		for rows.Next() {
+			h, err := scanHistory(rows, showIP)
+			if err != nil {
+				return err
+			}
+			if !first {
+				_, _ = w.Write([]byte(","))
+			}
+			first = false
+			if err := enc.Encode(h); err != nil {
+				return nil
+			}
+		}
+		_, _ = w.Write([]byte("]}\n"))
+		return rows.Err()
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`.csv"`)
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{"id", "server", "provider", "user", "type", "title", "series", "season", "episode", "year", "client", "device", "ip_address",
+		"started_at_utc", "stopped_at_utc", "media_duration_s", "watched_s", "paused_s", "completion_pct", "play_method", "video_decision", "audio_decision",
+		"transcode_reasons", "source_resolution", "stream_resolution", "source_video_codec", "stream_video_codec", "estimated_bytes", "outcome", "end_reason", "source"})
+	for rows.Next() {
+		h, err := scanHistory(rows, showIP)
+		if err != nil {
+			return err
+		}
+		_ = cw.Write([]string{
+			fmt.Sprint(h.ID), csvSafe(h.ServerName), h.Provider, csvSafe(h.UserName), h.ItemType, csvSafe(h.Title), csvSafe(h.SeriesTitle),
+			optInt(h.SeasonNumber), optInt(h.EpisodeNumber), optInt(h.Year), csvSafe(h.Client), csvSafe(h.DeviceName), h.IPAddress,
+			isoMS(&h.StartedAt), isoMS(h.StoppedAt), optSec(h.DurationMS), fmt.Sprint(h.WatchedMS / 1000), fmt.Sprint(h.PausedMS / 1000),
+			optFloat(h.CompletionPct), h.PlayMethod, h.VideoDecision, h.AudioDecision, string(h.TranscodeReasons), h.SourceResolution,
+			h.StreamResolution, h.SourceVideoCodec, h.StreamVideoCodec, optInt(h.EstBytes), optStr(h.Outcome), h.EndReason, h.Source,
+		})
+	}
+	cw.Flush()
+	return rows.Err()
+}
+
+// csvSafe neutralizes spreadsheet formula injection in user-controlled text.
+func csvSafe(s string) string {
+	if s != "" && strings.ContainsRune("=+-@\t\r", rune(s[0])) {
+		return "'" + s
+	}
+	return s
+}
+
+func optInt(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatInt(*p, 10)
+}
+
+func optSec(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatInt(*p/1000, 10)
+}
+
+func optFloat(p *float64) string {
+	if p == nil {
+		return ""
+	}
+	return strconv.FormatFloat(*p, 'f', 1, 64)
+}
+
+func optStr(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+func isoMS(p *int64) string {
+	if p == nil {
+		return ""
+	}
+	return time.UnixMilli(*p).UTC().Format(time.RFC3339)
+}

@@ -1,0 +1,119 @@
+// Authenticated principal, CSRF token and permission checks. The backend
+// enforces every permission; the UI only hides what the caller cannot do.
+
+import { goto } from '$app/navigation';
+import { resolve } from '$app/paths';
+import { api, ApiError, setCsrfToken, setUnauthorizedHandler } from './api.ts';
+import type { MeResponse, Permission, Principal, SetupStatus } from './types.ts';
+
+export const session = $state({
+	principal: null as Principal | null,
+	version: '',
+	ready: false,
+	/** Password accepted; a second factor is still required. */
+	mfaPending: false
+});
+
+let haveCsrf = false;
+
+export function can(perm: Permission): boolean {
+	const p = session.principal;
+	if (!p || p.mfa_pending) return false;
+	return p.permissions.includes('*') || p.permissions.includes(perm);
+}
+
+export function applyMe(me: MeResponse): void {
+	session.principal = me.account;
+	session.mfaPending = Boolean(me.account?.mfa_pending);
+	setCsrfToken(me.csrf_token);
+	haveCsrf = Boolean(me.csrf_token);
+}
+
+export function clearSession(): void {
+	session.principal = null;
+	session.mfaPending = false;
+	setCsrfToken('');
+	haveCsrf = false;
+}
+
+export type BootResult = 'ok' | 'login' | 'setup' | 'mfa';
+
+/** Decides where the user belongs: setup wizard, login, or the app. */
+export async function bootstrap(): Promise<BootResult> {
+	try {
+		const st = await api.get<SetupStatus>('/api/v1/setup/status', { skipAuthRedirect: true });
+		session.version = st.version;
+		if (st.setup_required) return 'setup';
+	} catch {
+		// Fall through: /auth/me decides.
+	}
+	try {
+		applyMe(await api.get<MeResponse>('/api/v1/auth/me', { skipAuthRedirect: true }));
+		return session.mfaPending ? 'mfa' : 'ok';
+	} catch (err) {
+		if (err instanceof ApiError && err.status === 401) {
+			return err.code === 'mfa_required' ? 'mfa' : 'login';
+		}
+		throw err;
+	}
+}
+
+let redirecting = false;
+
+/** Global 401 handler: go to /setup or /login, remembering the page. */
+async function handleUnauthorized(code: string): Promise<void> {
+	if (redirecting) return;
+	redirecting = true;
+	try {
+		const here = location.pathname + location.search;
+		if (code === 'mfa_required') {
+			// Keep the CSRF token from login so the verification step can post.
+			session.mfaPending = true;
+			if (!here.startsWith('/login')) {
+				await goto(resolve('/login') + '?step=mfa&next=' + encodeURIComponent(here), {
+					replace: true
+				});
+			}
+			return;
+		}
+		clearSession();
+		let setup = false;
+		try {
+			setup = (
+				await api.get<SetupStatus>('/api/v1/setup/status', { skipAuthRedirect: true })
+			).setup_required;
+		} catch {
+			/* ignore */
+		}
+		if (setup) {
+			await goto(resolve('/setup'), { replace: true });
+		} else if (!here.startsWith('/login')) {
+			await goto(resolve('/login') + '?next=' + encodeURIComponent(here), { replace: true });
+		}
+	} finally {
+		redirecting = false;
+	}
+}
+
+setUnauthorizedHandler((_path, code) => void handleUnauthorized(code));
+
+/** Whether a CSRF token from a login response is held (needed for MFA verify). */
+export function hasCsrf(): boolean {
+	return haveCsrf;
+}
+
+export async function logout(): Promise<void> {
+	try {
+		await api.post('/api/v1/auth/logout', {}, { skipAuthRedirect: true });
+	} finally {
+		clearSession();
+		await goto(resolve('/login'), { replace: true });
+	}
+}
+
+/** Only allow same-site relative redirect targets after login. */
+export function safeNext(next: string | null): string {
+	if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
+	if (next.startsWith('/login') || next.startsWith('/setup')) return '/';
+	return next;
+}

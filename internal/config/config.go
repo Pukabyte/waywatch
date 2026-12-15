@@ -1,0 +1,163 @@
+// Package config loads Waywatch runtime configuration from environment
+// variables and command-line flags. Flags override environment variables.
+package config
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Config is the complete runtime configuration.
+type Config struct {
+	// Listen is the HTTP listen address, e.g. ":8181".
+	Listen string
+	// DataDir holds the database, secret key and backups.
+	DataDir string
+	// LogLevel is debug, info, warn or error.
+	LogLevel slog.Level
+	// LogFormat is "text" or "json".
+	LogFormat string
+	// BaseURL is the externally visible URL (optional). Used for links in
+	// notifications and for the cookie Secure flag when it starts with https.
+	BaseURL string
+	// TrustedProxies lists CIDRs whose X-Forwarded-For / X-Forwarded-Proto
+	// headers are trusted. Empty means headers are ignored.
+	TrustedProxies []*net.IPNet
+	// SecureCookies forces the Secure cookie attribute. Defaults to true when
+	// BaseURL is https.
+	SecureCookies bool
+	// PollInterval is the base interval for polling providers that lack push events.
+	PollInterval time.Duration
+	// MaxConcurrentPolls bounds simultaneous outbound provider requests.
+	MaxConcurrentPolls int
+	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
+	DevFrontendURL string
+}
+
+// DatabasePath returns the SQLite database file path.
+func (c *Config) DatabasePath() string { return filepath.Join(c.DataDir, "waywatch.db") }
+
+// SecretKeyPath returns the path of the credential encryption key file.
+func (c *Config) SecretKeyPath() string { return filepath.Join(c.DataDir, "secret.key") }
+
+// BackupDir returns the backup directory.
+func (c *Config) BackupDir() string { return filepath.Join(c.DataDir, "backups") }
+
+// Load parses environment variables (WAYWATCH_*) and then flags from args.
+func Load(args []string) (*Config, error) {
+	c := &Config{
+		Listen:             env("WAYWATCH_LISTEN", ":8181"),
+		DataDir:            env("WAYWATCH_DATA_DIR", defaultDataDir()),
+		LogFormat:          env("WAYWATCH_LOG_FORMAT", "text"),
+		BaseURL:            env("WAYWATCH_BASE_URL", ""),
+		DevFrontendURL:     env("WAYWATCH_DEV_FRONTEND_URL", ""),
+		PollInterval:       10 * time.Second,
+		MaxConcurrentPolls: 8,
+	}
+	level := env("WAYWATCH_LOG_LEVEL", "info")
+	proxies := env("WAYWATCH_TRUSTED_PROXIES", "")
+	secure := env("WAYWATCH_SECURE_COOKIES", "")
+	if v := os.Getenv("WAYWATCH_POLL_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_POLL_INTERVAL: %w", err)
+		}
+		c.PollInterval = d
+	}
+	if v := os.Getenv("WAYWATCH_MAX_CONCURRENT_POLLS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_MAX_CONCURRENT_POLLS: %w", err)
+		}
+		c.MaxConcurrentPolls = n
+	}
+
+	fs := flag.NewFlagSet("waywatch", flag.ContinueOnError)
+	fs.StringVar(&c.Listen, "listen", c.Listen, "HTTP listen address")
+	fs.StringVar(&c.DataDir, "data-dir", c.DataDir, "directory for the database and secrets")
+	fs.StringVar(&level, "log-level", level, "log level: debug, info, warn, error")
+	fs.StringVar(&c.LogFormat, "log-format", c.LogFormat, "log format: text or json")
+	fs.StringVar(&c.BaseURL, "base-url", c.BaseURL, "external base URL, e.g. https://waywatch.example.com")
+	fs.StringVar(&proxies, "trusted-proxies", proxies, "comma-separated CIDRs of trusted reverse proxies")
+	fs.DurationVar(&c.PollInterval, "poll-interval", c.PollInterval, "base provider polling interval")
+	fs.IntVar(&c.MaxConcurrentPolls, "max-concurrent-polls", c.MaxConcurrentPolls, "maximum simultaneous provider requests")
+	fs.StringVar(&c.DevFrontendURL, "dev-frontend-url", c.DevFrontendURL, "development only: proxy UI requests to this Vite dev server")
+	if err := fs.Parse(args); err != nil {
+		return nil, err
+	}
+
+	switch strings.ToLower(level) {
+	case "debug":
+		c.LogLevel = slog.LevelDebug
+	case "info", "":
+		c.LogLevel = slog.LevelInfo
+	case "warn", "warning":
+		c.LogLevel = slog.LevelWarn
+	case "error":
+		c.LogLevel = slog.LevelError
+	default:
+		return nil, fmt.Errorf("unknown log level %q", level)
+	}
+	if c.LogFormat != "text" && c.LogFormat != "json" {
+		return nil, fmt.Errorf("unknown log format %q", c.LogFormat)
+	}
+	for _, p := range strings.Split(proxies, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !strings.Contains(p, "/") {
+			if strings.Contains(p, ":") {
+				p += "/128"
+			} else {
+				p += "/32"
+			}
+		}
+		_, n, err := net.ParseCIDR(p)
+		if err != nil {
+			return nil, fmt.Errorf("trusted proxy %q: %w", p, err)
+		}
+		c.TrustedProxies = append(c.TrustedProxies, n)
+	}
+	c.SecureCookies = strings.HasPrefix(strings.ToLower(c.BaseURL), "https://")
+	if secure != "" {
+		b, err := strconv.ParseBool(secure)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_SECURE_COOKIES: %w", err)
+		}
+		c.SecureCookies = b
+	}
+	if c.PollInterval < 2*time.Second {
+		return nil, errors.New("poll interval must be at least 2s")
+	}
+	if c.MaxConcurrentPolls < 1 {
+		return nil, errors.New("max concurrent polls must be at least 1")
+	}
+	if c.DataDir == "" {
+		return nil, errors.New("data directory must be set")
+	}
+	return c, nil
+}
+
+func env(key, def string) string {
+	if v, ok := os.LookupEnv(key); ok {
+		return v
+	}
+	return def
+}
+
+func defaultDataDir() string {
+	// Containers mount /data; elsewhere use ./data next to the working directory.
+	if st, err := os.Stat("/data"); err == nil && st.IsDir() {
+		return "/data"
+	}
+	return "data"
+}

@@ -1,0 +1,11 @@
+{
+  "server_version": "1a2b3c4d",
+  "api_major": 2,
+  "contract_digest": "0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0",
+  "links": {
+    "openapi": "/api/v2/openapi.json",
+    "capabilities": "/api/v2/capabilities",
+    "identity": "/api/v2/system/identity"
+  },
+  "request_origin": "http://silo.example.test:8090"
+}

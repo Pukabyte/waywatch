@@ -1,0 +1,17 @@
+/data/
+/dist/
+/bin/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+.env
+.env.*
+!.env.example
+/internal/web/dist/*
+!/internal/web/dist/README.txt
+frontend/node_modules/
+frontend/.svelte-kit/
+frontend/build/
+coverage.out
+.DS_Store

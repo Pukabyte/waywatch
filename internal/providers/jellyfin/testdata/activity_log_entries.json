@@ -1,0 +1,41 @@
+{
+  "Items": [
+    {
+      "Id": 4812,
+      "Name": "alice has finished playing Example Movie on Firefox",
+      "Type": "VideoPlaybackStopped",
+      "ItemId": "0b1ec70000004000800000000000a001",
+      "Date": "2026-12-14T21:02:40.1180000Z",
+      "UserId": "a11ce000000040008000000000000001",
+      "Severity": "Information"
+    },
+    {
+      "Id": 4809,
+      "Name": "bob is playing Example Show - The Example Episode on Living Room TV",
+      "Type": "VideoPlayback",
+      "ItemId": "e9150de0000040008000000000000b05",
+      "Date": "2026-12-14T20:21:03.7700000Z",
+      "UserId": "b0b00000000040008000000000000002",
+      "Severity": "Information"
+    },
+    {
+      "Id": 4805,
+      "Name": "alice is playing Example Movie on Firefox",
+      "Type": "VideoPlayback",
+      "ItemId": "0b1ec70000004000800000000000a001",
+      "Date": "2026-12-14T20:01:05.4400000Z",
+      "UserId": "a11ce000000040008000000000000001",
+      "Severity": "Information"
+    },
+    {
+      "Id": 4804,
+      "Name": "alice is online from Firefox",
+      "Type": "SessionStarted",
+      "Date": "2026-12-14T19:02:11.5600000Z",
+      "UserId": "a11ce000000040008000000000000001",
+      "Severity": "Information"
+    }
+  ],
+  "TotalRecordCount": 4,
+  "StartIndex": 0
+}

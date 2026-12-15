@@ -1,0 +1,15 @@
+{
+	"name": "Waywatch",
+	"short_name": "Waywatch",
+	"description": "Every stream. Every server. One view. Monitoring for Emby, Jellyfin and Silo.",
+	"start_url": "/",
+	"scope": "/",
+	"display": "standalone",
+	"background_color": "#0d1014",
+	"theme_color": "#0d1014",
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+	]
+}

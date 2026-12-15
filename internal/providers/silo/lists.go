@@ -1,0 +1,200 @@
+package silo
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/providers"
+)
+
+const (
+	monitorNeed  = "It requires the admin:monitor:read scope on an administrator's key"
+	unscopedNeed = "It requires an unscoped administrator API key (admin:monitor:read does not cover it)"
+)
+
+// Users lists server accounts (GET /api/v2/admin/users). Silo accounts hold
+// household profiles; Waywatch tracks the accounts, which is also what
+// sessions name in user_id.
+func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
+	var out []providers.User
+	err := paginate(ctx, func(cursor string) (*pageInfo, error) {
+		var col userCollection
+		if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/users", pageQuery(pageLimit, cursor), nil, &col); err != nil {
+			return nil, forbidden(err, monitorNeed)
+		}
+		for _, u := range col.Items {
+			usr := providers.User{
+				ID:         u.ID,
+				Name:       u.Username,
+				IsAdmin:    u.Role == "admin",
+				IsDisabled: !u.Enabled,
+			}
+			if u.LastActiveAt != nil {
+				usr.LastActivity = *u.LastActiveAt
+			}
+			out = append(out, usr)
+		}
+		return col.Page, nil
+	})
+	return out, err
+}
+
+// Devices lists known devices (GET /api/v2/admin/devices). Silo reports the
+// device platform, not the client application, so Client carries the
+// platform and AppVersion stays empty.
+func (p *Provider) Devices(ctx context.Context) ([]providers.Device, error) {
+	var out []providers.Device
+	err := paginate(ctx, func(cursor string) (*pageInfo, error) {
+		var col deviceCollection
+		if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/devices", pageQuery(pageLimit, cursor), nil, &col); err != nil {
+			return nil, forbidden(err, monitorNeed)
+		}
+		for _, d := range col.Items {
+			dev := providers.Device{
+				ID:           d.DeviceID,
+				Name:         firstNonEmpty(d.DeviceName, d.DevicePlatform, d.DeviceID),
+				Client:       d.DevicePlatform,
+				LastUserID:   d.UserID,
+				LastUserName: d.Username,
+			}
+			if d.LastUpdated != nil {
+				dev.LastActivity = *d.LastUpdated
+			}
+			out = append(out, dev)
+		}
+		return col.Page, nil
+	})
+	return out, err
+}
+
+// Libraries lists libraries (GET /api/v2/libraries, unscoped admin key only).
+// Silo's library list carries no item counts, so ItemCount is nil.
+func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
+	var col libraryCollection
+	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/libraries", nil, nil, &col); err != nil {
+		return nil, forbidden(err, unscopedNeed)
+	}
+	out := make([]providers.Library, 0, len(col.Items))
+	for _, l := range col.Items {
+		out = append(out, providers.Library{ID: l.ID, Name: l.Name, Kind: libraryKind(l.Type)})
+	}
+	return out, nil
+}
+
+func libraryKind(t string) string {
+	switch strings.ToLower(t) {
+	case "movies":
+		return "movies"
+	case "series":
+		return "tvshows"
+	case "mixed":
+		return "mixed"
+	case "audiobooks", "ebooks", "manga", "comics":
+		return "books"
+	case "music":
+		return "music"
+	}
+	return "other"
+}
+
+// recentWindows are the added_after look-back windows RecentlyAdded tries,
+// widening until it has enough items.
+var recentWindows = []time.Duration{30 * 24 * time.Hour, 365 * 24 * time.Hour}
+
+// recentMaxPages bounds the catalog pages read per window.
+const recentMaxPages = 10
+
+// RecentlyAdded returns the newest movies and episodes
+// (GET /api/v2/admin/catalog/items?added_after=..., admin:monitor:read).
+// Silo lists the catalog in content_id order, so the adapter filters by a
+// look-back window and sorts by added_at itself. Series rows are skipped
+// because their episodes are listed individually.
+func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.MediaItem, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	var items []catalogItem
+	for _, w := range recentWindows {
+		items = items[:0]
+		since := p.now().Add(-w).UTC().Format(time.RFC3339)
+		cursor := ""
+		for range recentMaxPages {
+			q := pageQuery(pageLimit, cursor)
+			q.Set("added_after", since)
+			var col catalogCollection
+			if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/catalog/items", q, nil, &col); err != nil {
+				return nil, forbidden(err, monitorNeed)
+			}
+			for _, it := range col.Items {
+				if strings.EqualFold(it.Type, "series") {
+					continue
+				}
+				items = append(items, it)
+			}
+			if col.Page == nil || !col.Page.HasMore || col.Page.NextCursor == "" {
+				break
+			}
+			cursor = col.Page.NextCursor
+		}
+		if len(items) >= limit {
+			break
+		}
+	}
+	sort.SliceStable(items, func(i, j int) bool { return items[i].AddedAt.After(items[j].AddedAt) })
+	if len(items) > limit {
+		items = items[:limit]
+	}
+	out := make([]providers.MediaItem, 0, len(items))
+	for _, it := range items {
+		mi := providers.MediaItem{
+			ID:            it.ContentID,
+			Type:          mapItemType(it.Type),
+			Title:         it.Title,
+			SeriesTitle:   it.SeriesTitle,
+			SeasonNumber:  it.SeasonNumber,
+			EpisodeNumber: it.EpisodeNumber,
+			Year:          it.Year,
+			ImageItemID:   it.ContentID,
+			AddedAt:       it.AddedAt,
+		}
+		if len(it.LibraryIDs) > 0 {
+			mi.LibraryID = it.LibraryIDs[0]
+		}
+		out = append(out, mi)
+	}
+	return out, nil
+}
+
+// ScheduledTasks lists maintenance tasks (GET /api/v2/admin/tasks, unscoped
+// admin key only). Silo's task state is per API process; with several API
+// nodes this reports the node that answered.
+func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTask, error) {
+	var col taskCollection
+	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/tasks", url.Values{}, nil, &col); err != nil {
+		return nil, forbidden(err, unscopedNeed)
+	}
+	out := make([]providers.ScheduledTask, 0, len(col.Items))
+	for _, t := range col.Items {
+		st := providers.ScheduledTask{
+			ID:       t.Key,
+			Name:     t.Name,
+			Category: t.Category,
+			State:    t.State,
+		}
+		if t.State == "running" || t.State == "cancelling" {
+			pr := t.Progress
+			st.Progress = &pr
+		}
+		if t.LastExecution != nil {
+			st.LastStatus = t.LastExecution.Status
+			st.LastStarted = t.LastExecution.StartedAt
+			st.LastEnded = t.LastExecution.CompletedAt
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}

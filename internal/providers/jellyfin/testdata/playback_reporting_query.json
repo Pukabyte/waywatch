@@ -1,0 +1,9 @@
+{
+  "colums": ["rowid", "DateCreated", "UserId", "ItemId", "ItemType", "ItemName", "PlaybackMethod", "ClientName", "DeviceName", "PlayDuration"],
+  "results": [
+    ["1201", "2026-12-14 12:01:25.4413202", "a11ce000000040008000000000000001", "0b1ec70000004000800000000000a001", "Movie", "Example Movie", "DirectPlay", "Jellyfin Web", "Firefox", "3695"],
+    ["1202", "2026-12-14 12:21:23.7712", "b0b00000000040008000000000000002", "e9150de0000040008000000000000b05", "Episode", "Example Show - s02e05 - The Example Episode", "Transcode (v:h264 a:aac)", "Android TV", "Living Room TV", "600"],
+    ["1203", "2026-12-14 12:40:02.1", "b0b00000000040008000000000000002", "a0d10000000040008000000000000c01", "Audio", "Example Artist - Example Track (Example Album)", "DirectPlay", "Finamp", "Phone", "212"]
+  ],
+  "message": ""
+}

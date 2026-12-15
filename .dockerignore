@@ -1,0 +1,11 @@
+.git
+data
+dist
+bin
+frontend/node_modules
+frontend/.svelte-kit
+frontend/build
+internal/web/dist/*
+!internal/web/dist/README.txt
+*.db*
+secret.key

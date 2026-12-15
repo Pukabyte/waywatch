@@ -1,0 +1,391 @@
+# Notifications
+
+Waywatch turns what it observes on your media servers into notifications.
+**Rules** decide which events notify whom. **Channels** are the destinations,
+such as Discord or email. Everything is configured through the API under
+`/api/v1/notifications` (see the OpenAPI document at `/api/v1/openapi.json`).
+
+Waywatch only offers notifications for events it can actually observe. Spec
+items that need subsystems Waywatch does not have yet are listed as
+unavailable, with the reason, in
+[What is not implemented](#what-is-not-implemented-and-why).
+
+## Concepts
+
+| Term | Meaning |
+|---|---|
+| Trigger | The kind of event, for example `play_started`. One per rule. |
+| Rule | Trigger + server routing + conditions + channels + templates + cooldown + quiet-hours bypass + escalation. |
+| Channel | A configured destination. Secret settings are stored encrypted. |
+| Delivery | One attempt to notify one channel. Every decision is written to the delivery log: `queued`, `retrying`, `sent`, `failed`, `suppressed` or `dropped`. |
+
+### Flow
+
+1. The in-process event hub publishes what the trackers observe. The
+   notification engine subscribes without blocking the hub.
+2. Each event is matched against the enabled rules of its trigger:
+   - **Per-server routing:** `server_ids` lists servers, or is `null` for every
+     server.
+   - **Conditions** are filters and thresholds.
+3. **Deduplication:** the same rule never handles the same occurrence twice
+   within 24 hours. Examples of one occurrence: one play's start, or one
+   certificate on one day.
+4. **Cooldown:** after a rule notifies for a *dedup key*, further events of
+   that rule with the same key are suppressed for `cooldown_seconds`. The
+   cooldown starts only when at least one delivery was queued.
+5. **Quiet hours** are evaluated per channel. Rules with `bypass_quiet_hours`
+   are delivered anyway. Suppressed deliveries are logged with reason
+   `quiet_hours`.
+6. Deliveries go into a bounded queue. A pool of workers sends them.
+
+Cooldown and deduplication state is kept in memory. It resets when Waywatch
+restarts. Deliveries still queued or waiting for a retry at shutdown are
+logged as `dropped` with reason `shutdown`, or `restart` if the process was
+killed.
+
+### Dedup keys
+
+| Trigger | Dedup key (cooldown scope) |
+|---|---|
+| `play_started`, `play_stopped`, `play_completed` | server + user name (case-insensitive) |
+| `server_offline`, `server_restored` | server |
+| `excessive_transcoding`, `bandwidth_exceeded` | server |
+| `new_user` | server + user id |
+| `new_device` | server + device id |
+| `tls_certificate_expiring` | server |
+
+### Delivery guarantees and limits
+
+| Limit | Value |
+|---|---|
+| Queue (queued + waiting for retry) | 256 deliveries. When full, new deliveries are logged as `dropped` / `queue_full`. |
+| Workers | 4 concurrent sends |
+| Timeout | 20 s per attempt (SMTP 30 s at most) |
+| Attempts | 5 including the first |
+| Backoff | Exponential from 10 s, capped at 10 min, with jitter (random between half and the full delay) |
+| `Retry-After` | Honoured when longer than the backoff. Discord's JSON `retry_after`, Telegram's `parameters.retry_after` and the HTTP `Retry-After` header (Slack, ntfy, Teams, others) are all read. A wait above 15 min fails the delivery with reason `rate_limited`. |
+| Retried | Network errors, timeouts, HTTP 408, 429 and 5xx, SMTP 4xx |
+| Not retried | Other 4xx (including Discord 404 for a deleted webhook) and SMTP 5xx |
+| Delivery log | Pruned hourly to the last 30 days and at most 10 000 rows |
+| In-app notifications | Kept 90 days, at most 2 000 |
+
+## Triggers
+
+`GET /api/v1/notifications/triggers` returns every trigger with its
+availability, template fields, applicable conditions, default cooldown and
+dedup key.
+
+| Trigger | Source | Default cooldown | Conditions |
+|---|---|---|---|
+| `play_started` | A new play observed by the session tracker | 0 | `users`, `exclude_users`, `item_types`, `methods`, `clients` |
+| `play_stopped` | A play ended, any outcome | 0 | the above + `outcomes`, `min_watched_minutes` |
+| `play_completed` | A play ended with outcome `completed` (it also fires `play_stopped`) | 0 | the above without `outcomes` |
+| `server_offline` | Two consecutive failed polls (status `offline`; one failure is `degraded` and does not notify) | 5 min | none. Supports escalation. |
+| `server_restored` | Status returns to `online` after `offline` | 5 min | none |
+| `excessive_transcoding` | Live snapshot: transcoding sessions (playing or paused) ≥ `min_transcodes` (default 3) | 15 min | `min_transcodes` |
+| `bandwidth_exceeded` | Live snapshot: summed estimated bitrate of *playing* sessions ≥ `min_mbps` (required) | 15 min | `min_mbps` |
+| `new_user` | Inventory sync (about every 6 h) or playback finds an account not seen before | 0 | none |
+| `new_device` | Playback on a device not seen before on that server | 0 | `users`, `exclude_users`, `clients` |
+| `tls_certificate_expiring` | Certificate of an `https` server URL expires within `days_before` (default 14) days, or has expired | 24 h | `days_before` |
+
+Notes:
+
+- **Threshold triggers** (`excessive_transcoding` and `bandwidth_exceeded`)
+  fire when the value crosses the threshold, then re-arm once it drops below.
+  The bandwidth figure is an **estimate**: the bitrate each server reports for
+  the delivered stream (or the source when no output bitrate is reported). It
+  is not a network measurement.
+- **New users and devices.** The first successful inventory sync of a server
+  sets a baseline (`servers.inventory_baseline_at`). Accounts that already
+  existed when the server was added are never announced. Before the baseline
+  exists, first sightings are stored silently.
+  - Devices are only learned from playback, so the first plays after adding a
+    server can still announce devices that already existed. Each device is
+    announced once.
+  - Servers whose platform cannot list users get their baseline at the first
+    sync, and their users are learned from playback.
+- **TLS check.** Two minutes after start and then every 12 hours, Waywatch
+  performs a TLS handshake with each enabled `https` server URL and reads the
+  leaf certificate's expiry date.
+  - It sends no application data. It skips chain verification so that expired
+    or privately issued certificates remain readable.
+  - It follows the same address policy as media-server connections.
+  - Failed handshakes are not notified, because `server_offline` covers
+    reachability.
+  - With the default 24 h cooldown, you get about one reminder per day.
+
+### Conditions
+
+| Key | Type | Meaning |
+|---|---|---|
+| `users` | string[] | Only these user names (case-insensitive) |
+| `exclude_users` | string[] | Never these user names |
+| `item_types` | string[] | `movie`, `episode`, `track`, `audiobook`, `video`, `livetv`, `other` |
+| `methods` | string[] | `direct_play`, `direct_stream`, `transcode`, `unknown` |
+| `clients` | string[] | Client application names (case-insensitive) |
+| `outcomes` | string[] | `completed`, `abandoned`, `interrupted`, `estimated`, `unknown` |
+| `min_watched_minutes` | int | Ignore plays watched for less than this |
+| `min_transcodes` | int | 1–1000 |
+| `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` |
+| `days_before` | int | 1–365 |
+
+A condition that does not apply to the rule's trigger is rejected.
+
+### Escalation
+
+`escalation: {"after_minutes": N, "channel_ids": [...]}` is accepted only for
+`server_offline` rules. When the rule matches an outage, Waywatch checks
+again after N minutes, then about every 30 s. If the server is still
+offline, it sends one extra notification to the escalation channels:
+`.Escalation` is true, `.OfflineFor` is set, and the severity is `critical`.
+
+- It fires **at most once per outage** and is cancelled when the server comes
+  back.
+- Cooldown and deduplication do not apply to it. Quiet hours do, unless the
+  rule bypasses them.
+- Pending escalations are kept in memory and are lost on restart.
+
+### Quiet hours
+
+These are set per channel:
+`"quiet_hours": {"enabled": true, "start": "22:00", "end": "07:00", "timezone": "Europe/Berlin"}`.
+
+- The time zone is an IANA name; it defaults to `UTC`, and `Local` is not
+  accepted.
+- If `end` is earlier than `start`, the window runs overnight.
+- During the window, deliveries are logged as `suppressed` / `quiet_hours`
+  and are **not** delivered later.
+- Rules with `bypass_quiet_hours: true` are delivered anyway. Use this for
+  critical events such as `server_offline`.
+
+## Templates
+
+Templates use Go [`text/template`](https://pkg.go.dev/text/template). A rule
+may override any of these templates; an empty string uses the trigger's
+default:
+
+```json
+"template": {
+  "title": "{{.User}} is watching {{.FullTitle}}",
+  "body": "on {{.Device}} ({{.Client}}), {{.Method}}",
+  "discord": {
+    "mode": "embed | text | both",
+    "content": "plain message text (text/both); empty = title + body",
+    "embed": {
+      "title": "...", "description": "...", "url": "...", "color": "#3498db",
+      "footer": "...", "fields": [{"name": "User", "value": "{{.User}}", "inline": true}]
+    }
+  }
+}
+```
+
+Every channel has a sensible default: the defaults are listed in
+`internal/notify/template.go`. Discord defaults to an embed coloured by
+severity (info blue, success green, warning yellow, critical red) with the
+server name in the footer.
+
+### Fields
+
+Available in every template:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `.Trigger` / `.TriggerName` | string | Trigger id and display name |
+| `.Severity` | string | `info`, `success`, `warning`, `critical` |
+| `.ServerID` / `.ServerName` / `.Provider` | int / string / string | The server |
+| `.At` | time | When the event happened (UTC); use `date` |
+| `.Test`, `.Sample`, `.Escalation` | bool | Labels for test messages, previews and escalations |
+
+Additional fields per trigger:
+
+| Trigger | Fields |
+|---|---|
+| `play_started` | `.User .Title .SeriesTitle .FullTitle .ItemType .Client .Device .Method .PlayID` |
+| `play_stopped`, `play_completed` | the above + `.Outcome .Watched` (e.g. `1h 05m`) `.WatchedMinutes .Completion` (e.g. `87%`, empty if unknown) |
+| `server_offline` | `.Message` (last connection error) `.OfflineFor` (escalations) |
+| `server_restored` | `.DownFor` (empty if unknown, e.g. after a restart) |
+| `excessive_transcoding` | `.Transcodes .Threshold .Sessions` |
+| `bandwidth_exceeded` | `.Mbps .ThresholdMbps .Streams .Sessions` |
+| `new_user` | `.User .Source` (`inventory` or `playback`) |
+| `new_device` | `.Device .Client .AppVersion .User` |
+| `tls_certificate_expiring` | `.Host .NotAfter .DaysLeft .Expired .Subject .Issuer` |
+
+`.Sessions` is a list whose items have `.User .Title .Client .Device .Method
+.State .Mbps`. IP addresses are never part of notification data.
+
+### Sandbox
+
+- Templates cannot touch files, the environment or the network. The function
+  map holds only:
+  - `upper`, `lower`, `trim`
+  - `truncate N s`
+  - `default fallback v`
+  - `join sep list`
+  - `date layout time`, which formats in UTC
+  - `printf`, with widths and precisions limited to three digits
+  - the safe builtins
+- `call` is disabled.
+- `define`, `block` and `template` are rejected. `range` is only allowed over
+  `.Sessions`, nested at most two levels deep, so execution is always bounded.
+- Each template source is at most 4 KiB. Output is capped at 8 KiB and
+  execution at 1 s.
+- Unknown fields are errors (`missingkey=error`). Templates are rendered
+  against the sample event of the rule's trigger when the rule is saved, so
+  typos are reported immediately.
+- If a custom template still fails at send time, the default is used and the
+  problem is recorded in the delivery's `last_error`.
+- **Escaping:** in custom templates, every *value* is escaped for the
+  channel's markup before it is inserted, while the template's literal text is
+  left alone:
+  - Slack: `& < >`
+  - Telegram: HTML or MarkdownV2 escaping, according to `parse_mode`
+
+  Default templates are rendered with raw values and the whole output is then
+  escaped. Discord messages are sent with `allowed_mentions: {"parse": []}`,
+  so names such as `@everyone` cannot ping anyone.
+- **Discord limits** are enforced by truncation:
+  - content 2000
+  - embed title 256, description 4096
+  - up to 25 fields; field name 256, field value 1024
+  - footer 2048
+  - 6000 characters in total. Above that, the description is shortened
+    first, then fields are dropped from the end.
+
+### Preview and test
+
+- `POST /api/v1/notifications/preview` renders a template against a
+  **sample event** and returns the exact payload that would be sent, minus
+  secrets. The sample uses `Sample Server`, `sample-user`, `Sample Episode`
+  and so on, and titles are prefixed `[Test]`. Real data is never used and
+  nothing is sent.
+- `POST /api/v1/notifications/channels/{id}/test` sends a labelled test
+  message immediately: one attempt, with the result in the response and in
+  the delivery log. With `{"trigger": "...", "template": {...}}` it sends that
+  trigger's sample rendering instead. Test messages are limited to 6 per
+  channel per minute.
+
+## Channels
+
+`GET /api/v1/notifications/channel-kinds` lists every kind and its fields.
+Fields marked *secret* are stored encrypted with Waywatch's secret key (as
+media server API keys are). The API never returns them; it returns
+`has_secret` and `secret_fields` (the names of the secret fields that are
+set).
+
+- On `PATCH`, a secret left empty keeps the stored value. To remove an
+  optional secret, list it in `clear_secrets`.
+- Errors never include destination URLs or tokens: URL errors are stripped,
+  and any remaining occurrence of a secret value or its URL components is
+  replaced by `[redacted]`.
+
+All HTTP channels use Waywatch's SSRF-safe client:
+
+- LAN and loopback destinations are allowed, because self-hosted Gotify, ntfy
+  and webhooks usually live there.
+- Link-local and cloud-metadata addresses are always refused.
+- Redirects must stay on the same host, and TLS certificates are always
+  verified.
+
+| Kind | Settings (secret marked *) | Notes |
+|---|---|---|
+| `discord` | `webhook_url`*, `username`, `avatar_url` | Execute-webhook with `?wait=true` so success is confirmed. https only. |
+| `slack` | `webhook_url`* | Incoming webhook, `{"text": "*title*\nbody"}`, ≤ 4000 characters. https only. |
+| `teams` | `webhook_url`* | Teams **Workflows** webhook ("Post to a channel when a webhook request is received") with an Adaptive Card 1.4 (`TextBlock` title + body). https only. |
+| `telegram` | `bot_token`*, `chat_id`, `parse_mode` (empty, `HTML`, `MarkdownV2`), `message_thread_id`, `disable_notification`, `disable_link_preview`, `api_base_url` | `sendMessage` with JSON. Text ≤ 4096 characters. Plain text by default. |
+| `email` | `host`, `port` (587), `security` (`starttls` default, `tls`, `none`), `username`, `password`*, `from`, `to` (≤ 20) | Notes below the table. |
+| `gotify` | `server_url`, `token`*, `priority` (0–10, default 5), `markdown` | `POST /message` with `X-Gotify-Key`. |
+| `ntfy` | `server_url` (default `https://ntfy.sh`), `topic`*, `token`* or `username` + `password`*, `priority` (1–5), `tags`, `markdown` | JSON published to the server root. The topic is a secret because anyone who knows an ntfy.sh topic can read it. Message ≤ 4000 bytes. |
+| `webhook` | `url`*, `header_name`, `header_value`*, `signing_secret`* | Generic JSON webhook. Body and signature are described below the table. |
+| `inapp` | none | Stored in Waywatch and shown in the web UI. |
+
+**Email.** Uses `net/smtp`, with the same address policy applied to the dial:
+
+- STARTTLS is required when chosen; there is no silent downgrade.
+- Certificates are verified.
+- Credentials are never sent unencrypted, except to localhost.
+- The message is UTF-8 quoted-printable, with an encoded subject and
+  `Auto-Submitted: auto-generated`.
+- Header injection is prevented.
+
+**Generic webhook.** The body is:
+
+```json
+{"version":1,"trigger":"play_started","severity":"info","title":"...","body":"...",
+ "server_id":1,"server_name":"Home","at":"2026-12-01T20:00:00Z",
+ "test":false,"sample":false,"escalation":false,"data":{...trigger fields...}}
+```
+
+The request also carries `X-Waywatch-Event: <trigger>`. With a signing
+secret, it adds `X-Waywatch-Timestamp: <unix>` and
+`X-Waywatch-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>`.
+Reject old timestamps to prevent replay.
+
+### In-app notifications
+
+- In-app notifications are shared by every account that holds
+  `notifications.view` and may see the server, while read state is kept per
+  account.
+- Server-scoped accounts only see notifications about their servers, plus
+  test messages, which are not tied to a server.
+- New notifications are pushed over the existing SSE stream (`/api/v1/stream`)
+  as the `notification` event. That event is only sent to accounts with
+  `notifications.view`.
+- `GET /api/v1/notifications/inbox` lists them, and
+  `POST /api/v1/notifications/inbox/read` marks them read.
+
+## Permissions
+
+| Action | Permission |
+|---|---|
+| View triggers, channels, rules, the delivery log, previews, inbox | `notifications.view` |
+| Create, change, delete or test channels and rules | `notifications.manage` (and an account *not* restricted to specific servers) |
+
+Rules and channels are global. A server-scoped account could otherwise route
+another server's events to a destination it controls, so scoped accounts
+cannot change them.
+
+- Scoped accounts see only rules restricted to their servers, and only
+  delivery-log rows of their servers.
+- The audit log records channel and rule changes and test sends. It never
+  records secret values; for secrets it records only which fields changed.
+
+## What is not implemented, and why
+
+| Spec item | Status |
+|---|---|
+| High CPU / GPU / memory utilization, low disk space | Not offered. These need infrastructure agents, which do not exist yet. |
+| CDN performance degradation | Not offered. Needs CDN monitoring. |
+| Network probe failures | Not offered. Probes are planned for Phase 4. |
+| Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
+| New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
+| Browser push notifications | Not implemented. Web Push needs VAPID signing (RFC 8292), per-subscription payload encryption (RFC 8291), subscription storage and a service worker in the UI. It is listed as `available: false`. Use in-app notifications, ntfy or Gotify instead. |
+| Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
+| Persistent cooldown / escalation state | Kept in memory; resets on restart. |
+
+## Unverified
+
+The payload formats follow the official documentation listed below. They are
+covered by tests against local HTTP and SMTP test servers, **not** against the
+live services. The following were not confirmed:
+
+- **Teams Workflows.** The exact payload expected by the "Post to a channel
+  when a webhook request is received" template is not formally documented.
+  Waywatch sends the Adaptive Card message envelope that Microsoft's docs
+  describe for Workflows webhooks.
+  - A `202 Accepted` response means the flow was triggered, not that the
+    message was posted.
+- **Discord.** The unit of the `Retry-After` header is not specified, so
+  Waywatch prefers the JSON `retry_after` (seconds, float).
+- **ntfy and Gotify.** The docs do not describe a 429 / `Retry-After`
+  contract; Waywatch treats them like any HTTP endpoint.
+
+## Sources
+
+- Discord: [Execute Webhook](https://docs.discord.com/developers/resources/webhook), [embed limits](https://docs.discord.com/developers/resources/message), [rate limits](https://docs.discord.com/developers/topics/rate-limits)
+- Telegram: [Bot API sendMessage and formatting options](https://core.telegram.org/bots/api#sendmessage), [Bots FAQ (limits)](https://core.telegram.org/bots/faq)
+- Gotify: [Push messages](https://gotify.net/docs/pushmsg), [message extras](https://gotify.net/docs/msgextras), [API spec](https://raw.githubusercontent.com/gotify/server/master/docs/spec.json)
+- ntfy: [Publishing](https://docs.ntfy.sh/publish/) (JSON publishing, authentication, limits)
+- Slack: [Incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), [rate limits](https://docs.slack.dev/apis/web-api/rate-limits/)
+- Microsoft Teams: [Retirement of Office 365 connectors](https://devblogs.microsoft.com/microsoft365dev/retirement-of-office-365-connectors-within-microsoft-teams/), [Create incoming webhooks with Workflows](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook), [card reference](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference), [Request trigger (202)](https://learn.microsoft.com/en-us/azure/connectors/connectors-native-reqres)
+- Web Push: [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291), [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)
+- Go: [net/smtp](https://pkg.go.dev/net/smtp), [text/template](https://pkg.go.dev/text/template)

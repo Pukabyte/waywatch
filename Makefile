@@ -1,0 +1,58 @@
+# Waywatch build tasks. Requires Go 1.27+, Node 24+ and pnpm.
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+LDFLAGS := -s -w -X main.version=$(VERSION)
+PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
+
+.PHONY: all frontend build test test-race lint vet fmt run dev release notices clean docker
+
+all: frontend build
+
+frontend:
+	cd frontend && pnpm install --frozen-lockfile && pnpm build
+
+build:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/waywatch ./cmd/waywatch
+
+test:
+	go test ./...
+	cd frontend && pnpm test --run
+
+# The race detector needs cgo (a C compiler); CI runs it on Linux.
+test-race:
+	CGO_ENABLED=1 go test -race ./...
+
+vet:
+	go vet ./...
+
+fmt:
+	gofmt -w cmd internal migrations
+
+lint: vet
+	test -z "$$(gofmt -l cmd internal migrations)"
+	cd frontend && pnpm check
+
+run: build
+	./bin/waywatch --data-dir ./data
+
+# Backend on :8181 proxying the UI to the Vite dev server on :5173.
+dev:
+	WAYWATCH_DEV_FRONTEND_URL=http://localhost:5173 go run ./cmd/waywatch --data-dir ./data --log-level debug
+
+release: frontend notices
+	@mkdir -p dist
+	@for p in $(PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
+		echo "building $$os/$$arch"; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/waywatch-$(VERSION)-$$os-$$arch$$ext ./cmd/waywatch || exit 1; \
+	done
+	cp LICENSE.md THIRD_PARTY_NOTICES.md dist/
+	cd dist && sha256sum waywatch-* LICENSE.md THIRD_PARTY_NOTICES.md > SHA256SUMS
+
+notices:
+	bash scripts/third-party-notices.sh
+
+docker:
+	docker build --build-arg VERSION=$(VERSION) -t waywatch:$(VERSION) .
+
+clean:
+	rm -rf bin dist frontend/.svelte-kit

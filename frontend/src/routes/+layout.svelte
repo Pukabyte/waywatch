@@ -1,0 +1,69 @@
+<script lang="ts">
+	import '../app.css';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import { bootstrap, session } from '#lib/session.svelte.ts';
+	import { applyPrefs, watchSystemTheme } from '#lib/prefs.svelte.ts';
+	import { startClock } from '#lib/clock.svelte.ts';
+	import { errorText } from '#lib/api.ts';
+	import Logo from '#lib/components/Logo.svelte';
+	import Toasts from '#lib/components/Toasts.svelte';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+	let bootError = $state<{ message: string; hint: string } | null>(null);
+
+	async function boot() {
+		bootError = null;
+		try {
+			const result = await bootstrap();
+			const path = page.url.pathname;
+			const here = path + page.url.search;
+			if (result === 'setup' && path !== '/setup') {
+				await goto(resolve('/setup'), { replace: true });
+			} else if (result === 'login' && path !== '/login') {
+				await goto(resolve('/login') + (path === '/' ? '' : '?next=' + encodeURIComponent(here)), {
+					replace: true
+				});
+			} else if (result === 'mfa' && path !== '/login') {
+				await goto(resolve('/login') + '?step=mfa', { replace: true });
+			} else if (result === 'ok' && path === '/login') {
+				await goto(resolve(''), { replace: true });
+			}
+			session.ready = true;
+		} catch (err) {
+			bootError = errorText(err);
+		}
+	}
+
+	onMount(() => {
+		applyPrefs();
+		startClock();
+		const unwatch = watchSystemTheme();
+		void boot();
+		return unwatch;
+	});
+</script>
+
+{#if session.ready}
+	{@render children()}
+{:else}
+	<div class="grid min-h-dvh place-items-center p-6">
+		<div class="flex flex-col items-center gap-4 text-center">
+			<Logo size={40} />
+			{#if bootError}
+				<div role="alert" class="max-w-sm">
+					<p class="font-medium text-fg">{bootError.message}</p>
+					{#if bootError.hint}<p class="mt-1 text-sm text-muted">{bootError.hint}</p>{/if}
+					<button type="button" class="btn mt-4" onclick={boot}>Try again</button>
+				</div>
+			{:else}
+				<p class="text-sm text-muted" role="status">Loading Waywatch…</p>
+			{/if}
+		</div>
+	</div>
+{/if}
+
+<Toasts />
