@@ -48,7 +48,7 @@
 							onchange={() => set('theme', t.value)}
 						/>
 						<Icon name={t.icon} size={15} />
-						{t.label}{#if t.value === 'dark'}<span class="text-xs text-subtle">(default)</span>{/if}
+						{t.label}{#if t.value === 'dark'}<span class="text-xs text-muted">(default)</span>{/if}
 					</label>
 				{/each}
 			</div>
@@ -90,7 +90,7 @@
 						/>
 						<span>
 							<span class="block text-fg">{d.label}</span>
-							<span class="block text-xs text-subtle">{d.help}</span>
+							<span class="block text-xs text-muted">{d.help}</span>
 						</span>
 					</label>
 				{/each}

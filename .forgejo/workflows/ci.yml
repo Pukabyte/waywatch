@@ -20,7 +20,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: gofmt
-        run: test -z "$(gofmt -l cmd internal migrations)"
+        run: test -z "$(gofmt -l cmd internal migrations e2e/fakejellyfin)"
       - name: vet
         run: go vet ./...
       - name: test (race detector)
@@ -48,6 +48,57 @@ jobs:
       - run: pnpm test --run
       - run: pnpm build
       - run: pnpm audit --prod --audit-level high
+
+  # Browser tests (Playwright, Chromium) against the production binary with the
+  # embedded UI. Sessions come from a fake Jellyfin server in e2e/fakejellyfin,
+  # a test fixture only.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: e2e/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+      - name: build the UI
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile && pnpm build
+      - name: install test dependencies
+        working-directory: e2e
+        run: pnpm install --frozen-lockfile
+      - name: cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/pnpm-lock.yaml') }}
+      # Downloads Chromium only on a cache miss; system libraries are always installed.
+      - name: install Chromium
+        working-directory: e2e
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - name: type-check
+        working-directory: e2e
+        run: pnpm check
+      - name: run
+        working-directory: e2e
+        run: pnpm test
+      - name: upload report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
 
   secrets:
     runs-on: ubuntu-latest

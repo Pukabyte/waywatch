@@ -302,7 +302,7 @@
 											<span class="badge text-subtle">Unavailable</span>
 										{/if}
 									</span>
-									<span id="{uid}-trg-{t.id}" class="block text-xs text-subtle">
+									<span id="{uid}-trg-{t.id}" class="block text-xs text-muted">
 										{t.available ? t.description : t.reason}
 									</span>
 								</span>

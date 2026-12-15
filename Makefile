@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
 
-.PHONY: all frontend build test test-race lint vet fmt run dev release notices clean docker
+.PHONY: all frontend build test test-race e2e lint vet fmt run dev release notices clean docker
 
 all: frontend build
 
@@ -21,14 +21,19 @@ test:
 test-race:
 	CGO_ENABLED=1 go test -race ./...
 
+# Browser tests against the production build (Chromium via Playwright). Builds
+# the UI first; global setup builds the binary and the fake media server.
+e2e: frontend
+	cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm check && pnpm test
+
 vet:
 	go vet ./...
 
 fmt:
-	gofmt -w cmd internal migrations
+	gofmt -w cmd internal migrations e2e/fakejellyfin
 
 lint: vet
-	test -z "$$(gofmt -l cmd internal migrations)"
+	test -z "$$(gofmt -l cmd internal migrations e2e/fakejellyfin)"
 	cd frontend && pnpm check
 
 run: build
@@ -55,4 +60,4 @@ docker:
 	docker build --build-arg VERSION=$(VERSION) -t waywatch:$(VERSION) .
 
 clean:
-	rm -rf bin dist frontend/.svelte-kit
+	rm -rf bin dist frontend/.svelte-kit e2e/test-results e2e/playwright-report
