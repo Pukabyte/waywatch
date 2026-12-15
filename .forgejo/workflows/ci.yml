@@ -25,6 +25,16 @@ jobs:
         run: go vet ./...
       - name: test (race detector)
         run: CGO_ENABLED=1 go test -race -count=1 ./...
+      - name: vet agent (windows, darwin)
+        run: |
+          GOOS=windows go vet ./cmd/waywatch-agent ./internal/agent/...
+          GOOS=darwin go vet ./cmd/waywatch-agent ./internal/agent/...
+      - name: build agent (release platforms)
+        run: |
+          for p in linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64; do
+            echo "agent $p"
+            CGO_ENABLED=0 GOOS=${p%/*} GOARCH=${p#*/} go build -trimpath -o /dev/null ./cmd/waywatch-agent
+          done
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
@@ -72,5 +82,12 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+      - name: build multi-arch agent image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.agent
           platforms: linux/amd64,linux/arm64
           push: false

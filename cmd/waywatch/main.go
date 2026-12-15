@@ -20,6 +20,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
 	"github.com/TaakoOfficial/waywatch/internal/security"
@@ -86,12 +87,13 @@ func run() error {
 
 	backups := backup.New(db, cfg.BackupDir())
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
+	infraSvc := infra.New(db, hub, log)
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
 		return err
 	}
-	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: analytics.New(db), Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
+	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: analytics.New(db), Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Infra: infraSvc, Log: log,
 		Version: version, UI: ui, StartedAt: started})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
@@ -105,6 +107,7 @@ func run() error {
 		notifier.Wait()
 		return err
 	}
+	infraSvc.Start(workCtx)
 	go housekeeping(workCtx, log, authSvc)
 	go backups.Schedule(workCtx, 24*time.Hour, func(err error) { log.Error("automatic backup failed", "err", err) })
 
@@ -129,6 +132,7 @@ func run() error {
 		cancelWork()
 		tracker.Wait()
 		notifier.Wait()
+		infraSvc.Wait()
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
 		}
@@ -140,6 +144,7 @@ func run() error {
 		cancelWork()
 		tracker.Wait()
 		notifier.Wait()
+		infraSvc.Wait()
 	}
 	log.Info("stopped")
 	return nil

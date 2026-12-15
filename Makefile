@@ -3,15 +3,19 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
 
-.PHONY: all frontend build test test-race lint vet fmt run dev release notices clean docker
+.PHONY: all frontend build build-agent test test-race lint vet fmt run dev release notices clean docker docker-agent
 
 all: frontend build
 
 frontend:
 	cd frontend && pnpm install --frozen-lockfile && pnpm build
 
-build:
+build: build-agent
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/waywatch ./cmd/waywatch
+
+# The monitoring agent: a separate small binary with no web interface.
+build-agent:
+	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/waywatch-agent ./cmd/waywatch-agent
 
 test:
 	go test ./...
@@ -44,6 +48,7 @@ release: frontend notices
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		echo "building $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/waywatch-$(VERSION)-$$os-$$arch$$ext ./cmd/waywatch || exit 1; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/waywatch-agent-$(VERSION)-$$os-$$arch$$ext ./cmd/waywatch-agent || exit 1; \
 	done
 	cp LICENSE.md THIRD_PARTY_NOTICES.md dist/
 	cd dist && sha256sum waywatch-* LICENSE.md THIRD_PARTY_NOTICES.md > SHA256SUMS
@@ -53,6 +58,9 @@ notices:
 
 docker:
 	docker build --build-arg VERSION=$(VERSION) -t waywatch:$(VERSION) .
+
+docker-agent:
+	docker build --build-arg VERSION=$(VERSION) -f Dockerfile.agent -t waywatch-agent:$(VERSION) .
 
 clean:
 	rm -rf bin dist frontend/.svelte-kit

@@ -353,9 +353,9 @@ cannot change them.
 
 | Spec item | Status |
 |---|---|
-| High CPU / GPU / memory utilization, low disk space | Not offered. These need infrastructure agents, which do not exist yet. |
+| High CPU / GPU / memory utilization, low disk space | Not offered yet. Monitoring agents report these metrics ([agent.md](agent.md)), but no notification rule uses them. |
 | CDN performance degradation | Not offered. Needs CDN monitoring. |
-| Network probe failures | Not offered. Probes are planned for Phase 4. |
+| Network probe failures | Not offered yet. Probes publish `probe.status` events ([agent.md](agent.md)), but no notification rule uses them. |
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
 | New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
 | Browser push notifications | Not implemented. Web Push needs VAPID signing (RFC 8292), per-subscription payload encryption (RFC 8291), subscription storage and a service worker in the UI. It is listed as `available: false`. Use in-app notifications, ntfy or Gotify instead. |

@@ -1,0 +1,322 @@
+# Monitoring agent and probes
+
+`waywatch-agent` is a small, separate program that runs on your hosts and
+reports to Waywatch. It has two roles:
+
+- **Host metrics**: CPU, memory, swap, disks, disk I/O, network, temperatures,
+  GPUs, running transcodes and containers of the machine it runs on.
+- **Probes**: checks you configure in Waywatch (HTTP, DNS, TCP, latency, TLS
+  certificate, HTTP range, throughput), run from the agent's location. Agents in
+  several locations show whether a problem is regional.
+
+Waywatch works fully without any agent. Agents only add the Infrastructure page.
+
+## How it works
+
+- The agent connects **out** to Waywatch over HTTPS. Waywatch never connects to
+  the agent, so no port has to be opened on the host.
+- TLS certificates are verified. Use `--ca-file` for a private CA; there is no
+  option to turn verification off. `http://` is refused unless you pass
+  `--allow-http` (the credential would travel unencrypted; only for a local test).
+- The agent is a static Go binary (no cgo) of about 8 MB. It has no web
+  interface and stores only its configuration file.
+
+## Enrolling an agent
+
+1. In Waywatch open **Infrastructure → Agents → Add agent** (requires the
+   `infrastructure.manage` permission and a signed-in session; API tokens cannot
+   create enrollment tokens).
+2. Choose a name, a location label (for example `Home` or `Frankfurt`), the
+   roles and how long the token stays valid (15 minutes to 7 days).
+3. Waywatch shows the enrollment token **once**, with install commands for Linux,
+   Docker and Windows. The token works **once**.
+4. The agent exchanges the token for its own long-lived credential and saves it
+   in its configuration file (mode 0600). Waywatch stores only a SHA-256 hash of
+   the credential.
+
+Set the public base URL (`WAYWATCH_BASE_URL`) if agents reach Waywatch at a
+different address than your browser; the install commands use it.
+
+### Linux (systemd)
+
+Download `waywatch-agent-<version>-linux-amd64` (or `-arm64`) from the release
+page, then:
+
+```sh
+sudo install -m 0755 ./waywatch-agent-*-linux-amd64 /usr/local/bin/waywatch-agent
+printf '%s' 'wwe_…' | sudo waywatch-agent enroll \
+  --server https://waywatch.example.com \
+  --config /etc/waywatch-agent/agent.json --token-file /dev/stdin
+```
+
+`/etc/systemd/system/waywatch-agent.service`:
+
+```ini
+[Unit]
+Description=Waywatch agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/waywatch-agent run --config /etc/waywatch-agent/agent.json
+Restart=on-failure
+RestartSec=10
+# Exit code 3: the credential was revoked; do not restart.
+RestartPreventExitStatus=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/waywatch-agent
+ProtectHome=read-only
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```sh
+sudo systemctl daemon-reload && sudo systemctl enable --now waywatch-agent
+```
+
+The unit runs as root so the agent can read the GPU usage of the media server's
+processes (`/proc/<pid>/fdinfo` is only readable by the process owner or with
+`CAP_SYS_PTRACE`). To run it unprivileged, add `User=` with the media server's
+user (for example `jellyfin`), and `chown` the config directory to it. Every
+other metric works as any user.
+
+### Docker
+
+```sh
+docker run -d --name waywatch-agent --restart unless-stopped \
+  --pid host --network host \
+  -v /:/host:ro,rslave \
+  -v waywatch-agent:/config \
+  -e WAYWATCH_AGENT_SERVER=https://waywatch.example.com \
+  -e WAYWATCH_AGENT_TOKEN=wwe_… \
+  ghcr.io/taakoofficial/waywatch-agent:latest \
+  run --proc-path /host/proc --sys-path /host/sys --rootfs /host
+```
+
+- The image runs as an unprivileged user (65532) on a distroless base. It never
+  needs `--privileged`, added capabilities or the Docker socket. **Do not mount
+  `/var/run/docker.sock`**: the agent does not use it, and the socket grants
+  root on the host.
+- The host's root file system is mounted **read-only**. `--pid host` and
+  `--network host` let the agent see host processes (ffmpeg count) and host
+  network interfaces instead of the container's own.
+- On first start the agent enrolls with `WAYWATCH_AGENT_TOKEN` and saves the
+  credential in the `/config` volume; the token is not needed afterwards.
+- Limits in a container: the process runs as a different user than the media
+  server, so per-process GPU engine use (DRM fdinfo) is not readable; NVIDIA
+  metrics need the NVIDIA Container Toolkit (`--gpus all`), which provides
+  `nvidia-smi`. Container metrics need cgroup v2 at `/host/sys/fs/cgroup`.
+  Containers are labelled by short id: names would need the Docker API.
+- For a probe-only agent, none of the mounts or `--pid host` are needed:
+  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent`.
+
+Build the image yourself with `make docker-agent` (`Dockerfile.agent`).
+
+### Windows
+
+PowerShell as Administrator, in the folder with
+`waywatch-agent-<version>-windows-amd64.exe`:
+
+```powershell
+$bin = 'C:\Program Files\Waywatch'; $cfg = 'C:\ProgramData\Waywatch'
+New-Item -ItemType Directory -Force $bin, $cfg | Out-Null
+# Only SYSTEM and Administrators may read the credential
+icacls $cfg /inheritance:r /grant:r "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" | Out-Null
+Copy-Item (Get-Item .\waywatch-agent*.exe | Select-Object -First 1) "$bin\waywatch-agent.exe"
+$env:WAYWATCH_AGENT_TOKEN = 'wwe_…'
+& "$bin\waywatch-agent.exe" enroll --server 'https://waywatch.example.com' --config "$cfg\agent.json"
+Remove-Item Env:WAYWATCH_AGENT_TOKEN
+New-Service -Name WaywatchAgent -DisplayName 'Waywatch Agent' -StartupType Automatic `
+  -BinaryPathName "`"$bin\waywatch-agent.exe`" run --config `"$cfg\agent.json`""
+Start-Service WaywatchAgent
+```
+
+The service runs as LocalSystem and logs to `agent.log` next to the
+configuration file. Remove it with `Stop-Service WaywatchAgent; sc.exe delete WaywatchAgent`.
+
+### Checking a host first
+
+`waywatch-agent check` prints what the agent can measure on this host and one
+sample, without contacting any server. Use it to see which capabilities a
+platform or container setup supports.
+
+## Configuration
+
+Settings are read from the configuration file, then `WAYWATCH_AGENT_*`
+environment variables, then flags (later wins). `waywatch-agent run --help`
+lists them all.
+
+| Flag | Environment | Meaning |
+|---|---|---|
+| `--config` | `WAYWATCH_AGENT_CONFIG` | Configuration file (default: the user config directory, `waywatch-agent/agent.json`) |
+| `--server` | `WAYWATCH_AGENT_SERVER` | Waywatch base URL |
+| `--token`, `--token-file` | `WAYWATCH_AGENT_TOKEN`, `WAYWATCH_AGENT_TOKEN_FILE` | Enrollment token (used once). Prefer the file or variable: arguments are visible to other users |
+| `--ca-file` | `WAYWATCH_AGENT_CA_FILE` | Extra trusted CA certificates (PEM) for the server |
+| `--allow-http` | `WAYWATCH_AGENT_ALLOW_HTTP` | Allow an `http://` server URL |
+| `--roles` | `WAYWATCH_AGENT_ROLES` | Restrict the roles this host runs (`metrics`, `probe`). The agent runs roles enabled both here and in Waywatch |
+| `--proc-path`, `--sys-path`, `--rootfs` | `WAYWATCH_AGENT_PROC_PATH`, `…_SYS_PATH`, `…_ROOTFS` | Host `/proc`, `/sys` and root when running in a container |
+| `--nvidia-smi` | `WAYWATCH_AGENT_NVIDIA_SMI` | Path to `nvidia-smi`, or `off` |
+| `--probe-allow-loopback` | `WAYWATCH_AGENT_PROBE_ALLOW_LOOPBACK` | Let checks target loopback addresses (off by default) |
+| `--probe-deny-private` | `WAYWATCH_AGENT_PROBE_DENY_PRIVATE` | Refuse checks to private addresses (RFC 1918, ULA, CGNAT) |
+| `--probe-max-mbps`, `--probe-max-mb`, `--probe-max-seconds` | `WAYWATCH_AGENT_PROBE_MAX_MBPS`, `…_MAX_MB`, `…_MAX_SECONDS` | Lower this agent's caps for range and throughput tests |
+| `--probe-concurrency` | `WAYWATCH_AGENT_PROBE_CONCURRENCY` | Checks running at once (default 4) |
+| `--probe-ca-file` | `WAYWATCH_AGENT_PROBE_CA_FILE` | Extra trusted CA certificates for probe targets |
+| `--log-level` | `WAYWATCH_AGENT_LOG_LEVEL` | `debug`, `info`, `warn`, `error` |
+
+The report interval (10–300 s, default 30), name, location and roles are set in
+Waywatch and picked up with the next report.
+
+Exit codes: `0` stopped, `1` error, `2` usage, `3` credential revoked (do not
+restart).
+
+## Security model
+
+- **Enrollment tokens** (`wwe_…`) are random, single-use and expire (5 minutes to
+  7 days). Unused tokens are listed on the Agents tab and can be deleted.
+- **Agent credentials** (`wwa_…`) are per agent. Waywatch stores only a hash.
+  A credential can only report that agent's own metrics, fetch its own probe
+  assignments and post results for checks assigned to it. It is not a user API
+  token: the user API accepts only `wwt_…` tokens, and agent endpoints accept
+  only agent credentials. Sessions and CSRF tokens play no part.
+- **Revoke** (agent page) invalidates the credential immediately; the agent
+  stops with exit code 3. History is kept until the agent is deleted.
+- **Limits** on the agent endpoints: request bodies are capped (8 KiB enroll,
+  512 KiB report, 256 KiB probe results), at most 60 samples per report and 600
+  values per sample, enrollment is rate-limited per IP, requests per agent are
+  rate-limited, and repeated bad credentials from one IP are blocked for a while.
+  Only metrics from the published catalog are stored; others are dropped.
+- Credentials and tokens are never logged by the agent or the server.
+- Administrative changes (enrollment, edit, revoke, delete, checks) are written
+  to the audit log.
+
+## Host metrics by platform
+
+A metric a platform cannot measure is **not reported**: it is absent, never
+zero. Each agent reports its capability list with the reason for every gap; the
+agent page shows it.
+
+| Metric | Linux | Windows | macOS |
+|---|---|---|---|
+| CPU busy, I/O wait | `/proc/stat` (I/O wait Linux only) | PDH `Processor(_Total)\% Processor Time` | No: needs Mach host statistics (cgo) |
+| Load average | `/proc/loadavg` | No: Windows has no load average | `sysctl vm.loadavg` |
+| Memory | `/proc/meminfo` (used = total − available) | `GlobalMemoryStatusEx` | Total only (`hw.memsize`); used needs Mach VM statistics (cgo) |
+| Swap | `/proc/meminfo` | Paging file use in % (PDH); sizes not reported | No |
+| Disk usage | `statfs` on real file systems of `/proc/1/mounts` (df semantics) | `GetDiskFreeSpaceEx`, fixed drives | `getfsstat` |
+| Disk I/O (throughput, latency, busy %) | `/proc/diskstats`, whole disks | PDH PhysicalDisk | No: needs IOKit (cgo) |
+| Network (rates, errors) | `/proc/net/dev`; veth and bridges skipped | PDH Network Interface | No |
+| Uptime | `/proc/uptime` | `GetTickCount64` | `kern.boottime` |
+| Temperatures | hwmon and thermal zones in `/sys` | ACPI thermal zones (PDH), when the firmware exposes them; often not the CPU package sensor | No: needs IOKit (cgo) |
+| NVIDIA GPU (util, encoder, decoder, memory, temperature) | `nvidia-smi -q -x` | `nvidia-smi -q -x` | No (no current NVIDIA driver) |
+| AMD GPU (util, VRAM, temperature) | amdgpu sysfs (`gpu_busy_percent`, `mem_info_vram_*`, hwmon) | GPU Engine counters | No |
+| Intel GPU overall busy | No: only from perf events (`intel_gpu_top`), which need `CAP_PERFMON` | GPU Engine counters | No |
+| GPU per-engine busy (render, video, enhance) | DRM fdinfo (`drm-engine-*`) of processes the agent may inspect; i915 needs Linux 5.19+, amdgpu and xe 6.x | PDH GPU Engine, any vendor (WDDM 2.x, Windows 10 1709+) | No |
+| Transcodes | Processes named `ffmpeg` (`/proc/*/comm`); flagged when `/proc` uses `hidepid` | Processes named `ffmpeg.exe` | Processes named `ffmpeg` |
+| Containers (CPU, memory) | cgroup v2 (`cpu.stat`, `memory.current`) for Docker, Podman, containerd and CRI-O scopes; cgroup v1 unsupported | No: Docker Desktop runs containers in a VM | No |
+
+Notes:
+
+- **NVIDIA**: the agent runs `nvidia-smi -q -x` (XML) once per sample with a
+  10-second timeout and reads `utilization/gpu_util`, `encoder_util`,
+  `decoder_util`, `fb_memory_usage/total` and `used`, and
+  `temperature/gpu_temp`. Values reported as `N/A` are left out. NVML via cgo is
+  deliberately not used.
+- **Intel Quick Sync**: video engine use of the media server's transcodes shows
+  under GPU engines (DRM fdinfo) when the agent runs as root or as the media
+  server's user. Overall Intel GPU busy time needs `intel_gpu_top`; run it
+  separately if you need it.
+- **VA-API** is a library interface, not a metrics source; there is nothing to
+  read from it. Intel and AMD video engine use is covered by DRM fdinfo.
+- **Rates** (CPU %, disk and network throughput) need two readings, so the first
+  report after start has none.
+
+## Probes
+
+Checks are configured on **Infrastructure → Probes** and run on every agent
+with the probe role, or on chosen agents. Each result is stored with the
+agent's location.
+
+| Kind | Target | What it measures | Minimum interval |
+|---|---|---|---|
+| HTTP health | URL | Status code (default 200–399, or a list), optional text in the first 64 KiB, time to first byte. Up to 3 redirects | 30 s |
+| DNS | host name | Resolves A, AAAA or both, optionally through a given resolver IP; optional expected address | 30 s |
+| TCP connect | host:port | Connect time | 30 s |
+| Latency | host:port | 1–10 sequential TCP connects 200 ms apart: average, min, max, jitter, failures. TCP instead of ICMP, so no privileges are needed | 30 s |
+| TLS certificate | host[:port] (443) | Handshake, chain verification against the system roots (plus `--probe-ca-file`), days until expiry; fails below a minimum (default 14 days) | 30 s |
+| HTTP range | URL | Requests the first bytes (default 64 KiB, max 8 MiB) with `Range`; requires `206 Partial Content` and a valid `Content-Range`. Players need this to seek | 60 s |
+| Throughput | URL | Downloads with hard caps and reports Mbit/s and which cap stopped it | 15 min |
+
+Latencies are measured with Go's monotonic clock. On Windows it advances in
+system timer steps (often 0.5 ms), so sub-millisecond results, such as checks
+against the same host, can read as 0 ms.
+
+**Throughput limits** (enforced by the agent, not only the server): at most
+100 MiB and 30 seconds per test (defaults 25 MiB and 15 s), bandwidth paced to
+at most 1 Gbit/s (default 100 Mbit/s), one range or throughput test at a time
+per agent, no more often than every 15 minutes. Agents can lower all caps with
+`--probe-max-*`. Use URLs you are allowed to download from repeatedly, such as a
+static file on your own server.
+
+**Destination policy**: link-local (including cloud metadata addresses),
+multicast and unspecified addresses are always refused; loopback only with
+`--probe-allow-loopback`; private addresses are allowed (home servers are
+usually private) unless `--probe-deny-private` is set. The check is made on the
+resolved address at connect time, so DNS cannot redirect a check around it.
+The agent re-validates every assignment it receives and refuses anything outside
+the limits above.
+
+**Status per location**: a result is fresh for three intervals (at least one
+interval plus 60 s). A location is OK, down or partial (its agents disagree).
+A check is:
+
+- **OK** when every reporting location is OK,
+- **Down** when every reporting location fails,
+- **Partial** when some locations fail and others succeed (a regional problem;
+  the server itself is not marked offline),
+- **No data** when no fresh result exists.
+
+**Route diagnostics** (traceroute, mtr) are **not supported**: tracing a route
+needs raw ICMP sockets (root or `CAP_NET_RAW`) on most systems, and the agent
+runs unprivileged. Use the latency check from several locations, or run `mtr`
+or `tracert` on the probe host.
+
+## Events
+
+The server publishes these topics on its internal event hub (not yet consumed
+by notification rules or incidents):
+
+| Topic | When | Payload |
+|---|---|---|
+| `agent.status` | An agent goes online, offline, or is revoked | `agent_id`, `name`, `location`, `status`, `previous` |
+| `probe.result` | Every stored probe result | `check_id`, `check_name`, `kind`, `target`, `server_id`, `agent_id`, `agent_name`, `location`, `ts`, `ok`, `latency_ms`, `error`; the event's server id is set when the check belongs to a media server |
+| `probe.status` | A check's overall status changes | `check_id`, `check_name`, `kind`, `target`, `server_id`, `status`, `previous`, `failing_locations`, `ok_locations` |
+
+## Data retention
+
+| Data | Kept |
+|---|---|
+| Raw samples | 24 hours |
+| 5-minute averages (with min and max) | 8 days |
+| Hourly averages (with min and max) | 90 days |
+| Probe results | 7 days |
+| Used or expired enrollment tokens | 7 days after expiry |
+
+Charts pick the finest resolution that covers the selected range. Deleting an
+agent deletes its metrics and results.
+
+## API
+
+All under `/api/v1`, see `/api/v1/openapi.json`:
+
+- Administration (`infrastructure.manage`): `GET /agents`,
+  `GET /agents/metrics-catalog`, `GET|POST /agents/enrollments`,
+  `DELETE /agents/enrollments/{id}`, `GET|PATCH /agents/{id}`,
+  `POST /agents/{id}/revoke` (body `{"confirm": true}`),
+  `DELETE /agents/{id}?confirm=<name>`, `GET /agents/{id}/metrics?metric=&from=&to=`,
+  `GET /probes/kinds`, `GET|POST /probes`, `GET|PATCH|DELETE /probes/{id}`,
+  `GET /probes/{id}/results`.
+- Agent endpoints (agent credential as `Authorization: Bearer`, except enroll):
+  `POST /agent/enroll`, `POST /agent/report`, `GET /agent/probes`,
+  `POST /agent/probe-results`.

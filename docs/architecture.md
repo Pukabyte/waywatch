@@ -19,6 +19,10 @@ internal/analytics      statistics queries and time bucketing
 internal/events         in-process pub/sub (feeds SSE and notifications)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
 internal/api            REST API, SSE, route table (also generates OpenAPI)
+internal/infra          monitoring agents and probes: enrollment, ingestion, rollups, per-location status
+internal/agentproto     wire format and limits shared by the server and waywatch-agent
+internal/agent          waywatch-agent: config, client, collectors (collect/), probe runner (probe/)
+cmd/waywatch-agent      the separate monitoring agent binary (see agent.md)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
 frontend/               SvelteKit 3 + Svelte 5 + Tailwind 4 + ECharts source
 ```
