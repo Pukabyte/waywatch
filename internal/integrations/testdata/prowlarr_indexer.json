@@ -1,0 +1,1 @@
+[{"id":3,"name":"Example Usenet","enable":true,"protocol":"usenet","privacy":"private","priority":25},{"id":4,"name":"Example Torrent","enable":true,"protocol":"torrent","privacy":"public","priority":25},{"id":5,"name":"Disabled Indexer","enable":false,"protocol":"torrent","privacy":"public","priority":25}]

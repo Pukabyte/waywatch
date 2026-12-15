@@ -101,6 +101,7 @@ func (s *Server) table() []route {
 	}
 	rt = append(rt, s.privacyRoutes()...)
 	rt = append(rt, s.reportRoutes()...)
+	rt = append(rt, s.integrationRoutes()...)
 	return rt
 }
 
@@ -114,6 +115,7 @@ func (s *Server) routes() {
 		}
 	}
 	s.mux.Handle("GET /healthz", http.HandlerFunc(s.healthz))
+	s.mux.Handle("GET /metrics", http.HandlerFunc(s.metricsEndpoint))
 	// Unknown API paths get JSON 404s; everything else goes to the UI.
 	s.mux.Handle("/api/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "No such API endpoint.", "")

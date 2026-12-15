@@ -28,6 +28,7 @@
 		| 'servers'
 		| 'notifications'
 		| 'reports'
+		| 'integrations'
 		| 'settings';
 	interface NavItem {
 		path: NavPath;
@@ -46,6 +47,7 @@
 		{ path: 'servers', label: 'Servers', icon: 'servers', perm: 'servers.view' },
 		{ path: 'notifications', label: 'Notifications', icon: 'bell', perm: 'notifications.view' },
 		{ path: 'reports', label: 'Reports', icon: 'report', perm: 'reports.view' },
+		{ path: 'integrations', label: 'Integrations', icon: 'link', perm: 'integrations.view' },
 		{ path: 'settings', label: 'Settings', icon: 'settings' }
 	];
 	const nav = $derived(NAV.filter((n) => !n.perm || can(n.perm)));

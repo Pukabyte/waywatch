@@ -20,6 +20,8 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/integrations"
+	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/privacy"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
@@ -95,13 +97,18 @@ func run() error {
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{})
 	an := analytics.New(db)
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
+	intStore := integrations.NewStore(db, box)
+	intStore.UserAgent = "Waywatch/" + version
+	intManager := integrations.NewManager(intStore, hub, log, integrations.Options{})
+	collector := metrics.New(metrics.Options{DB: db, Servers: srvStore, Tracker: tracker, Integrations: intStore, Log: log,
+		Version: version, StartedAt: started, DBPath: cfg.DatabasePath()})
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
 		return err
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Log: log,
-		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started})
+		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// The notifier subscribes to the hub before the tracker publishes.
@@ -116,6 +123,14 @@ func run() error {
 	}
 	if err := reporter.Start(workCtx); err != nil {
 		cancelWork()
+		tracker.Wait()
+		notifier.Wait()
+		return err
+	}
+	// Integrations start one worker per enabled integration (none when all are disabled).
+	if err := intManager.Start(workCtx); err != nil {
+		cancelWork()
+		reporter.Wait()
 		tracker.Wait()
 		notifier.Wait()
 		return err
@@ -145,6 +160,7 @@ func run() error {
 		cancelWork()
 		reporter.Wait()
 		tracker.Wait()
+		intManager.Wait()
 		notifier.Wait()
 		if !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -157,6 +173,7 @@ func run() error {
 		cancelWork()
 		reporter.Wait()
 		tracker.Wait()
+		intManager.Wait()
 		notifier.Wait()
 	}
 	log.Info("stopped")

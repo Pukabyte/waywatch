@@ -11,10 +11,11 @@
 	import AuditSection from '#lib/components/settings/AuditSection.svelte';
 	import BackupsSection from '#lib/components/settings/BackupsSection.svelte';
 	import PrivacySection from '#lib/components/settings/PrivacySection.svelte';
+	import MetricsSection from '#lib/components/settings/MetricsSection.svelte';
 	import AppearanceSection from '#lib/components/settings/AppearanceSection.svelte';
 	import AboutSection from '#lib/components/settings/AboutSection.svelte';
 
-	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'privacy' | 'appearance' | 'about';
+	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'privacy' | 'metrics' | 'appearance' | 'about';
 	interface Tab {
 		id: TabId;
 		label: string;
@@ -28,6 +29,7 @@
 		{ id: 'audit', label: 'Audit log', icon: 'shield', perm: 'audit.view' },
 		{ id: 'backups', label: 'Backups', icon: 'download', perm: 'settings.manage' },
 		{ id: 'privacy', label: 'Privacy & data retention', icon: 'eye-off', perm: 'settings.manage' },
+		{ id: 'metrics', label: 'Metrics', icon: 'chart', perm: 'settings.manage' },
 		{ id: 'appearance', label: 'Appearance', icon: 'sun' },
 		{ id: 'about', label: 'About', icon: 'info' }
 	];
@@ -77,6 +79,8 @@
 			<BackupsSection />
 		{:else if active === 'privacy'}
 			<PrivacySection />
+		{:else if active === 'metrics'}
+			<MetricsSection />
 		{:else if active === 'appearance'}
 			<AppearanceSection />
 		{:else}
