@@ -23,6 +23,7 @@ export type Permission =
 	| 'activity.view'
 	| 'history.view'
 	| 'history.delete'
+	| 'history.import'
 	| 'users.view'
 	| 'users.view_ip'
 	| 'users.manage'

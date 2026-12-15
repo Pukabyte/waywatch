@@ -37,7 +37,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Server device registry | Not yet | Not yet | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Scope (probed; scheduled reports) |
 | Scheduled tasks | Not yet | Not yet | Not yet |
-| History import | Not yet (Playback Reporting plugin detected) | Not yet (Playback Reporting plugin detected) | Not yet (`/admin/playback-history` detected) |
+| History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
 | Server activity log | Not yet | Not yet | Not yet |
 
 ## Notes

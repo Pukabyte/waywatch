@@ -18,6 +18,7 @@
 		providerLabel,
 		relativeTime
 	} from '#lib/format.ts';
+	import { isImportedSource } from '#lib/imports.ts';
 	import type { HistoryList } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -151,6 +152,9 @@
 		<a class="btn btn-sm" href="/api/v1/history/export?format=json{exportQuery ? '&' + exportQuery.slice(1) : ''}" download>
 			<Icon name="download" size={14} /> JSON
 		</a>
+		{#if can('history.import')}
+			<a class="btn btn-sm" href={resolve('history/import')}><Icon name="plus" size={14} /> Import…</a>
+		{/if}
 		{#if can('history.delete')}
 			<button type="button" class="btn btn-sm" onclick={() => (deleteOpen = true)}>
 				<Icon name="trash" size={14} /> Delete…
@@ -273,6 +277,7 @@
 									{t.primary}
 								</button>
 								{#if t.secondary}<span class="block truncate text-xs text-muted">{t.secondary}</span>{/if}
+								{#if isImportedSource(h.source)}<span class="badge mt-0.5 text-info" title="Imported from {h.source.slice(7)}">Imported</span>{/if}
 							</td>
 							<td class="whitespace-nowrap">{h.user_name}</td>
 							<td class="whitespace-nowrap"><span class="text-muted">{h.server_name}</span> <ProviderBadge provider={h.provider} class="ml-1" /></td>
@@ -301,6 +306,7 @@
 							</span>
 							<MethodBadge method={h.play_method} />
 						</span>
+						{#if isImportedSource(h.source)}<span class="badge mt-1 text-info">Imported</span>{/if}
 						<span class="mt-1 block text-xs text-muted">
 							{h.user_name} · {h.server_name} · <span class="num">{relativeTime(h.started_at, clock.now)}</span> · <span class="num">{formatDuration(h.watched_ms)}</span>
 							{#if h.outcome} · {humanize(h.outcome)}{/if}

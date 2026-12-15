@@ -33,6 +33,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Waywatch accounts | `accounts`, `auth_sessions`, `api_tokens` | Local accounts (Argon2id password hashes), sign-ins with their IP address and browser, hashed API tokens |
 | Audit log | `audit_log` | Administrative actions with the account and IP address that made them |
 | Settings | `settings` | Privacy and retention choices |
+| Imports | `imports`, `import_rows`, `data/imports/` | Import records (source, counts, who ran it), and while an import is unfinished, its uploaded file and parsed rows. Client IP addresses are imported only when chosen; see [imports.md](imports.md#privacy) |
 
 Media server API keys and notification secrets are encrypted with
 `secret.key`, which is never in the database or in backups.

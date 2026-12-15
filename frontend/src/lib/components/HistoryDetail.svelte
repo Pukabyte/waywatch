@@ -16,6 +16,7 @@
 		humanize,
 		itemTitles
 	} from '../format.ts';
+	import { approximations, isImportedSource, kindLabel, notRecorded, type Provenance } from '../imports.ts';
 	import type { HistoryDetail } from '../types.ts';
 	import Dialog from './Dialog.svelte';
 	import ErrorState from './ErrorState.svelte';
@@ -49,6 +50,15 @@
 	});
 
 	const p = $derived(detail.data?.play.id === playId ? detail.data.play : null);
+	const imported = $derived(isImportedSource(p?.source));
+	const provenance = new Async<Provenance>();
+	$effect(() => {
+		if (p && imported) {
+			const id = p.id;
+			void provenance.run((signal) => api.get<Provenance>(`/api/v1/history/${id}/provenance`, { signal }));
+		}
+	});
+	const prov = $derived(p && provenance.data?.play_id === p.id ? provenance.data : null);
 	const titles = $derived(p ? itemTitles(p) : null);
 	const reasons = $derived(Array.isArray(p?.transcode_reasons) ? (p?.transcode_reasons ?? []) : []);
 
@@ -112,6 +122,7 @@
 				<p class="flex flex-wrap items-center gap-1.5">
 					<MethodBadge method={p.play_method} />
 					<ProviderBadge provider={p.provider} />
+					{#if imported}<span class="badge text-info">Imported</span>{/if}
 					{#if p.state !== 'ended'}<span class="badge text-ok">In progress</span>{/if}
 				</p>
 				<p class="text-muted">
@@ -147,6 +158,38 @@
 			{#if p.est_bytes}<dt>Data sent</dt><dd class="num">{formatBytes(p.est_bytes)} <span class="text-subtle">(estimated from bitrate)</span></dd>{/if}
 			<dt>Recorded by</dt><dd>{humanize(p.source) || 'Waywatch'}</dd>
 		</dl>
+
+		{#if imported}
+			<h3 class="eyebrow mt-6 mb-2">Imported</h3>
+			{#if provenance.error}
+				<ErrorState error={provenance.error} what="where this play came from" compact />
+			{:else if !prov}
+				<div class="skeleton h-16" role="status" aria-label="Loading"></div>
+			{:else}
+				<dl class="kv">
+					{#if prov.import}
+						<dt>Import</dt>
+						<dd>
+							{#if can('history.import')}
+								<a class="link" href="{resolve('history/import')}?id={prov.import.id}">{kindLabel(prov.import.kind)}</a>
+							{:else}
+								{kindLabel(prov.import.kind)}
+							{/if}
+							{prov.import.file_name ? ` · ${prov.import.file_name}` : ''}
+						</dd>
+						<dt>Imported</dt><dd>{prov.import.committed_at ? formatDateTime(prov.import.committed_at) : '—'} by {prov.import.created_by || 'unknown'}</dd>
+					{:else}
+						<dt>Import</dt><dd>The import record was removed.</dd>
+					{/if}
+					{#if typeof prov.details?.original_id === 'string'}<dt>Original id</dt><dd class="font-mono text-xs">{prov.details.original_id}</dd>{/if}
+					{#if typeof prov.details?.original_user_id === 'string'}<dt>Original user id</dt><dd class="font-mono text-xs">{prov.details.original_user_id}</dd>{/if}
+					{#if notRecorded(prov.details).length}
+						<dt>Not recorded by the source</dt><dd>{notRecorded(prov.details).join(', ')}</dd>
+					{/if}
+				</dl>
+				{#each approximations(prov.details) as a (a)}<p class="mt-1 text-xs text-subtle">{a}</p>{/each}
+			{/if}
+		{/if}
 
 		<h3 class="eyebrow mt-6 mb-2">Timeline</h3>
 		{#if detail.data?.events.length}

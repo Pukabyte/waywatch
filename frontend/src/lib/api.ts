@@ -40,6 +40,11 @@ export function setCsrfToken(token: string): void {
 	csrfToken = token;
 }
 
+/** The current CSRF token, for requests that cannot go through api (file uploads). */
+export function getCsrfToken(): string {
+	return csrfToken;
+}
+
 /** Registered by the session module; called when an API call returns 401. */
 export function setUnauthorizedHandler(fn: (path: string, code: string) => void): void {
 	onUnauthorized = fn;
