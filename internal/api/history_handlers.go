@@ -58,7 +58,9 @@ const historyCols = `p.id,p.server_id,s.name,s.provider,p.media_user_id,p.user_n
 	p.watched_ms,p.paused_ms,p.completion_pct,p.play_method,p.video_decision,p.audio_decision,p.transcode_reasons,
 	p.source_width,p.source_height,p.stream_width,p.stream_height,p.source_video_codec,p.stream_video_codec,p.est_bytes,p.state,p.outcome,p.end_reason,p.source`
 
-func scanHistory(rows *sql.Rows, showIP bool) (HistoryRow, error) {
+// scanHistory reads one row; ip turns the stored address into what the
+// caller may see (see Server.ipView).
+func scanHistory(rows *sql.Rows, ip func(string) string) (HistoryRow, error) {
 	var h HistoryRow
 	var reasons string
 	var sw, sh, ow, oh sql.NullInt64
@@ -72,9 +74,7 @@ func scanHistory(rows *sql.Rows, showIP bool) (HistoryRow, error) {
 	h.TranscodeReasons = json.RawMessage(reasons)
 	h.SourceResolution = resolution(sw, sh)
 	h.StreamResolution = resolution(ow, oh)
-	if !showIP {
-		h.IPAddress = ""
-	}
+	h.IPAddress = ip(h.IPAddress)
 	return h, nil
 }
 
@@ -193,10 +193,10 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer rows.Close()
-	showIP := p.Can(auth.PermUsersViewIP)
+	ip := s.ipView(r)
 	out := []HistoryRow{}
 	for rows.Next() {
-		h, err := scanHistory(rows, showIP)
+		h, err := scanHistory(rows, ip)
 		if err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func (s *Server) getHistory(w http.ResponseWriter, r *http.Request) error {
 	var h HistoryRow
 	found := false
 	for rows.Next() {
-		if h, err = scanHistory(rows, p.Can(auth.PermUsersViewIP)); err != nil {
+		if h, err = scanHistory(rows, s.ipView(r)); err != nil {
 			rows.Close()
 			return err
 		}
@@ -293,7 +293,7 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	defer rows.Close()
-	showIP := p.Can(auth.PermUsersViewIP)
+	ip := s.ipView(r)
 	name := "waywatch-history-" + time.Now().UTC().Format("20060102-150405")
 	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "history.exported", format, map[string]any{"query": r.URL.RawQuery})
 	if format == "json" {
@@ -303,7 +303,7 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 		_, _ = w.Write([]byte(`{"format":"waywatch.history.v1","exported_at":"` + time.Now().UTC().Format(time.RFC3339) + `","items":[`))
 		first := true
 		for rows.Next() {
-			h, err := scanHistory(rows, showIP)
+			h, err := scanHistory(rows, ip)
 			if err != nil {
 				return err
 			}
@@ -325,7 +325,7 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 		"started_at_utc", "stopped_at_utc", "media_duration_s", "watched_s", "paused_s", "completion_pct", "play_method", "video_decision", "audio_decision",
 		"transcode_reasons", "source_resolution", "stream_resolution", "source_video_codec", "stream_video_codec", "estimated_bytes", "outcome", "end_reason", "source"})
 	for rows.Next() {
-		h, err := scanHistory(rows, showIP)
+		h, err := scanHistory(rows, ip)
 		if err != nil {
 			return err
 		}

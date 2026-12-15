@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError, errorText } from '#lib/api.ts';
-	import { applyMe, session } from '#lib/session.svelte.ts';
+	import { applyMe, can, session } from '#lib/session.svelte.ts';
 	import { providerLabel } from '#lib/format.ts';
 	import type { MeResponse, Server, SetupStatus } from '#lib/types.ts';
 	import Logo from '#lib/components/Logo.svelte';
@@ -11,8 +11,9 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import ServerForm from '#lib/components/ServerForm.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
+	import SetupPrivacyStep from '#lib/components/privacy/SetupPrivacyStep.svelte';
 
-	type Step = 'loading' | 'admin' | 'server' | 'done';
+	type Step = 'loading' | 'admin' | 'server' | 'privacy' | 'done';
 	let step = $state<Step>('loading');
 	let added = $state<Server[]>([]);
 	let formKey = $state(0);
@@ -85,6 +86,7 @@
 	const steps: { id: Step; label: string }[] = [
 		{ id: 'admin', label: 'Administrator' },
 		{ id: 'server', label: 'Media servers' },
+		{ id: 'privacy', label: 'Privacy' },
 		{ id: 'done', label: 'Finish' }
 	];
 	const stepIndex = $derived(steps.findIndex((s) => s.id === step));
@@ -190,7 +192,7 @@
 					{/key}
 				</div>
 				<div class="mt-4 flex justify-start">
-					<button type="button" class="btn btn-ghost btn-sm" onclick={() => (step = 'done')}>
+					<button type="button" class="btn btn-ghost btn-sm" onclick={() => (step = can('settings.manage') ? 'privacy' : 'done')}>
 						{added.length ? 'Cancel and finish' : 'Skip for now'}
 					</button>
 				</div>
@@ -200,10 +202,12 @@
 				</Notice>
 				<div class="mt-5 flex flex-wrap justify-end gap-2 border-t border-line pt-4">
 					<button type="button" class="btn" onclick={addAnother}><Icon name="plus" size={14} /> Add another server</button>
-					<button type="button" class="btn btn-primary" onclick={() => (step = 'done')}>Continue <Icon name="arrow-right" size={14} /></button>
+					<button type="button" class="btn btn-primary" onclick={() => (step = can('settings.manage') ? 'privacy' : 'done')}>Continue <Icon name="arrow-right" size={14} /></button>
 				</div>
 			{/if}
 		</section>
+	{:else if step === 'privacy'}
+		<SetupPrivacyStep ondone={() => (step = 'done')} />
 	{:else}
 		<section class="card p-5 text-center sm:p-8" aria-labelledby="done-h">
 			<div class="mx-auto mb-3 grid size-11 place-items-center rounded-full bg-accent-soft text-accent">

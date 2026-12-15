@@ -22,6 +22,10 @@ type Store struct {
 	MinWatched time.Duration
 	// hub receives user.new and device.new events; set by NewTracker.
 	hub *events.Hub
+	// AddressFilter, when set, is applied to client IP addresses before they
+	// are stored or shown live (privacy: truncate or drop). It must be
+	// idempotent and safe for concurrent use.
+	AddressFilter func(string) string
 }
 
 // NewUser is the payload of user.new events.
@@ -115,6 +119,9 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 		found = &discoveries{}
 		for _, ch := range changes {
 			p := ch.Play
+			if s.AddressFilter != nil {
+				p.RemoteAddress = s.AddressFilter(p.RemoteAddress)
+			}
 			userID, newUser, err := upsertUser(ctx, tx, serverID, p)
 			if err != nil {
 				return err

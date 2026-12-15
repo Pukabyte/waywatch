@@ -274,6 +274,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) error {
 		IP      string          `json:"ip"`
 	}
 	out := []entry{}
+	ip := s.ipView(r)
 	for rows.Next() {
 		var e entry
 		var d string
@@ -281,6 +282,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		e.Details = json.RawMessage(d)
+		e.IP = ip(e.IP)
 		out = append(out, e)
 	}
 	return ok(w, map[string]any{"entries": out})

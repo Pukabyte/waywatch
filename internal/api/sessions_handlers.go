@@ -14,16 +14,17 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
 
-// redactSnapshot returns a copy of snap fit for principal p: IP addresses are
-// removed unless p may view them.
-func redactSnapshot(p *auth.Principal, snap *sessions.ServerSnapshot) *sessions.ServerSnapshot {
+// redactSnapshot returns a copy of snap fit for the caller: IP addresses are
+// hidden or reduced to their network unless the caller may view them.
+func (s *Server) redactSnapshot(r *http.Request, p *auth.Principal, snap *sessions.ServerSnapshot) *sessions.ServerSnapshot {
 	if p.Can(auth.PermUsersViewIP) {
 		return snap
 	}
+	ip := s.Privacy.Viewer(r.Context(), false)
 	c := *snap
 	c.Sessions = make([]sessions.LiveSession, len(snap.Sessions))
 	for i, ls := range snap.Sessions {
-		ls.RemoteAddress = ""
+		ls.RemoteAddress = ip(ls.RemoteAddress)
 		c.Sessions[i] = ls
 	}
 	return &c
@@ -34,7 +35,7 @@ func (s *Server) listSessions(w http.ResponseWriter, r *http.Request) error {
 	out := []*sessions.ServerSnapshot{}
 	for _, snap := range s.Tracker.Snapshots() {
 		if p.Can(auth.PermActivityView) && p.CanServer(snap.ServerID) {
-			out = append(out, redactSnapshot(p, snap))
+			out = append(out, s.redactSnapshot(r, p, snap))
 		}
 	}
 	return ok(w, map[string]any{"servers": out, "generated_at": time.Now().UTC()})
@@ -187,7 +188,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 	}
 	for _, snap := range s.Tracker.Snapshots() {
 		if p.Can(auth.PermActivityView) && p.CanServer(snap.ServerID) {
-			if err := send(events.TopicSessions, redactSnapshot(p, snap)); err != nil {
+			if err := send(events.TopicSessions, s.redactSnapshot(r, p, snap)); err != nil {
 				return nil
 			}
 		}
@@ -220,7 +221,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 			}
 			data := e.Data
 			if snap, isSnap := data.(*sessions.ServerSnapshot); isSnap {
-				data = redactSnapshot(p, snap)
+				data = s.redactSnapshot(r, p, snap)
 			}
 			if err := send(e.Topic, map[string]any{"server_id": e.ServerID, "at": e.At, "data": data}); err != nil {
 				return nil
