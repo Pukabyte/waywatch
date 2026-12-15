@@ -23,6 +23,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/imports"
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
+	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
@@ -111,6 +112,7 @@ func run() error {
 	ruleEngine := rules.New(db, hub, tracker, srvStore, notifier, authSvc, log, rules.Options{})
 	importer := imports.NewService(db, srvStore, cfg.DataDir, log)
 	importer.AddressFilter = privacySvc.IngestAddress // IP storage setting
+	infraSvc := infra.New(db, hub, log)
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {
@@ -118,7 +120,7 @@ func run() error {
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector,
-		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer})
+		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer, Infra: infraSvc})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// stopWork cancels every background worker and waits for them, producers
@@ -133,6 +135,7 @@ func run() error {
 		diagSvc.Wait()
 		incidentSvc.Wait()
 		importer.Wait()
+		infraSvc.Wait()
 		notifier.Wait()
 	}
 	// The notifier, incidents, diagnostics and rule engine subscribe to the hub before the tracker publishes.
@@ -143,6 +146,7 @@ func run() error {
 		// Integrations start one worker per enabled integration (none when all are disabled).
 		intManager.Start,
 		importer.Start,
+		func(ctx context.Context) error { infraSvc.Start(ctx); return nil },
 	} {
 		if err := start(workCtx); err != nil {
 			stopWork()

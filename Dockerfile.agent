@@ -1,0 +1,40 @@
+# syntax=docker/dockerfile:1.7
+# Waywatch monitoring agent image: one static binary on a distroless base,
+# running as a non-root user. The credential is stored in the /config volume.
+#
+# The image needs no privileges. To report host (rather than container)
+# metrics, mount the host root read-only and point the agent at it:
+#   docker run -d --pid host --network host -v /:/host:ro,rslave \
+#     -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=https://waywatch.example.com \
+#     -e WAYWATCH_AGENT_TOKEN=wwe_... ghcr.io/taakoofficial/waywatch-agent \
+#     run --proc-path /host/proc --sys-path /host/sys --rootfs /host
+# See docs/agent.md. Never mount the Docker socket; the agent does not use it.
+
+ARG GO_VERSION=1.27.5
+
+# ---- build (cross-compiled on the build platform; no cgo, no emulation)
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY cmd/waywatch-agent ./cmd/waywatch-agent
+COPY internal ./internal
+ARG TARGETOS TARGETARCH VERSION=dev
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/waywatch-agent ./cmd/waywatch-agent
+RUN mkdir -p /out/config
+
+# ---- runtime
+FROM gcr.io/distroless/static-debian12:nonroot
+LABEL org.opencontainers.image.title="Waywatch agent" \
+      org.opencontainers.image.description="Host metrics and network probes for Waywatch" \
+      org.opencontainers.image.vendor="Waywatch" \
+      org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
+COPY --from=build /out/waywatch-agent /usr/local/bin/waywatch-agent
+COPY LICENSE.md THIRD_PARTY_NOTICES.md /usr/share/doc/waywatch-agent/
+COPY --from=build --chown=65532:65532 /out/config /config
+ENV WAYWATCH_AGENT_CONFIG=/config/agent.json
+VOLUME ["/config"]
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/waywatch-agent"]
+CMD ["run"]

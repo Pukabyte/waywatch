@@ -82,8 +82,8 @@ the client experienced.
 `est_bytes` = delivered bitrate × watched time ÷ 8, where the delivered bitrate
 is the transcode output bitrate when transcoding, otherwise the source bitrate.
 It is always an **estimate**: it ignores client buffering, retransmissions,
-container overhead and paused buffering. Measured bandwidth requires a
-monitoring agent (planned).
+container overhead and paused buffering. The monitoring agent
+([agent.md](agent.md)) measures host network throughput, not per-stream bandwidth.
 
 ## Statistics
 

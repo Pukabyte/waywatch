@@ -26,6 +26,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/imports"
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
+	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
@@ -53,6 +54,7 @@ type Deps struct {
 	Reports   *reports.Service
 	Rules     *rules.Engine    // automated rules; nil disables the /rules endpoints
 	Imports   *imports.Service // historical data import; nil disables the endpoints
+	Infra     *infra.Service   // infrastructure agents and probes
 	Log       *slog.Logger
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
