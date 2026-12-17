@@ -382,7 +382,7 @@ func (c *Collector) readPolls(ctx context.Context, list []*servers.Server, snap 
 }
 
 func (c *Collector) readPlays(ctx context.Context, snap *dbSnapshot) error {
-	rows, err := c.db.R.QueryContext(ctx, `SELECT server_id, play_method, COUNT(*), COALESCE(SUM(watched_ms),0) FROM plays GROUP BY server_id, play_method`)
+	rows, err := c.db.R.QueryContext(ctx, `SELECT server_id, play_method, COUNT(*), COALESCE(SUM(watched_ms),0) FROM plays NOT INDEXED GROUP BY server_id, play_method`)
 	if err != nil {
 		return err
 	}

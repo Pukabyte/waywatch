@@ -430,18 +430,21 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 		}
 		points = append(points, ConcurrencyPoint{T: t.UnixMilli()})
 	}
-	// Plays overlapping the range, including ones still active.
-	w := []string{"p.started_at<?", "COALESCE(p.stopped_at, p.last_seen_at)>=?"}
+	// Plays overlapping the range, including ones still active. The search
+	// runs on the plays_end index (when each play ended); the unary + keeps
+	// SQLite from choosing the started_at or server indexes instead, whose
+	// "started before the end of the range" side covers the whole history.
+	w := []string{"+p.started_at<?", "COALESCE(p.stopped_at, p.last_seen_at)>=?"}
 	args := []any{f.To.UnixMilli(), first.UnixMilli()}
 	if f.ServerID > 0 {
-		w = append(w, "p.server_id=?")
+		w = append(w, "+p.server_id=?")
 		args = append(args, f.ServerID)
 	}
 	if f.ServerScope != nil {
 		if len(f.ServerScope) == 0 {
 			return points, nil
 		}
-		w = append(w, "p.server_id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.ServerScope)), ",")+")")
+		w = append(w, "+p.server_id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.ServerScope)), ",")+")")
 		for _, id := range f.ServerScope {
 			args = append(args, id)
 		}
