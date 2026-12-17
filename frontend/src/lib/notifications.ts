@@ -285,9 +285,10 @@ export const OUTCOMES = ['completed', 'abandoned', 'interrupted', 'estimated', '
 
 /**
  * Channel kinds whose payload format has not been checked against the live
- * service yet.
+ * service yet. Browser push follows the Web Push RFCs and their test vectors
+ * but has not been tried against the browser vendors' push services.
  */
-export const UNVERIFIED_KINDS = ['discord', 'slack', 'teams', 'telegram', 'gotify', 'ntfy'];
+export const UNVERIFIED_KINDS = ['discord', 'slack', 'teams', 'telegram', 'gotify', 'ntfy', 'browser_push'];
 
 // ---------------------------------------------------------------- small parsers
 

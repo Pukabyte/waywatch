@@ -13,6 +13,7 @@
 	import ChannelsSection from '#lib/components/notifications/ChannelsSection.svelte';
 	import DeliveryLog from '#lib/components/notifications/DeliveryLog.svelte';
 	import InboxSection from '#lib/components/notifications/InboxSection.svelte';
+	import PushDevicesSection from '#lib/components/notifications/PushDevicesSection.svelte';
 
 	type TabId = 'rules' | 'channels' | 'log' | 'inbox';
 	const TABS: { id: TabId; label: string; icon: IconName }[] = [
@@ -82,7 +83,10 @@
 		{:else if active === 'log'}
 			<DeliveryLog />
 		{:else}
-			<InboxSection />
+			<div class="space-y-gutter">
+				<PushDevicesSection canManage={manage.allowed} />
+				<InboxSection />
+			</div>
 		{/if}
 	</div>
 {/if}

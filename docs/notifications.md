@@ -284,7 +284,7 @@ set).
   and any remaining occurrence of a secret value or its URL components is
   replaced by `[redacted]`.
 
-All HTTP channels use Waywatch's SSRF-safe client:
+All HTTP channels use Waywatch's SSRF-safe client (browser push is stricter; see [Browser push](#browser-push)):
 
 - LAN and loopback destinations are allowed, because self-hosted Gotify, ntfy
   and webhooks usually live there.
@@ -303,6 +303,7 @@ All HTTP channels use Waywatch's SSRF-safe client:
 | `ntfy` | `server_url` (default `https://ntfy.sh`), `topic`*, `token`* or `username` + `password`*, `priority` (1–5), `tags`, `markdown` | JSON published to the server root. The topic is a secret because anyone who knows an ntfy.sh topic can read it. Message ≤ 4000 bytes. |
 | `webhook` | `url`*, `header_name`, `header_value`*, `signing_secret`* | Generic JSON webhook. Body and signature are described below the table. |
 | `inapp` | none | Stored in Waywatch and shown in the web UI. |
+| `browser_push` | `subject`, `ttl_seconds` (default 86400), `urgency` | Web Push to the browsers people turned on. See [Browser push](#browser-push). |
 
 **Email.** Uses `net/smtp`, with the same address policy applied to the dial:
 
@@ -339,11 +340,124 @@ Reject old timestamps to prevent replay.
 - `GET /api/v1/notifications/inbox` lists them, and
   `POST /api/v1/notifications/inbox/read` marks them read.
 
+### Browser push
+
+A `browser_push` channel shows notifications on people's devices, even when
+Waywatch is not open. It uses the standard Web Push protocol:
+
+- [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030) for delivery;
+- [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291) for end-to-end
+  encryption, with the `aes128gcm` content coding of
+  [RFC 8188](https://www.rfc-editor.org/rfc/rfc8188);
+- [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292) (VAPID) to identify
+  this Waywatch instance.
+
+Everything is implemented with the Go standard library; there is no
+third-party account or service to sign up for.
+
+**Setting it up**
+
+1. An administrator creates a **Browser push** channel and enters a
+   `subject`: a `mailto:` address or an `https://` URL. It is sent to the push
+   services with every message, so they can reach the operator about
+   problems. Then add the channel to rules, as for any channel.
+2. Each person opens **Notifications → Inbox** on each device and selects
+   **Enable browser notifications on this device**. The browser asks for
+   permission. The list below the button shows the account's browsers, with
+   **Send test** and **Remove**.
+
+Until a channel exists, nobody can subscribe. The VAPID key pair is created
+the first time it is needed after that. Its private key is encrypted with
+`secret.key`.
+
+**Who receives a notification.** Exactly the accounts that would see it in
+the in-app inbox:
+
+- the account is enabled and holds `notifications.view`;
+- for a notification about a server, the account may see that server
+  (server-scoped accounts receive only their servers);
+- notifications not tied to a server (test messages, reports) reach every
+  such account.
+
+This is checked when the notification is sent, so a change of role or
+scope applies immediately.
+
+**Requirements and limits**
+
+- **HTTPS.** Browsers offer push only on secure pages: `https://`, or
+  `http://localhost` on the same computer. On a plain `http://` address the
+  page explains this instead of showing the button.
+- **iPhone and iPad** (iOS 16.4 or later): Waywatch must first be added to
+  the Home Screen and opened from there.
+- **Blocked notifications:** if notifications are blocked for the site, the
+  page says so. Allow them in the browser's site settings.
+- **Devices per account:** at most 10.
+- **Expiry and sign-out:**
+  - a browser that the push service reports as gone (HTTP 404 or 410) is
+    removed automatically;
+  - signing out from the menu turns notifications off on that browser;
+  - when the page finds that its browser is no longer on the account's
+    list (for example, it was removed from another device), it unsubscribes
+    the browser locally too.
+
+**What is sent**
+
+- The payload holds only what the inbox shows: title, text (shortened so
+  the JSON stays under 3000 bytes), severity, trigger, time, and the
+  same-origin link `/notifications?tab=inbox`. It never contains secrets.
+- It is padded to a multiple of 256 bytes before encryption, so the push
+  service learns only an approximate size.
+- Request headers:
+  - `TTL` comes from `ttl_seconds`, from 0 to 4 weeks.
+  - `Urgency` comes from `urgency`. When empty, it is `high` for warning and
+    critical notifications and `normal` otherwise.
+- The service worker shows the notification and never stores it. Clicking
+  it focuses an open Waywatch window, or opens one, at the inbox. Critical
+  notifications stay on screen until dismissed.
+
+**Delivery and errors**
+
+- One delivery covers every eligible browser; the log note reads, for
+  example, "Delivered to 2 of 3 browsers".
+- A delivery is retried only when **no** browser received it and at least
+  one failure was temporary (network, 408, 429 or 5xx). This means a retry
+  never repeats a notification on a browser that already has it; browsers
+  with a temporary failure miss that one notification.
+- HTTP 401 or 403 means the push service rejected the signature. This
+  usually happens when the browser subscribed with an older key: turn
+  notifications off and on again on that device.
+- Each browser's last delivery and last error are shown in its list entry.
+
+**Network policy.** Push services are public internet hosts, so this
+channel does **not** use the LAN-friendly client of the other channels:
+
+- only `https://` endpoints on public addresses are accepted;
+- private, loopback and link-local addresses are refused at connection time;
+- redirects are not followed, and TLS is always verified.
+
+What the push services see is described in
+[privacy.md](privacy.md#browser-push-notifications).
+
+**API** (each account manages its own browsers; needs `notifications.view`):
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/v1/notifications/push` | Whether a channel exists, the VAPID public key, the account's browsers |
+| `POST /api/v1/notifications/push/subscriptions` | Subscribe: the body is `PushSubscription.toJSON()` plus an optional `label` |
+| `POST /api/v1/notifications/push/unsubscribe` | Remove the account's entry for `{"endpoint": "..."}` |
+| `DELETE /api/v1/notifications/push/subscriptions/{id}` | Remove one of the account's browsers |
+| `POST /api/v1/notifications/push/subscriptions/{id}/test` | Send a test notification to one browser (6 per minute) |
+
+Endpoints and keys are never returned by the API. Each browser is
+identified by `endpoint_hash`, the SHA-256 of its endpoint. Subscribing and
+removing browsers is recorded in the audit log.
+
 ## Permissions
 
 | Action | Permission |
 |---|---|
 | View triggers, channels, rules, the delivery log, previews, inbox | `notifications.view` |
+| Turn browser notifications on or off for one's own browsers, send them a test | `notifications.view` |
 | Create, change, delete or test channels and rules | `notifications.manage` (and an account *not* restricted to specific servers) |
 
 Rules and channels are global. A server-scoped account could otherwise route
@@ -364,7 +478,6 @@ cannot change them.
 | Network probe failures | Not offered yet. Probes publish `probe.status` events ([agent.md](agent.md)), but no notification rule uses them. |
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
 | New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
-| Browser push notifications | Not implemented. Web Push needs VAPID signing (RFC 8292), per-subscription payload encryption (RFC 8291), subscription storage and a service worker in the UI. It is listed as `available: false`. Use in-app notifications, ntfy or Gotify instead. |
 | Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
 | Persistent cooldown / escalation state | Kept in memory; resets on restart. |
 
@@ -384,6 +497,13 @@ live services. The following were not confirmed:
   Waywatch prefers the JSON `retry_after` (seconds, float).
 - **ntfy and Gotify.** The docs do not describe a 429 / `Retry-After`
   contract; Waywatch treats them like any HTTP endpoint.
+- **Browser push.** The encryption reproduces the RFC 8291 Appendix A test
+  vector byte for byte. The VAPID verifier used by the tests accepts the
+  signed example of RFC 8292. The tests also run a TLS fake push service that
+  checks the signature and decrypts every message as a browser would.
+  Delivery through the real Google, Mozilla, Apple and Microsoft push
+  services, and how each browser displays the notification, have not been
+  tried yet.
 
 ## Sources
 

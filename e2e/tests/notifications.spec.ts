@@ -71,3 +71,113 @@ test('in-app channel, test message, rule and bell', async ({ page, adminApi }) =
 
 	await setSessions(key, []);
 });
+
+// Browser push. Chromium's real PushManager would register with Google's push
+// service, which an offline test run cannot (and should not) reach, and
+// headless Chromium reports Notification.permission as "denied" even after
+// grantPermissions because it has no notification UI. So this test reports
+// the permission as granted and replaces PushManager.subscribe/getSubscription
+// in the page with a
+// stand-in that returns a browser-shaped subscription: a real P-256 key pair
+// from WebCrypto, a random auth secret and an endpoint on the reserved
+// .invalid domain, kept in localStorage so it survives a reload. Nothing in
+// Waywatch changes for the test; encryption and delivery to a push service
+// are covered by the Go tests (internal/notify/push_test.go), which decrypt
+// every message as a browser would.
+const fakePushManager = () => {
+	const KEY = 'e2e.push-subscription';
+	const enc = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+	const dec = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+	interface Rec {
+		endpoint: string;
+		p256dh: string;
+		auth: string;
+		appKey: string;
+	}
+	const wrap = (rec: Rec) => ({
+		endpoint: rec.endpoint,
+		expirationTime: null,
+		options: { userVisibleOnly: true, applicationServerKey: dec(rec.appKey).buffer },
+		toJSON: () => ({ endpoint: rec.endpoint, expirationTime: null, keys: { p256dh: rec.p256dh, auth: rec.auth } }),
+		unsubscribe: async () => {
+			localStorage.removeItem(KEY);
+			return true;
+		}
+	});
+	Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+	Notification.requestPermission = async () => 'granted';
+	PushManager.prototype.subscribe = async function (opts?: PushSubscriptionOptionsInit) {
+		if (Notification.permission !== 'granted') throw new DOMException('Permission denied', 'NotAllowedError');
+		const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+		const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+		const appKey = new Uint8Array(opts!.applicationServerKey as ArrayBuffer);
+		const rec: Rec = {
+			endpoint: `https://push.example.invalid/e2e/${crypto.randomUUID()}`,
+			p256dh: enc(raw),
+			auth: enc(crypto.getRandomValues(new Uint8Array(16))),
+			appKey: enc(appKey)
+		};
+		localStorage.setItem(KEY, JSON.stringify(rec));
+		return wrap(rec) as unknown as PushSubscription;
+	};
+	PushManager.prototype.getSubscription = async function () {
+		const raw = localStorage.getItem(KEY);
+		return raw ? (wrap(JSON.parse(raw) as Rec) as unknown as PushSubscription) : null;
+	};
+};
+
+test('browser push channel and turning notifications on for this device', async ({ page, context, adminApi, baseURL }) => {
+	const channel = unique('browsers');
+	await context.grantPermissions(['notifications'], { origin: baseURL });
+	await context.addInitScript(fakePushManager);
+
+	// Until an administrator creates the channel, nobody can subscribe.
+	await page.goto('/notifications?tab=inbox');
+	await settled(page, 'Notifications');
+	const section = page.getByRole('region', { name: 'Browser notifications' });
+	const channels = await adminApi.get<{ channels: { kind: string }[] }>('/api/v1/notifications/channels');
+	if (!channels.channels.some((c) => c.kind === 'browser_push')) {
+		await expect(section).toContainText('No Browser push channel has been set up.');
+	}
+
+	// Channel.
+	await page.goto('/notifications?tab=channels');
+	await settled(page, 'Notifications');
+	await page.getByRole('button', { name: 'New channel' }).click();
+	const editor = page.getByRole('dialog', { name: 'New channel' });
+	await editor.getByRole('radio', { name: 'Browser push', exact: true }).check();
+	await editor.getByLabel('Name').fill(channel);
+	await editor.getByRole('button', { name: 'Create channel' }).click();
+	await expect(editor.getByText('Required.')).toBeVisible();
+	await editor.getByLabel(/^Subject/).fill('mailto:ops@example.com');
+	await editor.getByRole('button', { name: 'Create channel' }).click();
+	await expect(editor).toBeHidden();
+	const row = page.getByRole('row').filter({ hasText: channel });
+	await expect(row).toContainText('Browser push');
+
+	// This device.
+	await page.goto('/notifications?tab=inbox');
+	await settled(page, 'Notifications');
+	const state = section.getByTestId('push-state');
+	await expect(state).toHaveText(/Off for this device/);
+	await section.getByRole('button', { name: 'Enable browser notifications on this device' }).click();
+	await expect(state).toHaveText(/On for this device \(Chrome on /);
+	const device = section.getByRole('listitem').filter({ hasText: 'This device' });
+	await expect(device).toContainText('Through push.example.invalid');
+
+	const status = await adminApi.get<{ available: boolean; devices: { push_service: string }[] }>('/api/v1/notifications/push');
+	expect(status.available).toBe(true);
+	expect(status.devices.map((d) => d.push_service)).toContain('push.example.invalid');
+
+	// The state survives a reload: the browser's subscription matches the server's record.
+	await page.reload();
+	await settled(page, 'Notifications');
+	await expect(state).toHaveText(/On for this device/);
+
+	// Turning it off removes the server's record too.
+	await section.getByRole('button', { name: 'Turn off on this device' }).click();
+	await expect(state).toHaveText(/Off for this device/);
+	await expect(section.getByRole('listitem')).toHaveCount(0);
+	const after = await adminApi.get<{ devices: unknown[] }>('/api/v1/notifications/push');
+	expect(after.devices).toEqual([]);
+});

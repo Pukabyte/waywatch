@@ -4,6 +4,7 @@
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api, ApiError, setCsrfToken, setUnauthorizedHandler } from './api.ts';
+import { disablePushOnThisDevice } from './push.ts';
 import type { MeResponse, Permission, Principal, SetupStatus } from './types.ts';
 
 export const session = $state({
@@ -104,6 +105,8 @@ export function hasCsrf(): boolean {
 
 export async function logout(): Promise<void> {
 	try {
+		// A shared browser must not keep receiving this account's notifications.
+		await disablePushOnThisDevice();
 		await api.post('/api/v1/auth/logout', {}, { skipAuthRedirect: true });
 	} finally {
 		clearSession();

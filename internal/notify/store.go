@@ -182,7 +182,7 @@ func normalizeChannel(in *ChannelInput, old map[string]string) (string, string, 
 	}
 	spec := kinds[in.Kind]
 	if spec == nil {
-		return "", "", nil, invalid("kind must be one of discord, slack, teams, telegram, email, gotify, ntfy, webhook, inapp")
+		return "", "", nil, invalid("kind must be one of discord, slack, teams, telegram, email, gotify, ntfy, webhook, inapp, browser_push")
 	}
 	allowed := secretKeys(in.Kind)
 	sec := map[string]string{}

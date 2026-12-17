@@ -3,6 +3,8 @@
 /// <reference lib="webworker" />
 // Caches only the app shell and static build assets. API responses (anything
 // under /api/) are never cached or intercepted: they always go to the network.
+// Also shows browser push notifications (see the end of this file); their
+// content is never stored.
 import { self } from '$app/service-worker';
 import { version } from '$app/env';
 import { immutable, assets } from '$app/manifest';
@@ -71,4 +73,72 @@ self.addEventListener('fetch', (event) => {
 			})()
 		);
 	}
+});
+
+// ---------------------------------------------------------------- push
+
+// Payload sent by internal/notify/push.go, decrypted by the browser. Only
+// what the in-app inbox shows: title, text, severity and a same-origin link.
+interface PushPayload {
+	title?: unknown;
+	body?: unknown;
+	url?: unknown;
+	severity?: unknown;
+	test?: unknown;
+}
+
+/** A path on this origin; anything else falls back to the start page. */
+function sameOriginPath(raw: unknown): string {
+	if (typeof raw === 'string') {
+		try {
+			const u = new URL(raw, self.location.origin);
+			if (u.origin === self.location.origin) return u.pathname + u.search + u.hash;
+		} catch {
+			/* not a URL */
+		}
+	}
+	return '/';
+}
+
+self.addEventListener('push', (event) => {
+	let data: PushPayload = {};
+	try {
+		data = (event.data?.json() as PushPayload | null) ?? {};
+	} catch {
+		data = {};
+	}
+	const title = typeof data.title === 'string' && data.title.trim() ? data.title : 'Waywatch';
+	// Every push must show a notification (userVisibleOnly), even if the
+	// payload is unreadable.
+	event.waitUntil(
+		self.registration.showNotification(title, {
+			body: typeof data.body === 'string' ? data.body : '',
+			icon: '/icons/icon-192.png',
+			lang: 'en',
+			requireInteraction: data.severity === 'critical',
+			data: { url: sameOriginPath(data.url) }
+		})
+	);
+});
+
+// Focus an open Waywatch window and show the linked page, or open one.
+self.addEventListener('notificationclick', (event) => {
+	event.notification.close();
+	const target = new URL(sameOriginPath((event.notification.data as { url?: unknown } | null)?.url), self.location.origin).href;
+	event.waitUntil(
+		(async () => {
+			const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+			const win = windows.find((c) => new URL(c.url).origin === self.location.origin);
+			if (win) {
+				const focused = await win.focus();
+				try {
+					await focused.navigate(target);
+				} catch {
+					/* a window this worker does not control cannot be navigated; it is focused */
+				}
+				return;
+			}
+			await self.clients.openWindow(target);
+		})()
+	);
 });
