@@ -16,9 +16,16 @@ export const session = $state({
 
 let haveCsrf = false;
 
+/**
+ * Permissions whose routes act on every server at once. The backend refuses
+ * them to accounts restricted to specific servers, whatever their role.
+ */
+const GLOBAL_PERMISSIONS: readonly Permission[] = ['accounts.manage', 'audit.view', 'settings.manage'];
+
 export function can(perm: Permission): boolean {
 	const p = session.principal;
 	if (!p || p.mfa_pending) return false;
+	if (p.server_scope && GLOBAL_PERMISSIONS.includes(perm)) return false;
 	return p.permissions.includes('*') || p.permissions.includes(perm);
 }
 
@@ -112,8 +119,4 @@ export async function logout(): Promise<void> {
 }
 
 /** Only allow same-site relative redirect targets after login. */
-export function safeNext(next: string | null): string {
-	if (!next || !next.startsWith('/') || next.startsWith('//') || next.startsWith('/\\')) return '/';
-	if (next.startsWith('/login') || next.startsWith('/setup')) return '/';
-	return next;
-}
+export { safeNext } from './redirect.ts';
