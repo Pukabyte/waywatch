@@ -91,6 +91,7 @@ func main() {
 type child struct {
 	cmd  *exec.Cmd
 	name string
+	log  *os.File // closed on stop so the temporary directory can be removed
 }
 
 func (ch *child) stop() {
@@ -99,6 +100,9 @@ func (ch *child) stop() {
 	}
 	_ = ch.cmd.Process.Kill() // our own child, by PID
 	_ = ch.cmd.Wait()
+	if ch.log != nil {
+		_ = ch.log.Close()
+	}
 }
 
 func goBuild(dir, name, pkg string) (string, error) {
@@ -132,7 +136,7 @@ func startFake(bin, logDir string) (*child, string, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, "", err
 	}
-	ch := &child{cmd: cmd, name: "fakejellyfin"}
+	ch := &child{cmd: cmd, name: "fakejellyfin", log: logf}
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	if err != nil {
 		ch.stop()
@@ -289,7 +293,7 @@ func run(c config) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	ww := &child{cmd: cmd, name: "waywatch"}
+	ww := &child{cmd: cmd, name: "waywatch", log: wlog}
 	defer ww.stop()
 	pid := cmd.Process.Pid
 	if err := waitHealthy(base, 60*time.Second); err != nil {
