@@ -9,6 +9,7 @@
 package metrics
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -18,7 +19,9 @@ import (
 	"os"
 	"runtime"
 	"runtime/pprof"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -381,22 +384,52 @@ func (c *Collector) readPolls(ctx context.Context, list []*servers.Server, snap 
 	return nil
 }
 
+// playTotalsQuery lists every play's server, method and watched time:
+// finished plays from the covering plays_ended_stats index, active ones from
+// plays_active (state is NOT NULL, so together they are every play). The
+// totals are summed in Go: with a handful of groups that is several times
+// faster than SQLite's GROUP BY, which sorts every row (docs/performance.md).
+const playTotalsQuery = `SELECT server_id, play_method, watched_ms FROM plays WHERE state='ended'
+	UNION ALL SELECT server_id, play_method, watched_ms FROM plays WHERE state<>'ended'`
+
 func (c *Collector) readPlays(ctx context.Context, snap *dbSnapshot) error {
-	rows, err := c.db.R.QueryContext(ctx, `SELECT server_id, play_method, COUNT(*), COALESCE(SUM(watched_ms),0) FROM plays GROUP BY server_id, play_method`)
+	rows, err := c.db.R.QueryContext(ctx, playTotalsQuery)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	type key struct {
+		server int64
+		method string
+	}
+	totals := map[key]*playsRow{}
 	for rows.Next() {
-		var r playsRow
-		if err := rows.Scan(&r.server, &r.method, &r.plays, &r.watched); err != nil {
+		var k key
+		var watched int64
+		if err := rows.Scan(&k.server, &k.method, &watched); err != nil {
 			return err
 		}
-		snap.plays = append(snap.plays, r)
+		t := totals[k]
+		if t == nil {
+			t = &playsRow{server: k.server, method: k.method}
+			totals[k] = t
+		}
+		t.plays++
+		t.watched += watched
 	}
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	for _, t := range totals {
+		snap.plays = append(snap.plays, *t)
+	}
+	// The order GROUP BY server_id, play_method gave.
+	slices.SortFunc(snap.plays, func(a, b playsRow) int {
+		if a.server != b.server {
+			return cmp.Compare(a.server, b.server)
+		}
+		return strings.Compare(a.method, b.method)
+	})
 	urows, err := c.db.R.QueryContext(ctx, `SELECT server_id, COUNT(*) FROM media_users GROUP BY server_id`)
 	if err != nil {
 		return err

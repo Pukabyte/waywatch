@@ -117,16 +117,17 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 	found := &discoveries{}
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
 		found = &discoveries{}
+		q := &txStmts{ctx: ctx, tx: tx}
 		for _, ch := range changes {
 			p := ch.Play
 			if s.AddressFilter != nil {
 				p.RemoteAddress = s.AddressFilter(p.RemoteAddress)
 			}
-			userID, newUser, err := upsertUser(ctx, tx, serverID, p)
+			userID, newUser, err := upsertUser(q, serverID, p)
 			if err != nil {
 				return err
 			}
-			deviceID, newDevice, err := upsertDevice(ctx, tx, serverID, p, userID)
+			deviceID, newDevice, err := upsertDevice(q, serverID, p, userID)
 			if err != nil {
 				return err
 			}
@@ -139,7 +140,7 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 			}
 			switch ch.Kind {
 			case ChangeStarted:
-				id, err := insertPlay(ctx, tx, serverID, p, userID, deviceID)
+				id, err := insertPlay(q, serverID, p, userID, deviceID)
 				if err != nil {
 					return err
 				}
@@ -148,7 +149,7 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 			default:
 				if p.DBID == 0 {
 					// Defensive: an update for a play that was never stored.
-					id, err := insertPlay(ctx, tx, serverID, p, userID, deviceID)
+					id, err := insertPlay(q, serverID, p, userID, deviceID)
 					if err != nil {
 						return err
 					}
@@ -156,12 +157,12 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 					p.DBID = id
 				}
 				if ch.Kind == ChangeEnded && s.discard(p) {
-					if _, err := tx.ExecContext(ctx, `DELETE FROM plays WHERE id=?`, p.DBID); err != nil {
+					if err := q.exec(`DELETE FROM plays WHERE id=?`, p.DBID); err != nil {
 						return err
 					}
 					continue
 				}
-				if err := updatePlay(ctx, tx, p, userID, deviceID); err != nil {
+				if err := updatePlay(q, p, userID, deviceID); err != nil {
 					return err
 				}
 			}
@@ -171,7 +172,7 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 					b, _ := json.Marshal(e.Details)
 					d = string(b)
 				}
-				if _, err := tx.ExecContext(ctx, `INSERT INTO play_events(play_id,ts,kind,position_ms,details) VALUES(?,?,?,?,?)`,
+				if err := q.exec(`INSERT INTO play_events(play_id,ts,kind,position_ms,details) VALUES(?,?,?,?,?)`,
 					p.DBID, e.At.UnixMilli(), string(e.Kind), e.PositionMS, d); err != nil {
 					return err
 				}
@@ -202,11 +203,57 @@ func (s *Store) discard(p *Play) bool {
 	return p.WatchedMS < s.MinWatched.Milliseconds() && p.StoppedAt.Sub(p.StartedAt) < s.MinWatched
 }
 
+// txStmts prepares each statement once per write transaction. A poll runs
+// the same few statements for every active play, and preparing them again
+// for each play cost more than executing them (see docs/performance.md).
+// The statements are closed when the transaction ends.
+type txStmts struct {
+	ctx context.Context
+	tx  *sql.Tx
+	m   map[string]*sql.Stmt
+}
+
+func (q *txStmts) stmt(query string) (*sql.Stmt, error) {
+	if st, ok := q.m[query]; ok {
+		return st, nil
+	}
+	st, err := q.tx.PrepareContext(q.ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	if q.m == nil {
+		q.m = map[string]*sql.Stmt{}
+	}
+	q.m[query] = st
+	return st, nil
+}
+
+func (q *txStmts) exec(query string, args ...any) error {
+	st, err := q.stmt(query)
+	if err != nil {
+		return err
+	}
+	_, err = st.ExecContext(q.ctx, args...)
+	return err
+}
+
+func (q *txStmts) queryRow(query string, args []any, dest ...any) error {
+	st, err := q.stmt(query)
+	if err != nil {
+		return err
+	}
+	return st.QueryRowContext(q.ctx, args...).Scan(dest...)
+}
+
 // exists reports whether a (server_id, remote_id) row exists in table, which
 // is one of the fixed names media_users or devices.
 func exists(ctx context.Context, tx *sql.Tx, table string, serverID int64, remoteID string) (bool, error) {
+	return (&txStmts{ctx: ctx, tx: tx}).exists(table, serverID, remoteID)
+}
+
+func (q *txStmts) exists(table string, serverID int64, remoteID string) (bool, error) {
 	var one int
-	err := tx.QueryRowContext(ctx, `SELECT 1 FROM `+table+` WHERE server_id=? AND remote_id=?`, serverID, remoteID).Scan(&one)
+	err := q.queryRow(`SELECT 1 FROM `+table+` WHERE server_id=? AND remote_id=?`, []any{serverID, remoteID}, &one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -214,44 +261,44 @@ func exists(ctx context.Context, tx *sql.Tx, table string, serverID int64, remot
 }
 
 // upsertUser stores the play's user and reports whether it was new.
-func upsertUser(ctx context.Context, tx *sql.Tx, serverID int64, p *Play) (any, bool, error) {
+func upsertUser(q *txStmts, serverID int64, p *Play) (any, bool, error) {
 	if p.UserID == "" {
 		return nil, false, nil
 	}
-	known, err := exists(ctx, tx, "media_users", serverID, p.UserID)
+	known, err := q.exists("media_users", serverID, p.UserID)
 	if err != nil {
 		return nil, false, err
 	}
 	now := p.LastSeenAt.UnixMilli()
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO media_users(server_id,remote_id,name,first_seen_at,last_seen_at,last_activity_at)
+	err = q.queryRow(`INSERT INTO media_users(server_id,remote_id,name,first_seen_at,last_seen_at,last_activity_at)
 		VALUES(?,?,?,?,?,?)
 		ON CONFLICT(server_id,remote_id) DO UPDATE SET
 			name=CASE WHEN excluded.name<>'' THEN excluded.name ELSE media_users.name END,
 			last_seen_at=MAX(media_users.last_seen_at, excluded.last_seen_at),
 			last_activity_at=MAX(COALESCE(media_users.last_activity_at,0), excluded.last_activity_at)
-		RETURNING id`, serverID, p.UserID, p.UserName, now, now, now).Scan(&id)
+		RETURNING id`, []any{serverID, p.UserID, p.UserName, now, now, now}, &id)
 	return id, !known && err == nil, err
 }
 
 // upsertDevice stores the play's device and reports whether it was new.
-func upsertDevice(ctx context.Context, tx *sql.Tx, serverID int64, p *Play, userID any) (any, bool, error) {
+func upsertDevice(q *txStmts, serverID int64, p *Play, userID any) (any, bool, error) {
 	if p.DeviceID == "" {
 		return nil, false, nil
 	}
-	known, err := exists(ctx, tx, "devices", serverID, p.DeviceID)
+	known, err := q.exists("devices", serverID, p.DeviceID)
 	if err != nil {
 		return nil, false, err
 	}
 	now := p.LastSeenAt.UnixMilli()
 	var id int64
-	err = tx.QueryRowContext(ctx, `INSERT INTO devices(server_id,remote_id,name,client,app_version,last_user_id,first_seen_at,last_seen_at)
+	err = q.queryRow(`INSERT INTO devices(server_id,remote_id,name,client,app_version,last_user_id,first_seen_at,last_seen_at)
 		VALUES(?,?,?,?,?,?,?,?)
 		ON CONFLICT(server_id,remote_id) DO UPDATE SET
 			name=excluded.name, client=excluded.client, app_version=excluded.app_version,
 			last_user_id=COALESCE(excluded.last_user_id, devices.last_user_id),
 			last_seen_at=MAX(devices.last_seen_at, excluded.last_seen_at)
-		RETURNING id`, serverID, p.DeviceID, p.DeviceName, p.Client, p.ClientVersion, userID, now, now).Scan(&id)
+		RETURNING id`, []any{serverID, p.DeviceID, p.DeviceName, p.Client, p.ClientVersion, userID, now, now}, &id)
 	return id, !known && err == nil, err
 }
 
@@ -281,7 +328,7 @@ func streamCols(p *Play) []any {
 	}
 }
 
-func insertPlay(ctx context.Context, tx *sql.Tx, serverID int64, p *Play, userID, deviceID any) (int64, error) {
+func insertPlay(q *txStmts, serverID int64, p *Play, userID, deviceID any) (int64, error) {
 	args := []any{serverID, p.SessionID, userID, deviceID, p.UserName,
 		p.Item.ID, string(p.Item.Type), p.Item.Title, p.Item.SeriesTitle, nullableInt(p.Item.SeasonNumber), nullableInt(p.Item.EpisodeNumber), nullableInt(p.Item.Year), p.Item.LibraryID,
 		p.Client, p.DeviceName, p.ClientVersion, p.RemoteAddress, nullableBool(p.IsRemote),
@@ -290,7 +337,7 @@ func insertPlay(ctx context.Context, tx *sql.Tx, serverID int64, p *Play, userID
 	args = append(args, streamCols(p)...)
 	args = append(args, playStateCols(p)...)
 	var id int64
-	err := tx.QueryRowContext(ctx, `INSERT INTO plays(
+	err := q.queryRow(`INSERT INTO plays(
 		server_id,remote_session_id,media_user_id,device_id,user_name,
 		item_remote_id,item_type,title,series_title,season_number,episode_number,year,library_remote_id,
 		client,device_name,app_version,ip_address,is_remote,
@@ -302,7 +349,7 @@ func insertPlay(ctx context.Context, tx *sql.Tx, serverID int64, p *Play, userID
 		subtitle_codec,subtitle_burn_in,
 		est_bytes,state,outcome,end_reason,completion_pct,provenance)
 		VALUES(?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?,?,?,?,?)
-		RETURNING id`, args...).Scan(&id)
+		RETURNING id`, args, &id)
 	return id, err
 }
 
@@ -328,14 +375,14 @@ func playStateCols(p *Play) []any {
 	return []any{bytes, state, outcome, string(p.EndReason), pct, string(pb)}
 }
 
-func updatePlay(ctx context.Context, tx *sql.Tx, p *Play, userID, deviceID any) error {
+func updatePlay(q *txStmts, p *Play, userID, deviceID any) error {
 	args := []any{p.SessionID, userID, deviceID, p.UserName, p.Client, p.DeviceName, p.ClientVersion, p.RemoteAddress, nullableBool(p.IsRemote),
 		ms(p.StoppedAt), p.LastSeenAt.UnixMilli(), positive(p.Item.DurationMS),
 		p.LastPositionMS, p.MaxPositionMS, p.WatchedMS, p.PausedMS, p.PauseCount, p.SeekCount}
 	args = append(args, streamCols(p)...)
 	args = append(args, playStateCols(p)...)
 	args = append(args, p.DBID)
-	_, err := tx.ExecContext(ctx, `UPDATE plays SET
+	return q.exec(`UPDATE plays SET
 		remote_session_id=?, media_user_id=?, device_id=?, user_name=?, client=?, device_name=?, app_version=?, ip_address=?, is_remote=?,
 		stopped_at=?, last_seen_at=?, media_duration_ms=?,
 		last_position_ms=?, max_position_ms=?, watched_ms=?, paused_ms=?, pause_count=?, seek_count=?,
@@ -345,7 +392,6 @@ func updatePlay(ctx context.Context, tx *sql.Tx, p *Play, userID, deviceID any) 
 		subtitle_codec=?, subtitle_burn_in=?,
 		est_bytes=?, state=?, outcome=?, end_reason=?, completion_pct=?, provenance=?
 		WHERE id=?`, args...)
-	return err
 }
 
 // LoadActive returns plays of serverID that were active when Waywatch stopped.

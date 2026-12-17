@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/csv"
 	"encoding/json"
@@ -103,8 +104,24 @@ func resolution(w, h sql.NullInt64) string {
 
 // historyFilter builds the WHERE clause shared by listing and export.
 func historyFilter(r *http.Request, p *auth.Principal) (string, []any, error) {
+	where, args, endedOnly, err := historyConditions(r, p)
+	if err != nil {
+		return "", nil, err
+	}
+	if endedOnly {
+		where = append(where, "p.state='ended'")
+	}
+	if len(where) == 0 {
+		return "1=1", args, nil
+	}
+	return strings.Join(where, " AND "), args, nil
+}
+
+// historyConditions returns the filter conditions apart from the state, and
+// whether only finished plays are included (the default).
+func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, bool, error) {
 	q := r.URL.Query()
-	where := []string{"1=1"}
+	where := []string{}
 	args := []any{}
 	if p.ServerScope != nil {
 		if len(p.ServerScope) == 0 {
@@ -135,7 +152,7 @@ func historyFilter(r *http.Request, p *auth.Principal) (string, []any, error) {
 		{"to", "p.started_at<?"},
 	} {
 		if err := intParam(f.name, f.clause); err != nil {
-			return "", nil, err
+			return nil, nil, false, err
 		}
 	}
 	if v := q.Get("provider"); v != "" {
@@ -156,16 +173,59 @@ func historyFilter(r *http.Request, p *auth.Principal) (string, []any, error) {
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		if len(v) > 100 {
-			return "", nil, badRequest("search text is too long")
+			return nil, nil, false, badRequest("search text is too long")
 		}
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
 		where = append(where, `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`)
 		args = append(args, like, like, like, like)
 	}
-	if q.Get("include_active") != "1" {
-		where = append(where, "p.state='ended'")
+	return where, args, q.Get("include_active") != "1", nil
+}
+
+// noIndex disables index use for the indexed columns of the history
+// filters (a unary + does not change the value).
+var noIndex = strings.NewReplacer("p.server_id", "+p.server_id", "p.media_user_id", "+p.media_user_id", "p.started_at", "+p.started_at")
+
+// historyCount counts the plays matching the list filters. Finished plays
+// are counted as all matching plays minus the active ones: both counts can
+// then come from an index (the active ones from plays_active, the rest from
+// the started_at, server or user index when those are the only filters)
+// instead of reading every row to check its state. state is NOT NULL, so
+// the result is the same. Servers are joined only for the provider filter;
+// every play has a server (foreign key).
+func historyCount(r *http.Request, p *auth.Principal, db interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (int64, error) {
+	where, args, endedOnly, err := historyConditions(r, p)
+	if err != nil {
+		return 0, err
 	}
-	return strings.Join(where, " AND "), args, nil
+	join := ""
+	for _, w := range where {
+		if strings.Contains(w, "s.provider") {
+			join = ` JOIN servers s ON s.id=p.server_id`
+			break
+		}
+	}
+	cond := strings.Join(where, " AND ")
+	all := `SELECT COUNT(*) FROM plays p` + join
+	if cond != "" {
+		all += ` WHERE ` + cond
+	}
+	var n int64
+	if !endedOnly {
+		err := db.QueryRowContext(r.Context(), all, args...).Scan(&n)
+		return n, err
+	}
+	// The unary + keeps SQLite on plays_active for the active plays: with a
+	// server, user or date filter it would otherwise use that column's index
+	// and read every matching play to check its state.
+	active := `SELECT COUNT(*) FROM plays p` + join + ` WHERE p.state<>'ended'`
+	if cond != "" {
+		active += ` AND ` + noIndex.Replace(cond)
+	}
+	err = db.QueryRowContext(r.Context(), `SELECT (`+all+`) - (`+active+`)`, append(append([]any{}, args...), args...)...).Scan(&n)
+	return n, err
 }
 
 func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
@@ -183,8 +243,8 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
 	case "watched_desc":
 		order = "p.watched_ms DESC, p.id DESC"
 	}
-	var total int64
-	if err := s.DB.R.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where, args...).Scan(&total); err != nil {
+	total, err := historyCount(r, p, s.DB.R)
+	if err != nil {
 		return err
 	}
 	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+
