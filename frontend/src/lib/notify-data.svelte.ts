@@ -7,6 +7,7 @@ import { can, session } from './session.svelte.ts';
 import type {
 	Channel,
 	ChannelKindInfo,
+	InfraTarget,
 	Rule,
 	TemplateField,
 	TriggerInfo,
@@ -69,6 +70,16 @@ class NotifyData {
 
 	get triggerList(): TriggerInfo[] {
 		return this.triggers.data?.triggers ?? [];
+	}
+
+	/** Agents infrastructure rules can be limited to (empty without permission). */
+	get agents(): InfraTarget[] {
+		return this.triggers.data?.agents ?? [];
+	}
+
+	/** Probe checks infrastructure rules can be limited to. */
+	get checks(): InfraTarget[] {
+		return this.triggers.data?.checks ?? [];
 	}
 
 	get functions(): TemplateField[] {

@@ -25,7 +25,9 @@ unavailable, with the reason, in
    notification engine subscribes without blocking the hub.
 2. Each event is matched against the enabled rules of its trigger:
    - **Per-server routing:** `server_ids` lists servers, or is `null` for every
-     server.
+     server. Infrastructure alerts are routed by the server their agent or
+     probe check is linked to; see
+     [Routing infrastructure alerts](#routing-infrastructure-alerts).
    - **Conditions** are filters and thresholds.
 3. **Deduplication:** the same rule never handles the same occurrence twice
    within 24 hours. Examples of one occurrence: one play's start, or one
@@ -38,7 +40,9 @@ unavailable, with the reason, in
    `quiet_hours`.
    **Maintenance windows** (see [incidents.md](incidents.md)) suppress
    `server.offline` and `server.restored` for the servers they cover, including
-   escalations. These are logged as `suppressed` with reason `maintenance`.
+   escalations, and the infrastructure triggers of agents and probe checks
+   linked to those servers. These are logged as `suppressed` with reason
+   `maintenance`.
 6. Deliveries go into a bounded queue. A pool of workers sends them.
 
 Cooldown and deduplication state is kept in memory. It resets when Waywatch
@@ -57,6 +61,12 @@ killed.
 | `new_device` | server + device id |
 | `tls_certificate_expiring` | server |
 | `rule_matched` | automated rule + subject |
+| `high_cpu`, `high_memory` | agent |
+| `high_gpu` | agent + GPU + measurement |
+| `low_disk` | agent + mount point |
+| `agent_offline`, `agent_online` | agent |
+| `probe_failure` | probe check + status (`partial` and `down` cool down separately) |
+| `probe_recovered` | probe check |
 
 ### Delivery guarantees and limits
 
@@ -92,6 +102,14 @@ dedup key.
 | `new_device` | Playback on a device not seen before on that server | 0 | `users`, `exclude_users`, `clients` |
 | `tls_certificate_expiring` | Certificate of an `https` server URL expires within `days_before` (default 14) days, or has expired | 24 h | `days_before` |
 | `rule_matched` | An [automated rule](rules.md) with a Notify action matched (never in dry run). The automated rule delivers to its own channels; notification rules on this trigger receive the same event. | 0 | none |
+| `high_cpu` | A [monitoring agent](agent.md) reports host CPU utilization ≥ `threshold_percent` (default 90) | 30 min | `threshold_percent`, `hold_minutes`, `agents` |
+| `high_memory` | An agent reports memory in use ≥ `threshold_percent` (default 90) | 30 min | `threshold_percent`, `hold_minutes`, `agents` |
+| `high_gpu` | An agent reports a GPU busy measurement ≥ `threshold_percent` (default 90): utilization, video encoder, video decoder or engine busy time. Each GPU and measurement is tracked separately. | 30 min | `threshold_percent`, `hold_minutes`, `agents`, `gpu_metrics` |
+| `low_disk` | A mount point reported by an agent is ≥ `threshold_percent` full, or has less than `min_free_gib` free (size minus used). With neither set, 90 % is used. Each mount point is tracked separately. | 6 h | `threshold_percent`, `min_free_gib`, `hold_minutes`, `agents`, `mounts` |
+| `agent_offline` | An agent stopped reporting (no report for three report intervals plus 15 s) | 5 min | `hold_minutes`, `agents` |
+| `agent_online` | An agent that was offline reports again | 5 min | `hold_minutes`, `agents` |
+| `probe_failure` | A [probe check](agent.md#probes)'s overall status becomes `partial` (some locations fail while others succeed: a regional problem, severity warning) or `down` (every reporting location fails, severity critical). A change from `partial` to `down` notifies again. | 15 min | `hold_minutes`, `checks`, `probe_statuses` |
+| `probe_recovered` | A check that was `partial` or `down` succeeds again from every reporting location | 5 min | `hold_minutes`, `checks` |
 
 Notes:
 
@@ -118,6 +136,50 @@ Notes:
   - Failed handshakes are not notified, because `server_offline` covers
     reachability.
   - With the default 24 h cooldown, you get about one reminder per day.
+- **Host resources** (`high_cpu`, `high_memory`, `high_gpu`, `low_disk`) are
+  evaluated on every agent report.
+  - A rule fires **once per episode**: the reading must be over the threshold
+    in every report for `hold_minutes` (0 notifies on the first report over
+    it). It re-arms only when a report shows the value below the threshold.
+  - **Missing data is never zero.** A host that does not report a value (for
+    example a host without a GPU, a GPU whose driver does not expose encoder
+    use, or a file system without byte counts) never matches it. A report
+    without the value restarts a pending hold. It does not end an episode
+    that already notified, so a flapping metric does not notify twice.
+  - A gap longer than three report intervals plus 15 s restarts a pending
+    hold.
+- **Agent reachability.** `agent_offline` uses the same rule as the agent
+  status on the Infrastructure page. With `hold_minutes`, Waywatch checks about
+  every 30 s whether the agent is still offline, counting from its last report.
+  `agent_online` with `hold_minutes` only notifies after outages at least that
+  long, so it pairs with an offline rule using the same hold time. Revoking an
+  agent does not notify and cancels a pending offline notification.
+- **Probe failures.** `probe_statuses` limits a rule to `partial` or `down`.
+  The default message says whether the failure is regional or from every
+  location, and names the failing locations and the last error. With
+  `hold_minutes`, the check must still be failing when the hold ends, counted
+  from its first failure. A check whose results went stale (`unknown`) keeps
+  its state but does not notify; a disabled check clears it.
+- Agent and probe states found when Waywatch starts do not notify. Hold timers
+  are kept in memory and restart with Waywatch.
+
+### Routing infrastructure alerts
+
+Notification rules are routed by media server, but agents and probe checks
+are not media servers. Waywatch routes their alerts like this:
+
+- An agent can be **linked to a media server** (the server the host runs:
+  Infrastructure > agent > Edit, or `PATCH /api/v1/agents/{id}` with
+  `server_id`). Probe checks already have an optional media server.
+- Alerts about a linked agent or check carry that server. Rules that list
+  servers match them, the server's maintenance windows suppress them, and
+  `.ServerName` is set in templates.
+- Alerts about agents and checks that are **not linked** carry no server. They
+  match only rules whose `server_ids` is `null` (all servers), are not covered
+  by maintenance windows, and are only shown to accounts that are not
+  restricted to specific servers.
+- `agents` and `checks` further limit a rule to specific agents or checks. An
+  empty list means all, including ones added later.
 
 ### Conditions
 
@@ -133,6 +195,20 @@ Notes:
 | `min_transcodes` | int | 1–1000 |
 | `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` |
 | `days_before` | int | 1–365 |
+| `threshold_percent` | number | 1–100. Host triggers: default 90. `low_disk`: 0 turns the percentage off when `min_free_gib` is set. |
+| `min_free_gib` | number | 0–1 000 000 GiB free space (`low_disk`) |
+| `hold_minutes` | int | 0–1440. Resource triggers: how long the reading must stay over the threshold. `agent_offline`, `probe_failure`: how long the problem must last. `agent_online`, `probe_recovered`: the minimum outage that notifies when it ends. |
+| `agents` | int[] | Only these agent ids |
+| `mounts` | string[] | Only these mount points or drives, as the agent reports them (case-insensitive) |
+| `gpu_metrics` | string[] | `utilization`, `encoder`, `decoder`, `engine`; empty means all |
+| `checks` | int[] | Only these probe check ids |
+| `probe_statuses` | string[] | `partial`, `down`; empty means both |
+
+Unknown agent and check ids are rejected. The trigger list response includes
+`agents` and `checks` (id, name, location or kind, linked server) for accounts
+with `notifications.manage`, `rules.manage` or `infrastructure.manage`;
+accounts restricted to specific servers only see the agents and checks linked
+to those servers.
 
 A condition that does not apply to the rule's trigger is rejected.
 
@@ -215,6 +291,19 @@ Additional fields per trigger:
 | `new_device` | `.Device .Client .AppVersion .User` |
 | `tls_certificate_expiring` | `.Host .NotAfter .DaysLeft .Expired .Subject .Issuer` |
 | `rule_matched` | `.RuleID .RuleName .Condition .ConditionName .Subject .Summary .Value .Threshold .Unit .ActionsText .Sessions` |
+| `high_cpu` | agent fields + `.Percent .ThresholdPercent .HeldFor` |
+| `high_memory` | agent fields + `.Percent .ThresholdPercent .Used .Total .HeldFor` |
+| `high_gpu` | agent fields + `.GPU .Metric .MetricName .Percent .ThresholdPercent .HeldFor` |
+| `low_disk` | agent fields + `.Mount .UsedPercent .Free .Total .ThresholdPercent .MinFreeGiB .Reason .HeldFor` |
+| `agent_offline` | agent fields + `.OfflineFor` |
+| `agent_online` | agent fields + `.DownFor` |
+| `probe_failure` | check fields + `.Status .Scope .FailingLocations .OKLocations .Failing .Locations .LastError .FailingFor` |
+| `probe_recovered` | check fields + `.Previous .DownFor` |
+
+Agent fields are `.Agent .AgentID .Location`; check fields are `.Check
+.CheckID .Kind .KindName .Target`. Sizes use binary units (`48.0 GiB`). Values
+the agent did not report are empty strings, never `0`. `.ServerName` is empty
+for agents and checks that are not linked to a media server.
 
 `.Sessions` is a list whose items have `.User .Title .Client .Device .Method
 .State .Mbps`. IP addresses are never part of notification data.
@@ -333,7 +422,9 @@ Reject old timestamps to prevent replay.
   `notifications.view` and may see the server, while read state is kept per
   account.
 - Server-scoped accounts only see notifications about their servers, plus
-  test messages, which are not tied to a server.
+  test messages, which are not tied to a server. Alerts about agents and probe
+  checks that are not linked to a server are only shown to accounts without a
+  server restriction.
 - New notifications are pushed over the existing SSE stream (`/api/v1/stream`)
   as the `notification` event. That event is only sent to accounts with
   `notifications.view`.
@@ -376,8 +467,10 @@ the in-app inbox:
 - the account is enabled and holds `notifications.view`;
 - for a notification about a server, the account may see that server
   (server-scoped accounts receive only their servers);
-- notifications not tied to a server (test messages, reports) reach every
-  such account.
+- test messages, which are not tied to a server, reach every such account;
+- other notifications not tied to a server (reports covering every server,
+  alerts about agents and probe checks that are not linked to a server) reach
+  only accounts without a server restriction.
 
 This is checked when the notification is sent, so a change of role or
 scope applies immediately.
@@ -473,13 +566,12 @@ cannot change them.
 
 | Spec item | Status |
 |---|---|
-| High CPU / GPU / memory utilization, low disk space | Not offered yet. Monitoring agents report these metrics ([agent.md](agent.md)), but no notification rule uses them. |
 | CDN performance degradation | Not offered. Needs CDN monitoring. |
-| Network probe failures | Not offered yet. Probes publish `probe.status` events ([agent.md](agent.md)), but no notification rule uses them. |
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
 | New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
 | Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
-| Persistent cooldown / escalation state | Kept in memory; resets on restart. |
+| Persistent cooldown / escalation / hold state | Kept in memory; resets on restart. Infrastructure states found at startup do not notify. |
+| Temperature, swap, network and container alerts | Not offered. Agents report these metrics and the agent page charts them, but no trigger or rule condition uses them. |
 
 ## Unverified
 

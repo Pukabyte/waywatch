@@ -64,6 +64,8 @@ type Filters struct {
 	Devices   []string `json:"devices,omitempty"`   // device names or ids
 	Libraries []string `json:"libraries,omitempty"` // "<server id>:<library id>"
 	ItemTypes []string `json:"item_types,omitempty"`
+	AgentIDs  []int64  `json:"agent_ids,omitempty"` // infrastructure agents
+	CheckIDs  []int64  `json:"check_ids,omitempty"` // remote probe checks
 }
 
 // Exceptions are never counted and never acted on.
@@ -218,6 +220,11 @@ func Normalize(in RuleInput) (*Rule, error) {
 	var err error
 	if r.Params, err = normalizeParams(def, in.Params); err != nil {
 		return nil, err
+	}
+	if def.Check != nil {
+		if err := def.Check(r.Params); err != nil {
+			return nil, err
+		}
 	}
 	if r.Filters, err = normalizeFilters(def, in.Filters); err != nil {
 		return nil, err
@@ -384,10 +391,34 @@ func normalizeFilters(def *ConditionDef, in Filters) (Filters, error) {
 			return out, invalid("libraries: %q must be <server id>:<library id>", l)
 		}
 	}
+	if out.AgentIDs, err = cleanIDs("agents", in.AgentIDs); err != nil {
+		return out, err
+	}
+	if out.CheckIDs, err = cleanIDs("probe checks", in.CheckIDs); err != nil {
+		return out, err
+	}
 	for k, set := range map[string]bool{FilterUsers: out.Users != nil, FilterClients: out.Clients != nil,
-		FilterDevices: out.Devices != nil, FilterItemTypes: out.ItemTypes != nil, FilterLibraries: out.Libraries != nil} {
+		FilterDevices: out.Devices != nil, FilterItemTypes: out.ItemTypes != nil, FilterLibraries: out.Libraries != nil,
+		FilterAgents: out.AgentIDs != nil, FilterChecks: out.CheckIDs != nil} {
 		if err := check(k, set); err != nil {
 			return out, err
+		}
+	}
+	return out, nil
+}
+
+// cleanIDs removes duplicates and rejects invalid ids. Empty means "any".
+func cleanIDs(name string, in []int64) ([]int64, error) {
+	if len(in) > maxListEntries {
+		return nil, invalid("%s: at most %d entries", name, maxListEntries)
+	}
+	var out []int64
+	for _, id := range in {
+		if id <= 0 {
+			return nil, invalid("%s: invalid id %d", name, id)
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
 		}
 	}
 	return out, nil

@@ -17,6 +17,7 @@
 		type AutomatedRule,
 		type Catalog,
 		type ConditionDef,
+		type InfraTarget,
 		type RuleForm,
 		type TestResult
 	} from '../../rules.ts';
@@ -237,6 +238,32 @@
 	{/if}
 {/snippet}
 
+
+{#snippet targetPicker(legend: string, targets: InfraTarget[], selected: number[], set: (v: number[]) => void, noun: string, describe: (t: InfraTarget) => string)}
+	<fieldset>
+		<legend class="label">{legend}</legend>
+		{#if targets.length === 0 && selected.length === 0}
+			<p class="text-sm text-muted">No {noun}s to choose from: the rule applies to every {noun}.</p>
+		{:else}
+			<div class="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+				{#each targets as t (t.id)}
+					<label class="flex items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-hover">
+						<input type="checkbox" class="checkbox" checked={selected.includes(t.id)} onchange={(e) => set(toggleId(selected, t.id, e.currentTarget.checked))} />
+						<span class="min-w-0 truncate">{t.name}</span>
+						<span class="text-xs text-subtle">{describe(t)}</span>
+					</label>
+				{/each}
+				{#each selected.filter((id) => !targets.some((t) => t.id === id)) as id (id)}
+					<label class="flex items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-hover">
+						<input type="checkbox" class="checkbox" checked onchange={() => set(selected.filter((x) => x !== id))} />
+						<span class="text-muted">#{id} (not visible to your account)</span>
+					</label>
+				{/each}
+			</div>
+			<p class="help">None checked means every {noun}, including ones added later.</p>
+		{/if}
+	</fieldset>
+{/snippet}
 <Dialog
 	bind:open
 	title={rule ? `Edit rule “${rule.name}”` : 'New automated rule'}
@@ -411,8 +438,21 @@
 							</div>
 						{/if}
 						{#if serverChoices.length === 0}<p class="help">No enabled servers are visible to your account.</p>{/if}
+						{#if cond.category === 'infrastructure'}
+							<p class="help">
+								Matched by the media server an agent or probe check is linked to. Agents and checks that are not linked
+								only match rules for all servers.
+							</p>
+						{/if}
 						{@render err('servers')}
 					</fieldset>
+
+					{#if filters.has('agent_ids')}
+						{@render targetPicker('Only these agents', catalog.agents ?? [], form.agentIds, (v) => (form.agentIds = v), 'agent', (t) => t.location ?? '')}
+					{/if}
+					{#if filters.has('check_ids')}
+						{@render targetPicker('Only these probe checks', catalog.checks ?? [], form.checkIds, (v) => (form.checkIds = v), 'probe check', (t) => (t.kind ?? '').toUpperCase())}
+					{/if}
 
 					{#if filters.has('users')}
 						{@render listField('users', 'Only these users', form.users, (v) => (form.users = v), 'Media server user names or ids, one per line or comma-separated. Blank means everyone.')}
@@ -708,7 +748,10 @@
 						{#if testError}
 							<Notice kind="bad" title={testError.message} hint={testError.hint} />
 						{:else if testResult}
-							<TestResults result={testResult} />
+							<TestResults
+								result={testResult}
+								subject={cond?.id === 'probe_failures' ? 'probe check' : cond?.category === 'infrastructure' ? 'reporting agent' : 'current session'}
+							/>
 						{/if}
 					</div>
 				</div>

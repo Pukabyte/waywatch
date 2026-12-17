@@ -25,8 +25,8 @@ func (s *Server) infraRoutes() []route {
 		{"GET", "/api/v1/agents/enrollments", "Infrastructure", "Enrollment tokens created in the last 7 days (secrets are never returned)", false, m, s.listEnrollments},
 		{"POST", "/api/v1/agents/enrollments", "Infrastructure", "Create a single-use, expiring enrollment token (shown once)", false, m, s.createEnrollment},
 		{"DELETE", "/api/v1/agents/enrollments/{id}", "Infrastructure", "Delete an enrollment token", false, m, s.deleteEnrollment},
-		{"GET", "/api/v1/agents/{id}", "Infrastructure", "One agent with its latest sample", false, m, s.getAgent},
-		{"PATCH", "/api/v1/agents/{id}", "Infrastructure", "Rename an agent, set its location label, roles or report interval", false, m, s.updateAgent},
+		{"GET", "/api/v1/agents/{id}", "Infrastructure", "One agent with its latest sample, linked server name and the servers it can be linked to", false, m, s.getAgent},
+		{"PATCH", "/api/v1/agents/{id}", "Infrastructure", "Rename an agent, set its location label, roles, report interval or linked media server (server_id, null to unlink)", false, m, s.updateAgent},
 		{"POST", "/api/v1/agents/{id}/revoke", "Infrastructure", "Revoke an agent's credential (body: confirm=true); data is kept", false, m, s.revokeAgent},
 		{"DELETE", "/api/v1/agents/{id}", "Infrastructure", "Delete an agent with its metrics and probe results (?confirm=<agent name>)", false, m, s.deleteAgent},
 		{"GET", "/api/v1/agents/{id}/metrics", "Infrastructure", "Metric series (metric=name, repeatable; from, to in Unix ms); resolution is chosen from the range", false, m, s.agentMetrics},
@@ -114,7 +114,17 @@ func (s *Server) getAgent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return infraErr(err)
 	}
-	return ok(w, map[string]any{"agent": a, "latest_at": at, "latest": vals})
+	// The media servers the agent can be linked to (for notification and
+	// rule routing), with the linked server's name.
+	names, servers, err := s.probeServerNames(r)
+	if err != nil {
+		return err
+	}
+	linked := ""
+	if a.ServerID != nil {
+		linked = names[*a.ServerID]
+	}
+	return ok(w, map[string]any{"agent": a, "latest_at": at, "latest": vals, "servers": servers, "server_name": linked})
 }
 
 func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) error {
@@ -134,7 +144,7 @@ func (s *Server) updateAgent(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return infraErr(err)
 	}
-	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "infra.agent_updated", a.Name, map[string]any{"agent_id": id, "location": a.Location, "roles": a.Roles})
+	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "infra.agent_updated", a.Name, map[string]any{"agent_id": id, "location": a.Location, "roles": a.Roles, "server_id": a.ServerID})
 	return ok(w, a)
 }
 

@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/infra"
 )
 
 // fakeBrowser is a push subscription as a browser would create it: a P-256
@@ -239,9 +241,20 @@ func TestBrowserPushFollowsInboxVisibility(t *testing.T) {
 		t.Fatalf("delivery log = %+v", sent)
 	}
 
-	// A notification not tied to a server reaches every account with
-	// notifications.view, including server-scoped ones, as in the inbox.
+	// A real notification not tied to a server (a probe linked to no server)
+	// reaches only accounts that are not limited to servers, as in the inbox.
 	before := len(f.messages())
+	h.rule(RuleInput{Trigger: TrigProbeFailure, ChannelIDs: []int64{ch}})
+	h.probe(4, nil, infra.CheckDown, infra.CheckOK, []string{"Home"}, nil)
+	h.runQueued()
+	got = paths(f.messages()[before:])
+	if len(got) != 2 || got["/p/admin"].path == "" || got["/p/admin-phone"].path == "" {
+		t.Fatalf("server-less notification reached %v; want only the unscoped admin's browsers", keys(got))
+	}
+
+	// A test message is not tied to a server either, and reaches every
+	// account with notifications.view, including server-scoped ones.
+	before = len(f.messages())
 	res, err := h.s.SendTest(h.ctx, ch, TestInput{})
 	if err != nil || !res.OK {
 		t.Fatalf("test send: %+v %v", res, err)

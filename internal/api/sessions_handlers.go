@@ -10,6 +10,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
@@ -153,12 +154,21 @@ var activityTopics = map[string]bool{
 
 // streamTopicAllowed reports whether a principal may receive a hub event.
 // Activity topics need activity.view; the notification topic needs
-// notifications.view. Both are limited to the principal's servers.
+// notifications.view. Both are limited to the principal's servers, and a
+// notification not tied to a server reaches a server-scoped account only
+// when it is a test message. Every other topic, including the
+// infrastructure topics, is never streamed.
 func streamTopicAllowed(p *auth.Principal, e events.Event) bool {
 	switch {
 	case e.Topic == events.TopicNotification:
 		if !p.Can(auth.PermNotificationsView) {
 			return false
+		}
+		if e.ServerID == 0 && p.ServerScope != nil {
+			// Notifications not tied to a server reach scoped accounts
+			// only when they are test messages (as in the inbox).
+			n, ok := e.Data.(*notify.InApp)
+			return ok && n.Test
 		}
 	case activityTopics[e.Topic]:
 		if !p.Can(auth.PermActivityView) {

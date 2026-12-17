@@ -10,12 +10,15 @@
 		buildRuleInput,
 		buildTemplate,
 		formatSeconds,
+		GPU_METRICS,
 		insertAt,
 		ITEM_TYPES,
 		METHODS,
 		newRuleForm,
 		OUTCOMES,
+		PROBE_STATUSES,
 		ruleFormFrom,
+		type InfraTarget,
 		type PreviewResult,
 		type Rule,
 		type RuleForm,
@@ -48,6 +51,11 @@
 	const channels = $derived(notifyData.channels.data ?? []);
 	const servers = $derived(directory.options);
 	const conds = $derived(new Set<string>(trigger?.conditions ?? []));
+	const resourceTrigger = $derived(conds.has('threshold_percent'));
+	const agentTargets = $derived(
+		resourceTrigger ? notifyData.agents.filter((a) => a.metrics || form.agentIds.includes(a.id)) : notifyData.agents
+	);
+	const serverName = (id: number | null) => (id ? (servers.find((s) => s.id === id)?.name ?? `Server ${id}`) : 'not linked');
 
 	const allChannelIds = $derived([
 		...form.channelIds,
@@ -229,6 +237,33 @@
 	</div>
 {/snippet}
 
+{#snippet idPicker(legend: string, key: string, targets: InfraTarget[], selected: number[], set: (v: number[]) => void, noun: string, describe: (t: InfraTarget) => string)}
+	<fieldset>
+		<legend class="label">{legend}</legend>
+		{#if targets.length === 0 && selected.length === 0}
+			<p class="text-sm text-muted">No {noun} to choose from: the rule applies to every {noun.replace(/s$/, '')}.</p>
+		{:else}
+			<div class="grid max-h-48 gap-1 overflow-y-auto sm:grid-cols-2">
+				{#each targets as t (t.id)}
+					<label class="flex items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-hover">
+						<input type="checkbox" class="checkbox" checked={selected.includes(t.id)} onchange={(e) => set(toggleId(selected, t.id, e.currentTarget.checked))} />
+						<span class="min-w-0 truncate">{t.name}</span>
+						<span class="text-xs text-subtle">{describe(t)}</span>
+					</label>
+				{/each}
+				{#each selected.filter((id) => !targets.some((t) => t.id === id)) as id (id)}
+					<label class="flex items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-hover">
+						<input type="checkbox" class="checkbox" checked onchange={() => set(selected.filter((x) => x !== id))} />
+						<span class="text-muted">#{id} (not visible to your account)</span>
+					</label>
+				{/each}
+			</div>
+			<p class="help">None checked means every {noun.replace(/s$/, '')}, including ones added later.</p>
+		{/if}
+		{@render err(key)}
+	</fieldset>
+{/snippet}
+
 {#snippet chipGroup(legend: string, options: string[], selected: string[], set: (v: string[]) => void, labelOf: (v: string) => string, help: string)}
 	<fieldset>
 		<legend class="label">{legend}</legend>
@@ -346,6 +381,12 @@
 						</div>
 					{/if}
 					{#if servers.length === 0}<p class="help">No servers are visible to your account.</p>{/if}
+					{#if trigger?.infrastructure}
+						<p class="help">
+							Infrastructure alerts are routed by the media server an agent or probe check is linked to. Agents and checks
+							that are not linked only match rules for all servers.
+						</p>
+					{/if}
 					{@render err('servers')}
 				</fieldset>
 
@@ -426,7 +467,60 @@
 									{@render err('days_before')}
 								</div>
 							{/if}
+							{#if conds.has('threshold_percent')}
+								<div>
+									<label class="label" for="{uid}-thr">{conds.has('min_free_gib') ? 'Used at or above (%)' : 'At or above (%)'}</label>
+									<input id="{uid}-thr" class="input num" inputmode="decimal" bind:value={form.thresholdPercent} placeholder="90" aria-invalid={errors.threshold_percent ? 'true' : undefined} />
+									<p class="help">
+										{conds.has('min_free_gib')
+											? 'Blank turns the percentage limit off when a free space limit is set; with neither, 90 % is used.'
+											: 'Blank uses 90 %.'}
+									</p>
+									{@render err('threshold_percent')}
+								</div>
+							{/if}
+							{#if conds.has('min_free_gib')}
+								<div>
+									<label class="label" for="{uid}-free">Free space below (GiB)</label>
+									<input id="{uid}-free" class="input num" inputmode="decimal" bind:value={form.minFreeGib} placeholder="off" aria-invalid={errors.min_free_gib ? 'true' : undefined} />
+									<p class="help">Notifies when a mount point has less free space than this. Blank turns it off.</p>
+									{@render err('min_free_gib')}
+								</div>
+							{/if}
+							{#if conds.has('hold_minutes')}
+								<div>
+									<label class="label" for="{uid}-hold">{resourceTrigger ? 'Hold for (minutes)' : form.trigger === 'agent_online' || form.trigger === 'probe_recovered' ? 'Only after an outage of at least (minutes)' : 'Wait before notifying (minutes)'}</label>
+									<input id="{uid}-hold" class="input num" inputmode="numeric" bind:value={form.holdMinutes} placeholder="0" aria-invalid={errors.hold_minutes ? 'true' : undefined} />
+									<p class="help">
+										{resourceTrigger
+											? 'The reading must stay over the limit in every report for this long. A report without the value restarts the wait.'
+											: form.trigger === 'agent_online' || form.trigger === 'probe_recovered'
+												? 'Shorter outages do not notify when they end. Blank notifies after every outage.'
+												: 'Notifies only if the problem still lasts this long. Blank notifies right away.'}
+									</p>
+									{@render err('hold_minutes')}
+								</div>
+							{/if}
 						</div>
+						{#if conds.has('gpu_metrics')}
+							{@render chipGroup('GPU measurements', GPU_METRICS.map((m) => m.id), form.gpuMetrics, (v) => (form.gpuMetrics = v), (v) => GPU_METRICS.find((m) => m.id === v)?.label ?? v, 'None checked means any measurement the agent reports. Hosts or GPUs that do not report a measurement never match it.')}
+						{/if}
+						{#if conds.has('probe_statuses')}
+							{@render chipGroup('Notify when', PROBE_STATUSES.map((m) => m.id), form.probeStatuses, (v) => (form.probeStatuses = v), (v) => PROBE_STATUSES.find((m) => m.id === v)?.label ?? v, 'None checked means both. The message says whether the failure is regional or from every location.')}
+						{/if}
+						{#if conds.has('mounts')}
+							<div>
+								<label class="label" for="{uid}-mounts">Only these mount points</label>
+								<textarea id="{uid}-mounts" class="textarea min-h-14" rows="2" bind:value={form.mounts}></textarea>
+								<p class="help">Exactly as the agent reports them (for example / or C:), one per line. Blank checks every mount point.</p>
+							</div>
+						{/if}
+						{#if conds.has('agents')}
+							{@render idPicker('Only these agents', 'agents', agentTargets, form.agentIds, (v) => (form.agentIds = v), 'agents', (t) => [t.location, serverName(t.server_id)].filter(Boolean).join(', '))}
+						{/if}
+						{#if conds.has('checks')}
+							{@render idPicker('Only these probe checks', 'checks', notifyData.checks, form.checkIds, (v) => (form.checkIds = v), 'probe checks', (t) => [t.kind?.toUpperCase(), serverName(t.server_id)].filter(Boolean).join(', '))}
+						{/if}
 					</fieldset>
 
 					<fieldset class="space-y-4 rounded-md border border-line p-3">

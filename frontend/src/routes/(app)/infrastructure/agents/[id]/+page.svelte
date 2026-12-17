@@ -146,6 +146,7 @@
 	let eLoc = $state('');
 	let eRoles = $state<AgentRole[]>([]);
 	let eInterval = $state(30);
+	let eServer = $state<number | null>(null);
 	let eBusy = $state(false);
 	let eError = $state<{ message: string; hint: string } | null>(null);
 	function openEdit() {
@@ -154,6 +155,7 @@
 		eLoc = a.location;
 		eRoles = [...a.roles];
 		eInterval = a.interval_seconds;
+		eServer = a.server_id;
 		eError = null;
 		editOpen = true;
 	}
@@ -163,7 +165,7 @@
 		eBusy = true;
 		eError = null;
 		try {
-			await api.patch(`/api/v1/agents/${a.id}`, { name: eName.trim(), location: eLoc.trim(), roles: eRoles, interval_seconds: Number(eInterval) });
+			await api.patch(`/api/v1/agents/${a.id}`, { name: eName.trim(), location: eLoc.trim(), roles: eRoles, interval_seconds: Number(eInterval), server_id: eServer });
 			toast('Agent saved. It applies the change with its next report.');
 			editOpen = false;
 			loadDetail(true);
@@ -350,6 +352,7 @@
 				<dt>Platform</dt><dd>{a.os ? `${a.os}/${a.arch}` : '—'}</dd>
 				<dt>Address</dt><dd class="font-mono text-xs">{a.last_ip || '—'}</dd>
 				<dt>Reports every</dt><dd>{a.interval_seconds} s</dd>
+				<dt>Media server</dt><dd>{a.server_id ? detail.data?.server_name || `Server ${a.server_id}` : 'Not linked'}</dd>
 				<dt>Runs locally</dt><dd>{a.agent_roles?.length ? a.agent_roles.map((r) => ROLE_LABELS[r] ?? r).join(', ') : '—'}</dd>
 				<dt>Credential</dt><dd class="font-mono text-xs">{a.credential_prefix ? `${a.credential_prefix}…` : '—'}</dd>
 				<dt>Enrolled</dt><dd>{formatDateTime(a.created_at)}</dd>
@@ -383,6 +386,17 @@
 			<div class="max-w-48">
 				<label class="label" for="ag-int">Report every (seconds)</label>
 				<input id="ag-int" class="input" type="number" min="10" max="300" bind:value={eInterval} />
+			</div>
+			<div class="max-w-72">
+				<label class="label" for="ag-srv">Media server</label>
+				<select id="ag-srv" class="select" bind:value={eServer} aria-describedby="ag-srv-help">
+					<option value={null}>Not linked</option>
+					{#each detail.data?.servers ?? [] as sv (sv.id)}<option value={sv.id}>{sv.name}</option>{/each}
+				</select>
+				<p id="ag-srv-help" class="help">
+					The server this host runs. Alerts about the agent then follow that server's notification rules and maintenance windows.
+					Agents that are not linked only match rules that cover every server.
+				</p>
 			</div>
 			{#if eError}<Notice kind="bad" title={eError.message} hint={eError.hint} />{/if}
 		</form>

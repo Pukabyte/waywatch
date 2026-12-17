@@ -499,7 +499,9 @@ func (s *Store) openPushTarget(id, accountID int64, enc []byte) (*pushTarget, er
 // pushTargets returns the subscriptions that may receive a notification
 // about serverID (0 = not tied to a server): those of enabled accounts that
 // hold notifications.view and may see the server, as for the in-app inbox.
-func (s *Store) pushTargets(ctx context.Context, serverID int64) ([]*pushTarget, error) {
+// A notification not tied to a server reaches server-scoped accounts only
+// when it is a test message (inboxNullCond).
+func (s *Store) pushTargets(ctx context.Context, serverID int64, test bool) ([]*pushTarget, error) {
 	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, p.account_id, p.secret_enc, r.permissions, a.server_scope
 		FROM push_subscriptions p JOIN accounts a ON a.id=p.account_id JOIN roles r ON r.id=a.role_id
 		WHERE a.disabled=0 ORDER BY p.id`)
@@ -529,6 +531,9 @@ func (s *Store) pushTargets(ctx context.Context, serverID int64) ([]*pushTarget,
 			}
 		}
 		if !p.Can(auth.PermNotificationsView) || (serverID > 0 && !p.CanServer(serverID)) {
+			continue
+		}
+		if serverID == 0 && p.ServerScope != nil && !test {
 			continue
 		}
 		t, err := s.openPushTarget(id, account, enc)
@@ -634,7 +639,7 @@ func redactPush(err error, endpoint string) error {
 // delivery fails (and may be retried) only when no browser received it, so
 // a retry never duplicates a notification on a browser that already has it.
 func (s *Service) sendPush(ctx context.Context, d *pushDriver, r *Rendered) error {
-	targets, err := s.Store.pushTargets(ctx, r.event.ServerID)
+	targets, err := s.Store.pushTargets(ctx, r.event.ServerID, r.event.Test || r.event.Sample)
 	if err != nil {
 		return retryablef(0, "browser push: load subscriptions: %v", err)
 	}

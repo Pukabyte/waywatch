@@ -6,8 +6,9 @@ import (
 	"strings"
 )
 
-// Built-in conditions. Each only uses data Waywatch already observes: live
-// session snapshots, recorded plays and server reachability.
+// Built-in playback and server conditions. Each only uses data Waywatch
+// already observes: live session snapshots, recorded plays and server
+// reachability. The infrastructure conditions are in infra.go.
 const (
 	CondConcurrentStreams   ConditionKind = "concurrent_streams"
 	CondServerTranscodes    ConditionKind = "server_transcodes"
@@ -116,18 +117,6 @@ func init() {
 		Note:               "Addresses are never written to the rules log or to notifications; only their number is.",
 		Evaluate:           evalConcurrentAddresses,
 	})
-
-	// Conditions from other subsystems. They are listed so the editor can
-	// explain why they cannot be chosen yet; the module that provides the
-	// data registers an available condition under its own kind.
-	for _, c := range []struct{ kind, name, reason string }{
-		{"host_cpu", "Host CPU utilization", "Needs host metrics from infrastructure agents, which do not feed the rules engine yet."},
-		{"host_memory", "Host memory utilization", "Needs host metrics from infrastructure agents, which do not feed the rules engine yet."},
-		{"disk_space", "Low disk space", "Needs disk metrics from infrastructure agents, which do not feed the rules engine yet."},
-		{"probe_failures", "Monitoring probe failures", "Needs remote probe results, which do not feed the rules engine yet."},
-	} {
-		Register(ConditionDef{Kind: ConditionKind(c.kind), Name: c.name, Category: "infrastructure", Reason: c.reason})
-	}
 }
 
 // subjectOf groups sessions by media user, or by linked person.

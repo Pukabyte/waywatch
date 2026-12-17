@@ -22,7 +22,8 @@
 //     address or an approximate location as evidence of account sharing.
 //
 // Conditions are registered in a registry so other modules can add their own
-// (host metrics, probes, disk space) with Register.
+// with Register. Infrastructure conditions (host metrics, disk space, probe
+// failures) read a cache of the latest agent samples and probe statuses.
 package rules
 
 import (
@@ -57,6 +58,8 @@ const (
 	FilterDevices   = "devices"
 	FilterLibraries = "libraries"
 	FilterItemTypes = "item_types"
+	FilterAgents    = "agent_ids" // infrastructure agents
+	FilterChecks    = "check_ids" // remote probe checks
 
 	ExceptUsers    = "users"
 	ExceptDevices  = "devices"
@@ -139,6 +142,9 @@ type ConditionDef struct {
 	RequiresCapability []string `json:"requires_capability,omitempty"`
 
 	Evaluate Evaluator `json:"-"`
+	// Check validates the parameters together, after each one passed its
+	// own ParamDef (optional).
+	Check func(Params) error `json:"-"`
 }
 
 var (

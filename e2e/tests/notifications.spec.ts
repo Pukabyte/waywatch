@@ -1,6 +1,7 @@
 // Workflow: an in-app channel and a rule; a test message and a real playback
 // event both arrive under the header bell and in the inbox.
 
+import AxeBuilder from '@axe-core/playwright';
 import { unique } from '../support/env.ts';
 import { setSessions } from '../support/fake.ts';
 import { expect, settled, test } from '../support/fixtures.ts';
@@ -180,4 +181,36 @@ test('browser push channel and turning notifications on for this device', async 
 	await expect(section.getByRole('listitem')).toHaveCount(0);
 	const after = await adminApi.get<{ devices: unknown[] }>('/api/v1/notifications/push');
 	expect(after.devices).toEqual([]);
+});
+
+test('infrastructure trigger: thresholds, hold time and server routing note', async ({ page }) => {
+	const channel = unique('infra-inbox');
+	const rule = unique('cpu');
+
+	await page.goto('/notifications?tab=channels');
+	await settled(page, 'Notifications');
+	await page.getByRole('button', { name: 'New channel' }).click();
+	const editor = page.getByRole('dialog', { name: 'New channel' });
+	await editor.getByRole('radio', { name: 'In-app', exact: true }).check();
+	await editor.getByLabel('Name').fill(channel);
+	await editor.getByRole('button', { name: 'Create channel' }).click();
+	await expect(editor).toBeHidden();
+
+	await page.getByRole('navigation', { name: 'Notification sections' }).getByRole('link', { name: 'Rules' }).click();
+	await page.getByRole('button', { name: 'New rule' }).click();
+	const ruleEditor = page.getByRole('dialog', { name: 'New rule' });
+	await ruleEditor.getByLabel('Name').fill(rule);
+	await ruleEditor.getByRole('radio', { name: /^High CPU utilization/ }).check();
+	await expect(ruleEditor.getByText('Infrastructure alerts are routed by the media server')).toBeVisible();
+	const { violations } = await new AxeBuilder({ page }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+	expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+	await ruleEditor.getByLabel('At or above (%)').fill('150');
+	await ruleEditor.getByRole('checkbox', { name: new RegExp(`^${channel}`) }).check();
+	await ruleEditor.getByRole('button', { name: 'Create rule' }).click();
+	await expect(ruleEditor.getByText('Enter a percentage from 1 to 100, or leave blank.')).toBeVisible();
+	await ruleEditor.getByLabel('At or above (%)').fill('85');
+	await ruleEditor.getByLabel('Hold for (minutes)').fill('5');
+	await ruleEditor.getByRole('button', { name: 'Create rule' }).click();
+	await expect(ruleEditor).toBeHidden();
+	await expect(page.getByRole('row').filter({ hasText: rule })).toContainText('High CPU utilization');
 });

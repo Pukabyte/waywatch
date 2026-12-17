@@ -42,8 +42,8 @@ type Message struct {
 	Inline []InlineImage
 	// ServerID ties the message to one server (0 = not tied to a server).
 	// In-app notifications are visible to accounts that may see that
-	// server; with 0 they are visible to every account with
-	// notifications.view, so InAppText should not reveal server data then.
+	// server; with 0 they are visible only to accounts with
+	// notifications.view and no server restriction.
 	ServerID   int64
 	ServerName string
 	// InAppText is the body stored for in-app channels. Empty uses Text.

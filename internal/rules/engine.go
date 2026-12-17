@@ -102,6 +102,11 @@ type Engine struct {
 	persons    map[string]Person
 	personsAt  time.Time
 	eps        *tracker
+	hosts      map[int64]*HostState
+	probes     map[int64]*ProbeState
+	infraAt    time.Time
+
+	infra InfraSource // set by UseInfra before Start
 }
 
 // New creates an engine. Call Start to run it.
@@ -109,7 +114,8 @@ func New(db *database.DB, hub *events.Hub, live LiveSource, srv ServerSource, n 
 	opts.defaults()
 	e := &Engine{Store: NewStore(db), db: db, hub: hub, live: live, servers: srv, notifier: n, authz: authz, log: log, opts: opts,
 		now: time.Now, jobs: make(chan *actionJob, opts.ActionQueue), snaps: map[int64]*sessions.ServerSnapshot{},
-		srv: map[int64]*ServerState{}, transcoded: map[string]Session{}, eps: newTracker()}
+		srv: map[int64]*ServerState{}, transcoded: map[string]Session{}, eps: newTracker(),
+		hosts: map[int64]*HostState{}, probes: map[int64]*ProbeState{}}
 	empty := []*Rule{}
 	e.rules.Store(&empty)
 	e.settings.Store(&Settings{})
@@ -148,7 +154,8 @@ func (e *Engine) Start(ctx context.Context) error {
 	}
 	sub := e.hub.Subscribe(256, func(ev events.Event) bool {
 		switch ev.Topic {
-		case events.TopicSessions, events.TopicServerStatus, events.TopicServerChange:
+		case events.TopicSessions, events.TopicServerStatus, events.TopicServerChange,
+			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus:
 			return true
 		}
 		return false
@@ -211,6 +218,9 @@ func (e *Engine) handle(ctx context.Context, ev events.Event) {
 		e.observeStatus(ev.ServerID, status, ev.At)
 	case events.TopicServerChange:
 		e.refreshServers(ctx)
+	case events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus:
+		// Evaluated on the next tick; nothing here touches the database.
+		e.observeInfra(ev)
 	}
 }
 
@@ -370,7 +380,9 @@ func (e *Engine) world(now time.Time) *World {
 	for _, id := range ids {
 		snaps = append(snaps, e.snaps[id])
 	}
-	return liveWorld(now, snaps, e.srv, tc, e.persons)
+	w := liveWorld(now, snaps, e.srv, tc, e.persons)
+	w.Hosts, w.Probes = e.hosts, e.probes
+	return w
 }
 
 // evaluate runs every enabled rule once.
@@ -380,6 +392,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 		return
 	}
 	e.refreshPersons(ctx, now)
+	e.refreshInfra(ctx, now)
 	w := e.world(now)
 	for _, r := range rules {
 		if !r.Enabled {

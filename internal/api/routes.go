@@ -74,7 +74,7 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/libraries", "Libraries", "Libraries and item counts (server_id)", false, P(auth.PermLibrariesView), s.listLibraries},
 		{"GET", "/api/v1/devices", "Devices", "Client devices seen in playback (server_id)", false, P(auth.PermUsersView), s.listDevices},
 
-		{"GET", "/api/v1/notifications/triggers", "Notifications", "Notification triggers with template fields, conditions and defaults; unavailable triggers carry a reason", false, P(auth.PermNotificationsView), s.notifTriggers},
+		{"GET", "/api/v1/notifications/triggers", "Notifications", "Notification triggers with template fields, conditions and defaults; unavailable triggers carry a reason; agents and probe checks rules can be limited to", false, P(auth.PermNotificationsView), s.notifTriggers},
 		{"GET", "/api/v1/notifications/channel-kinds", "Notifications", "Channel types and their settings (secret settings are marked)", false, P(auth.PermNotificationsView), s.notifKinds},
 		{"GET", "/api/v1/notifications/channels", "Notifications", "List notification channels (secrets are never returned)", false, P(auth.PermNotificationsView), s.listNotifChannels},
 		{"POST", "/api/v1/notifications/channels", "Notifications", "Create a notification channel", false, P(auth.PermNotificationsManage), s.createNotifChannel},

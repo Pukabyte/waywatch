@@ -346,3 +346,49 @@ func TestRuleStopsStreamEndToEnd(t *testing.T) {
 		t.Fatalf("catalog = %+v", cat)
 	}
 }
+
+func TestInfrastructureRuleConditions(t *testing.T) {
+	e := newRulesEnv(t)
+	a := e.admin()
+	var ch notify.Channel
+	if code := a.do("POST", "/api/v1/notifications/channels", map[string]any{"name": "inbox", "kind": "inapp"}, &ch); code != 201 {
+		t.Fatalf("channel: %d", code)
+	}
+	notifyOnly := []map[string]any{{"kind": "notify", "channel_ids": []int64{ch.ID}}}
+	var cat struct {
+		Conditions []struct {
+			ID        string   `json:"id"`
+			Available bool     `json:"available"`
+			Filters   []string `json:"filters"`
+		} `json:"conditions"`
+		Agents []infraTarget `json:"agents"`
+	}
+	if code := a.do("GET", "/api/v1/rules/catalog", nil, &cat); code != 200 || cat.Agents == nil {
+		t.Fatalf("catalog: %d %+v", code, cat.Agents)
+	}
+	avail := map[string]bool{}
+	for _, c := range cat.Conditions {
+		avail[c.ID] = c.Available
+	}
+	for _, k := range []string{"host_cpu", "host_memory", "host_gpu", "disk_space", "probe_failures"} {
+		if !avail[k] {
+			t.Fatalf("%s not available: %v", k, avail)
+		}
+	}
+	if code := a.do("POST", "/api/v1/rules", map[string]any{"name": "cpu", "condition": "host_cpu", "params": map[string]any{"max_percent": 85},
+		"hold_seconds": 300, "actions": notifyOnly}, nil); code != 201 {
+		t.Fatalf("host cpu rule: %d", code)
+	}
+	if code := a.do("POST", "/api/v1/rules", map[string]any{"name": "cpu", "condition": "host_cpu", "actions": []map[string]any{{"kind": "stop"}}}, nil); code != 400 {
+		t.Fatalf("stop action accepted: %d", code)
+	}
+	// Agent ids are checked against the infrastructure service.
+	if code := a.do("POST", "/api/v1/rules", map[string]any{"name": "cpu", "condition": "host_cpu", "filters": map[string]any{"agent_ids": []int64{7}},
+		"actions": notifyOnly}, nil); code != 400 {
+		t.Fatalf("unknown agent accepted: %d", code)
+	}
+	if code := a.do("POST", "/api/v1/rules", map[string]any{"name": "disk", "condition": "disk_space", "params": map[string]any{"max_used_percent": 0},
+		"actions": notifyOnly}, nil); code != 400 {
+		t.Fatalf("disk rule without limits accepted: %d", code)
+	}
+}
