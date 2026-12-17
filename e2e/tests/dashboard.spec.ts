@@ -46,11 +46,11 @@ test('edit, add, remove, reorder from the keyboard, resize, configure, save, rel
 	await page.getByRole('button', { name: 'Customize' }).click();
 	await expect(page.getByRole('heading', { name: 'Customizing the overview' })).toBeFocused();
 	const list = page.getByRole('list', { name: 'Overview widgets' });
-	await expect(list.getByRole('listitem')).toHaveCount(BUILTIN.length);
+	await expect(list.locator(':scope > [role="listitem"]')).toHaveCount(BUILTIN.length);
 
 	// Remove: focus moves to the next widget.
 	await page.getByRole('button', { name: 'Remove Bandwidth' }).click();
-	await expect(list.getByRole('listitem')).toHaveCount(BUILTIN.length - 1);
+	await expect(list.locator(':scope > [role="listitem"]')).toHaveCount(BUILTIN.length - 1);
 	await expect(page.getByRole('button', { name: 'Move Playing now', exact: true })).toBeFocused();
 
 	// Reorder from the keyboard: arrow keys on the handle, focus stays on it.
@@ -78,7 +78,7 @@ test('edit, add, remove, reorder from the keyboard, resize, configure, save, rel
 	const picker = page.getByRole('dialog', { name: 'Add a widget' });
 	await picker.getByRole('button', { name: 'Add Top users' }).click();
 	await expect(picker).toBeHidden();
-	await expect(list.getByRole('listitem')).toHaveCount(BUILTIN.length);
+	await expect(list.locator(':scope > [role="listitem"]')).toHaveCount(BUILTIN.length);
 	await expect(page.getByRole('button', { name: 'Move Top users', exact: true })).toBeFocused();
 	expect((await order(page)).at(-1)).toBe('top-users-1');
 
