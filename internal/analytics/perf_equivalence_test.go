@@ -12,7 +12,7 @@ import (
 )
 
 // perfIndexes are the indexes migration 0014 adds for performance only.
-var perfIndexes = []string{"plays_end", "plays_ended_watched", "plays_ended_stats"}
+var perfIndexes = []string{"plays_end", "plays_ended_watched", "plays_ended_stats", "plays_ended_user"}
 
 // TestPerformanceIndexesGiveSameResults computes every statistic with the
 // indexes of migration 0014, drops them, and checks that the results are

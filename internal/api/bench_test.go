@@ -126,3 +126,16 @@ func BenchmarkStatsEndpoints(b *testing.B) {
 		})
 	}
 }
+
+func BenchmarkUserList(b *testing.B) {
+	a := newBenchAPI(b)
+	for _, c := range []struct{ name, query string }{
+		{"default", ""}, {"page-5", "offset=200"}, {"search", "q=bench-user-01"},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			for b.Loop() {
+				a.run(b, a.s.listUsers, "/api/v1/users?"+c.query)
+			}
+		})
+	}
+}

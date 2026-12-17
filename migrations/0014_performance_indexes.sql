@@ -21,3 +21,9 @@ CREATE INDEX plays_ended_watched ON plays(watched_ms) WHERE state = 'ended';
 -- polls of active plays never touch it.
 CREATE INDEX plays_ended_stats ON plays(started_at, server_id, play_method, outcome, watched_ms, paused_ms, est_bytes, media_user_id)
     WHERE state = 'ended';
+
+-- Play count and watched time per user (user list and user page). Without it
+-- each user's plays were read row by row; for the most active users of a
+-- large history that is tens of thousands of rows each. Partial and written
+-- once, when a play ends, like the two above.
+CREATE INDEX plays_ended_user ON plays(media_user_id, watched_ms) WHERE state = 'ended';

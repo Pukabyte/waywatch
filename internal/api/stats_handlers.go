@@ -165,11 +165,12 @@ type MediaUser struct {
 	FirstSeenAt    int64  `json:"first_seen_at"`
 }
 
-const mediaUserSelect = `SELECT u.id,u.server_id,s.name,s.provider,u.remote_id,u.name,u.is_admin,u.is_disabled,u.person_id,
+const mediaUserColumns = `SELECT u.id,u.server_id,s.name,s.provider,u.remote_id,u.name,u.is_admin,u.is_disabled,u.person_id,
 	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
-	u.last_activity_at,u.first_seen_at
-	FROM media_users u JOIN servers s ON s.id=u.server_id`
+	u.last_activity_at,u.first_seen_at`
+
+const mediaUserSelect = mediaUserColumns + ` FROM media_users u JOIN servers s ON s.id=u.server_id`
 
 func scanMediaUser(row interface{ Scan(...any) error }) (MediaUser, error) {
 	var u MediaUser
@@ -199,8 +200,12 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	}
 	limit := clampInt(r.URL.Query().Get("limit"), 50, 1, 500)
 	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
-	rows, err := s.DB.R.QueryContext(r.Context(), mediaUserSelect+` WHERE `+where+` ORDER BY COALESCE(u.last_activity_at,0) DESC, u.name LIMIT ? OFFSET ?`,
-		append(args, limit, offset)...)
+	// The page of users is chosen first so the per-user play totals are
+	// computed for that page only, not for every user before sorting (with
+	// a million plays that took seconds; docs/performance.md).
+	const order = ` ORDER BY COALESCE(u.last_activity_at,0) DESC, u.name, u.id`
+	rows, err := s.DB.R.QueryContext(r.Context(), mediaUserColumns+` FROM (SELECT * FROM media_users u WHERE `+where+order+
+		` LIMIT ? OFFSET ?) u JOIN servers s ON s.id=u.server_id`+order, append(args, limit, offset)...)
 	if err != nil {
 		return err
 	}
