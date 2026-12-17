@@ -1,0 +1,300 @@
+{
+	"version": 1,
+	"max_widgets": 40,
+	"max_bytes": 16384,
+	"sizes": [
+		"s",
+		"m",
+		"l",
+		"xl"
+	],
+	"widgets": {
+		"active-streams": {
+			"sizes": [
+				"s",
+				"m"
+			],
+			"settings": {
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"agent-hosts": {
+			"sizes": [
+				"s",
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {}
+		},
+		"bandwidth": {
+			"sizes": [
+				"s",
+				"m"
+			],
+			"settings": {
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"inbox": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"show": {
+					"type": "enum",
+					"values": [
+						"all",
+						"unread"
+					]
+				}
+			}
+		},
+		"integrations": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {}
+		},
+		"live-events": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"method-share": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"range": {
+					"type": "enum",
+					"values": [
+						"7d",
+						"30d",
+						"90d"
+					]
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"now-playing": {
+			"sizes": [
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"open-incidents": {
+			"sizes": [
+				"s",
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"playback-methods": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"plays-trend": {
+			"sizes": [
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"metric": {
+					"type": "enum",
+					"values": [
+						"plays",
+						"watch_time"
+					]
+				},
+				"range": {
+					"type": "enum",
+					"values": [
+						"7d",
+						"30d",
+						"90d"
+					]
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"recent-plays": {
+			"sizes": [
+				"s",
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"server-status": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {}
+		},
+		"top-media": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"kind": {
+					"type": "enum",
+					"values": [
+						"movie",
+						"show"
+					]
+				},
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"range": {
+					"type": "enum",
+					"values": [
+						"7d",
+						"30d",
+						"90d"
+					]
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"top-users": {
+			"sizes": [
+				"s",
+				"m",
+				"l"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"range": {
+					"type": "enum",
+					"values": [
+						"7d",
+						"30d",
+						"90d"
+					]
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"unique-viewers": {
+			"sizes": [
+				"s",
+				"m"
+			],
+			"settings": {
+				"server": {
+					"type": "server"
+				}
+			}
+		},
+		"uptime": {
+			"sizes": [
+				"s",
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"server": {
+					"type": "server"
+				},
+				"window": {
+					"type": "enum",
+					"values": [
+						"24h",
+						"7d",
+						"30d",
+						"90d"
+					]
+				}
+			}
+		}
+	}
+}

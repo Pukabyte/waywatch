@@ -25,6 +25,7 @@ internal/imports        history import: streaming parsers, server pulls, staging
 internal/api            REST API, SSE, route table (also generates OpenAPI)
 internal/infra          monitoring agents and probes: enrollment, ingestion, rollups, per-location status
 internal/agentproto     wire format and limits shared by the server and waywatch-agent
+internal/dashboard      Overview layouts: widget catalog, validation, per-account storage (see dashboard.md)
 internal/agent          waywatch-agent: config, client, collectors (collect/), probe runner (probe/)
 cmd/waywatch-agent      the separate monitoring agent binary (see agent.md)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
