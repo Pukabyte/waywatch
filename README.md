@@ -33,13 +33,16 @@ why).
   escalation), excessive transcoding, estimated bandwidth, new users and
   devices, and expiring TLS certificates. Destinations: Discord, Slack,
   Microsoft Teams (Workflows), Telegram, email (SMTP), Gotify, ntfy, generic
-  webhooks and in-app. Includes custom templates with preview, quiet hours,
-  cooldowns and retries. See [docs/notifications.md](docs/notifications.md).
+  webhooks, browser push and in-app. Includes custom templates with preview,
+  quiet hours, cooldowns and retries. See [docs/notifications.md](docs/notifications.md).
+- **Your own overview.** Each account arranges the overview from a catalog of
+  widgets; an administrator can set the default layout.
 - **Diagnostics and incidents.** Playback findings with their evidence and a
   confidence grade, bounded endpoint tests, automatic and manual incidents,
   maintenance windows, uptime history and an optional public status page.
 - **Infrastructure.** An optional `waywatch-agent` reports host, GPU and
-  transcode metrics and runs remote probes from other locations.
+  transcode metrics and runs remote probes from other locations, with alerts
+  for host load, low disk space, offline agents and failing probes.
 - **Automation and reporting.** Automated rules (dry run by default; stopping
   or messaging viewers needs explicit opt-in), scheduled reports, Prometheus
   metrics, monitoring of Sonarr, Radarr and other services, and history import.
@@ -105,9 +108,12 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Statistics API | Implemented, tested |
 | Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
 | Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested, and covered by the end-to-end suite |
+| Customizable overview dashboard (per-account layouts, administrator default; [docs/dashboard.md](docs/dashboard.md)) | Implemented, tested |
 | Backups (scheduled and manual, verified) and offline restore | Implemented, tested |
-| Two-factor sign-in (TOTP, recovery codes) | Implemented, tested |
+| Two-factor sign-in (TOTP, recovery codes) and offline account recovery (`waywatch recover-account`) | Implemented, tested |
 | Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Implemented (rules, channels, templates with preview, delivery log, in-app inbox); tested against local test servers; **live service verification pending** |
+| Browser push notifications (Web Push with VAPID, per-device subscriptions) | Implemented; encryption and delivery tested against a local test push service, the subscribe flow with a stand-in push manager; **delivery through browser vendors' push services not yet verified** |
+| Infrastructure alerts (host CPU, memory, GPU, low disk, agent offline/online, probe failure/recovery) as notification triggers and rule conditions | Implemented, tested with recorded agent and probe events |
 | Privacy and data retention (IP storage and masking, retention policies, selective deletion, forget user; [docs/privacy.md](docs/privacy.md)) | Implemented, tested |
 | Scheduled reports (HTML/CSV/JSON, delivered through notification channels; [docs/reports.md](docs/reports.md)) | Implemented, tested; "recently added" and email/chat delivery **not yet verified against live services** |
 | History import (Playback Reporting, Silo history, Jellystat v1, Waywatch export, mapped CSV; [docs/imports.md](docs/imports.md)) | Implemented, tested against source-derived fixtures; **live verification pending** |
@@ -118,19 +124,18 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Prometheus metrics, opt-in ([docs/prometheus.md](docs/prometheus.md)) | Implemented, tested |
 | External integrations (Sonarr, Radarr, Lidarr, Prowlarr, Seerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma, Cloudflare Tunnel; [docs/integrations.md](docs/integrations.md)) | Implemented from published API docs; **not yet verified against live instances** |
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
+| Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Metric definitions](docs/metrics.md)
-- [Capability matrix](docs/capability-matrix.md)
-- [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md)
-- [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md)
-- [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md)
-- [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
-- [Development](docs/development.md)
+Start at the [documentation index](docs/README.md).
+
+- Running Waywatch: [Installation](docs/installation.md) · [Reverse proxy](docs/reverse-proxy.md) · [Configuration reference](docs/configuration.md) · [Upgrading, backups and restore](docs/upgrading.md) · [Troubleshooting](docs/troubleshooting.md)
+- Features: [Overview dashboard](docs/dashboard.md) · [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md) · [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md) · [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md) · [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
+- Reference: [Capability matrix](docs/capability-matrix.md) · [Metric definitions](docs/metrics.md) · [REST API](docs/api.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md)
+- Security: [Security policy](SECURITY.md) · [Security audit](docs/security-audit.md)
 - Research: [Jellyfin](docs/research/jellyfin-api.md), [Emby](docs/research/emby-api.md), [Silo](docs/research/silo-api.md), [competitors](docs/research/competitors.md), [import formats](docs/research/import-formats.md)
-- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
 ## Contributing and bug reports
 

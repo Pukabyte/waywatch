@@ -19,6 +19,7 @@
 - [Capability matrix](capability-matrix.md): what each media server supports
 - [Metric definitions](metrics.md): how plays, watch time and statistics are
   counted
+- [Overview dashboard](dashboard.md): widgets, layouts and the default layout
 - [Notifications](notifications.md)
 - [Automated rules](rules.md)
 - [Scheduled reports](reports.md)
@@ -35,6 +36,8 @@
 - [REST API](api.md): authentication, permissions, paging, errors, live
   events
 - [Architecture](architecture.md)
+- [Security audit](security-audit.md): what was reviewed, findings and
+  accepted risks
 - [Development](development.md): running locally, tests, migrations,
   releases
 

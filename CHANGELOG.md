@@ -39,6 +39,25 @@ All notable changes are documented here. The project follows
 - Integrations with Sonarr, Radarr, Lidarr, Prowlarr, Seerr/Jellyseerr/Overseerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma and Cloudflare Tunnel; polled only while enabled, secrets encrypted.
 - New permissions: `reports.view`, `reports.manage`, `history.import`, `incidents.view`, `incidents.manage`, `rules.view`, `rules.manage`, `metrics.view`, `integrations.view`, `integrations.manage`.
 - End-to-end browser test suite (Playwright) against the production build, run in CI, with a fake Jellyfin server used only as a test fixture.
+- Browser push notifications: a Web Push channel with generated VAPID keys, per-device subscriptions that each account manages itself, and delivery limited to accounts that could see the notification in the inbox.
+- Infrastructure alerts: notification triggers for host CPU, memory and GPU utilization, low disk space, agent offline and back online, and probe failure and recovery, with hold-for times; matching rule conditions (notify only). An agent can be linked to a media server so its alerts follow that server's routing, maintenance windows and account scope.
+- Customizable overview: each account can add, remove, reorder, resize and configure widgets, from the keyboard or by touch; administrators can set a default layout.
+- `waywatch recover-account <username> [--remove-2fa]`: an offline command that sets a new random password, clears a lockout and ends the account's sessions, for accounts that can no longer sign in.
+- Operator documentation: installation, reverse proxy, configuration reference, upgrading and restore, troubleshooting and a REST API guide, with an index at `docs/README.md`.
+- Fuzz targets for the Prometheus text parser, probe check validation, the notification template sandbox, server URL validation and the outbound destination policy.
+
+### Security
+An internal audit is written up in [docs/security-audit.md](docs/security-audit.md). Fixed:
+- The server connection test could send a stored API key of a server outside the caller's scope to a URL chosen by the caller.
+- Server-scoped accounts could use routes that act on every server (accounts, audit log, backups, retention, privacy and status page settings). Routes that need `accounts.manage`, `audit.view` or `settings.manage` now refuse scoped accounts.
+- `/metrics` returned metrics for every server to scoped accounts.
+- The live event stream forwarded incident, agent, probe and integration events to any account with `activity.view`. Only an explicit list of activity topics is forwarded now.
+- Scoped accounts could see and manage other accounts' history imports, and see probe checks tied to servers outside their scope.
+- The outbound request guard did not check IPv4 addresses embedded in IPv6 (NAT64, 6to4, IPv4-compatible), `0.0.0.0/8` or the broadcast address.
+- Concurrent wrong passwords could exceed the lockout threshold.
+- The history CSV export did not guard every text column against spreadsheet formulas.
+- Rate limits were keyed by full IPv6 address; IPv6 clients are now grouped by /64.
+- Agent enrollment is now written to the audit log.
 
 ### Fixed
 - The audit log showed sign-in IP addresses to accounts without the `users.view_ip` permission.
@@ -46,3 +65,5 @@ All notable changes are documented here. The project follows
 
 ### Changed
 - Server reachability checks older than 90 days are now pruned automatically.
+- Report run history, transcoder samples, endpoint test results, resolved incidents, maintenance windows, daily uptime history, host metrics, remote probe results, the rule activity log and unfinished imports are listed with the other data retention policies.
+- In-app notifications that are not tied to a server (other than test messages) are shown only to accounts without a server restriction.
