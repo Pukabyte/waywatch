@@ -1,0 +1,57 @@
+# Waywatch documentation
+
+## Running Waywatch
+
+- [Installation](installation.md): Docker Compose, Linux with systemd,
+  Windows, macOS, first run, adding Jellyfin, Emby and Silo servers
+- [Reverse proxy](reverse-proxy.md): nginx, Caddy, Traefik, HAProxy and
+  Cloudflare Tunnel, live updates, the status page and `/metrics`
+- [Configuration reference](configuration.md): every environment variable,
+  flag and default, for the server and the agent
+- [Upgrading, backups and restore](upgrading.md): upgrades, migrations,
+  restoring, the secret key
+- [Troubleshooting](troubleshooting.md): symptoms, causes and fixes
+- [Privacy and data retention](privacy.md): what is stored, for how long,
+  and how to delete it
+
+## Features
+
+- [Capability matrix](capability-matrix.md): what each media server supports
+- [Metric definitions](metrics.md): how plays, watch time and statistics are
+  counted
+- [Notifications](notifications.md)
+- [Automated rules](rules.md)
+- [Scheduled reports](reports.md)
+- [Diagnostics](diagnostics.md)
+- [Incidents, uptime and the public status page](incidents.md)
+- [Monitoring agent and remote probes](agent.md)
+- [Prometheus metrics](prometheus.md) and the
+  [example Grafana dashboard](grafana-dashboard.json)
+- [External integrations](integrations.md)
+- [History import](imports.md)
+
+## Building on Waywatch
+
+- [REST API](api.md): authentication, permissions, paging, errors, live
+  events
+- [Architecture](architecture.md)
+- [Development](development.md): running locally, tests, migrations,
+  releases
+
+## Research
+
+Background research the adapters and importers are built on:
+[Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
+[Silo API](research/silo-api.md), [import formats](research/import-formats.md),
+[integrations](research/integrations.md), [competitors](research/competitors.md).
+
+## Project
+
+[README](../README.md) · [Changelog](../CHANGELOG.md) ·
+[Security policy](../SECURITY.md) · [Contributing](../CONTRIBUTING.md) ·
+[License](../LICENSE.md)
+
+The adapters, integrations and notification delivery to external services
+are implemented from published documentation and tested against local
+fixtures and test servers; they have not yet been verified against live
+services. The pages above say so where it matters.

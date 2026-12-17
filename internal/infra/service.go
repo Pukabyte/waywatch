@@ -19,7 +19,11 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/events"
 )
 
-// Retention of stored data.
+// Retention of stored data. Raw samples and 5-minute rollups are pruned
+// hourly by this package. The hourly rollups, probe results and expired
+// enrollment tokens are retention policies (see retention.go): these
+// constants are their defaults, and HourlyRetention is also the longest
+// range a metrics query covers.
 const (
 	RawRetention     = 24 * time.Hour
 	FiveMinRetention = 8 * 24 * time.Hour

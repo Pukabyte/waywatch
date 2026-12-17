@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
@@ -46,11 +45,9 @@ type Run struct {
 	Actor       string                 `json:"actor"`
 }
 
-// Retention of the run history.
-const (
-	runsPerReport = 100
-	runMaxAge     = 180 * 24 * time.Hour
-)
+// runsPerReport bounds the run history of each report. The age limit is the
+// report_runs retention policy (see retention.go).
+const runsPerReport = 100
 
 // store persists reports and runs.
 type store struct{ db *database.DB }
@@ -388,12 +385,6 @@ func (s *store) finishRun(ctx context.Context, r *Run) error {
 			r.ReportID, r.ReportID, runsPerReport)
 		return err
 	})
-}
-
-// prune applies the age limit to the run history.
-func (s *store) prune(ctx context.Context, now time.Time) error {
-	_, err := s.db.W.ExecContext(ctx, `DELETE FROM report_runs WHERE started_at<?`, now.Add(-runMaxAge).UnixMilli())
-	return err
 }
 
 // abandonRunning marks runs left running by a previous process.

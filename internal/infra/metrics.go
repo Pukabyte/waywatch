@@ -41,7 +41,9 @@ func (s *Service) rollupStep(ctx context.Context, src, dst int, from, now int64)
 	return err
 }
 
-// Prune applies retention to metrics, probe results and old enrollment tokens.
+// Prune applies retention to the raw and 5-minute metric tiers, the working
+// buffers of the downsampler. Hourly rollups, probe results and expired
+// enrollment tokens are pruned by the retention job (see retention.go).
 func (s *Service) Prune(ctx context.Context) error {
 	for _, q := range []struct {
 		sql string
@@ -49,9 +51,6 @@ func (s *Service) Prune(ctx context.Context) error {
 	}{
 		{`DELETE FROM infra_metrics WHERE res = 0 AND ts < ?`, s.ago(RawRetention)},
 		{`DELETE FROM infra_metrics WHERE res = 300 AND ts < ?`, s.ago(FiveMinRetention)},
-		{`DELETE FROM infra_metrics WHERE res = 3600 AND ts < ?`, s.ago(HourlyRetention)},
-		{`DELETE FROM infra_probe_results WHERE ts < ?`, s.ago(ResultRetention)},
-		{`DELETE FROM infra_enrollments WHERE expires_at < ?`, s.ago(7 * 24 * time.Hour)},
 	} {
 		if _, err := s.db.W.ExecContext(ctx, q.sql, q.arg); err != nil {
 			return err

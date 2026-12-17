@@ -13,6 +13,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/retention"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 )
@@ -420,19 +421,88 @@ func TestStatusPageNeverLeaksInternals(t *testing.T) {
 	}
 }
 
-func TestPrune(t *testing.T) {
+func TestRetentionPolicies(t *testing.T) {
+	for key, days := range map[string]int{"incidents": 365, "maintenance_windows": 365, "uptime_daily": 400} {
+		p, ok := retention.Lookup(key)
+		if !ok || p.DefaultDays != days || p.MinDays != uptimeDays || p.Fixed || p.Group != "Incidents" {
+			t.Fatalf("%s policy = %+v, registered %v", key, p, ok)
+		}
+	}
+
 	h := newHarness(t)
-	old := h.now.AddDate(-2, 0, 0)
-	h.now = old
+	start := h.now
+	h.now = start.AddDate(-2, 0, 0)
 	in, _ := h.s.CreateManual(h.ctx, CreateInput{Title: "old"}, "admin")
 	_, _ = h.s.AddNote(h.ctx, in.ID, NoteInput{Resolve: true}, "admin")
 	open, _ := h.s.CreateManual(h.ctx, CreateInput{Title: "still open"}, "admin")
-	h.now = old.AddDate(2, 0, 0)
-	h.s.pruneNow(h.ctx)
+	h.now = start.AddDate(0, 0, -100)
+	recent, _ := h.s.CreateManual(h.ctx, CreateInput{Title: "recent"}, "admin")
+	_, _ = h.s.AddNote(h.ctx, recent.ID, NoteInput{Resolve: true}, "admin")
+	h.now = start
+
+	day := 24 * time.Hour
+	for _, end := range []time.Time{start.Add(-366 * day), start.Add(-364 * day), start.Add(day)} {
+		if _, err := h.db.W.Exec(`INSERT INTO maintenance_windows(title,starts_at,ends_at,created_at,updated_at) VALUES('w',?,?,0,0)`,
+			end.Add(-time.Hour).UnixMilli(), end.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range []int{401, 400, 399, 1} {
+		if _, err := h.db.W.Exec(`INSERT INTO uptime_daily(server_id,day,updated_at) VALUES(?,?,0)`,
+			h.server, start.AddDate(0, 0, -d).Format(dayLayout)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	m := retention.NewManager(h.db, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	m.Now = func() time.Time { return start }
+	m.BatchPause = 0
+	ps, err := m.Policies(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	due := map[string]int64{}
+	for _, p := range ps {
+		if p.Due != nil {
+			due[p.Key] = *p.Due
+		}
+	}
+	if due["incidents"] != 1 || due["maintenance_windows"] != 1 || due["uptime_daily"] != 1 {
+		t.Fatalf("due = %v", due)
+	}
+	rep, err := m.Run(h.ctx, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rep.Results {
+		if r.Error != "" {
+			t.Fatalf("%s: %s", r.Key, r.Error)
+		}
+	}
 	if _, err := h.s.Store.Get(h.ctx, in.ID, 0); err != ErrNotFound {
 		t.Fatal("old resolved incident kept")
 	}
-	if _, err := h.s.Store.Get(h.ctx, open.ID, 0); err != nil {
-		t.Fatal("open incident pruned")
+	var updates int
+	_ = h.db.R.QueryRow(`SELECT COUNT(*) FROM incident_updates WHERE incident_id=?`, in.ID).Scan(&updates)
+	if updates != 0 {
+		t.Fatalf("timeline of a pruned incident kept: %d updates", updates)
+	}
+	for _, id := range []int64{open.ID, recent.ID} {
+		if _, err := h.s.Store.Get(h.ctx, id, 0); err != nil {
+			t.Fatalf("incident %d pruned: %v", id, err)
+		}
+	}
+	var windows, days int
+	_ = h.db.R.QueryRow(`SELECT COUNT(*) FROM maintenance_windows`).Scan(&windows)
+	_ = h.db.R.QueryRow(`SELECT COUNT(*) FROM uptime_daily`).Scan(&days)
+	if windows != 2 || days != 3 {
+		t.Fatalf("kept windows=%d uptime days=%d", windows, days)
+	}
+
+	// The status page and uptime views need 90 days.
+	if _, err := m.Update(h.ctx, map[string]*int{"uptime_daily": ptr(30)}, true); err == nil {
+		t.Fatal("uptime history accepted a period shorter than 90 days")
 	}
 }
+
+func ptr(n int) *int { return &n }

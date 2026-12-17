@@ -144,7 +144,7 @@ importing old history.
 | --- | --- |
 | Uploaded files | `data/imports/<id>.upload`, at most 1 GiB each; deleted on commit, discard or expiry |
 | Staging rows (`import_rows`) | Only for unfinished imports; cleared on commit, discard or expiry |
-| Unfinished imports | At most 10 at once; discarded automatically after 24 hours without a commit |
+| Unfinished imports | At most 10 at once; discarded automatically after 24 hours without a commit (checked hourly; listed as a fixed policy under Settings → Privacy & data retention) |
 | Import records (`imports`) | One row per import, kept as an audit trail until you remove it from the list (only possible when nothing of it is in history) |
 | Row errors kept | 200 per import |
 | One JSONL or TSV line | 16 MiB |

@@ -71,6 +71,9 @@ func TestRegisterRejectsInvalidPolicies(t *testing.T) {
 		"max without days": {Key: "x4", Label: "x", MaxDays: 10, Table: "t", Column: "c"},
 		"default over max": {Key: "x5", Label: "x", DefaultDays: 20, MaxDays: 10, Table: "t", Column: "c"},
 		"unknown action":   {Key: "x6", Label: "x", Action: "shred", Table: "t", Column: "c"},
+		"owner not fixed":  {Key: "x7", Label: "x", DefaultDays: 1, OwnerPrunes: true},
+		"owner no period":  {Key: "x8", Label: "x", Fixed: true, OwnerPrunes: true},
+		"owner with table": {Key: "x9", Label: "x", DefaultDays: 1, Fixed: true, OwnerPrunes: true, Table: "t", Column: "c"},
 	}
 	for name, p := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -355,5 +358,47 @@ func TestConcurrentRunsRefused(t *testing.T) {
 	}
 	if _, _, err := m.Compact(context.Background()); !errors.Is(err, ErrRunning) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A policy its module prunes is listed but never pruned by the job.
+func TestOwnerPrunedPolicyIsListedNotPruned(t *testing.T) {
+	Register(Policy{Key: "test.owner_pruned", Label: "Owner pruned", Group: "Test", DefaultDays: 1, Fixed: true, OwnerPrunes: true,
+		Note: "Pruned hourly by its module."})
+	m, db := newManager(t)
+	ctx := context.Background()
+	sid := addServer(t, db)
+	exec(t, db, `INSERT INTO server_checks(server_id,ts,ok) VALUES(?,?,1)`, sid, ms(91*24*time.Hour))
+
+	ps, err := m.Policies(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, p := range ps {
+		if p.Key == "test.owner_pruned" {
+			found = true
+			if !p.Fixed || p.Days != 1 || p.Due == nil || *p.Due != 0 {
+				t.Fatalf("owner-pruned state %+v", p)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("owner-pruned policy not listed")
+	}
+	if _, err := m.Update(ctx, map[string]*int{"test.owner_pruned": days(5)}, true); err == nil {
+		t.Fatal("owner-pruned policy accepted a change")
+	}
+	rep, err := m.Run(ctx, "manual")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rep.Results {
+		if r.Key == "test.owner_pruned" {
+			t.Fatalf("run pruned an owner-pruned policy: %+v", r)
+		}
+	}
+	if n := count(t, db, `SELECT COUNT(*) FROM server_checks`); n != 0 {
+		t.Fatalf("other policies not run: %d checks left", n)
 	}
 }

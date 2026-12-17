@@ -68,6 +68,11 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Audit log | `audit_log` | Administrative actions with the account and IP address that made them |
 | Settings | `settings` | Privacy and retention choices |
 | Imports | `imports`, `import_rows`, `data/imports/` | Import records (source, counts, who ran it), and while an import is unfinished, its uploaded file and parsed rows. Client IP addresses are imported only when chosen; see [imports.md](imports.md#privacy) |
+| Reports | `reports`, `report_runs` | Report definitions, and each run's status, error and per-channel results |
+| Diagnostics | `diag_play_samples`, `diag_endpoints`, `diag_endpoint_results` | Transcoder measurements per play (no user names or addresses), endpoint tests and their results |
+| Incidents | `incidents`, `incident_updates`, `maintenance_windows`, `uptime_daily` | Incidents with their timelines and authors, maintenance windows, one uptime summary per server per day |
+| Rules | `rules`, `rule_events` | Rule definitions and the activity log; log entries name the matched users, titles and devices, never IP addresses |
+| Infrastructure | `infra_agents`, `infra_metrics`, `infra_probe_checks`, `infra_probe_results`, `infra_enrollments` | Agents (name, location, hostname, operating system, last address they connected from), host metrics, probe checks and results, enrollment token hashes |
 
 Media server API keys and notification secrets are encrypted with
 `secret.key`, which is never in the database or in backups.
@@ -108,7 +113,10 @@ profiles and the audit log. The built-in `viewer` role does not have
 A retention job runs 15 minutes after start-up and then daily. It removes
 expired rows in batches of 1 000, pausing between batches, so history writes
 never wait long. Defaults never delete playback history: upgrading Waywatch
-does not remove anything you have not chosen to remove.
+does not remove anything you have not chosen to remove. Operational data
+(checks, notifications, reports, diagnostics, incidents, rules,
+infrastructure) has the finite defaults below; each is listed in the settings
+page with its group.
 
 | Policy | Default | Limits | What happens |
 | --- | --- | --- | --- |
@@ -121,8 +129,26 @@ does not remove anything you have not chosen to remove.
 | Notification delivery log | 30 days | 1–30 days | Deleted. The notification engine also prunes it hourly to 30 days and 10 000 entries |
 | In-app notifications | 90 days | 1–90 days | Deleted. The notification engine also prunes it hourly to 90 days and 2 000 notifications |
 | Sign-in sessions | 30 days (fixed) | — | A sign-in lasts at most 30 days, or 7 days unused; expired ones are removed hourly |
+| Unfinished imports | 1 day (fixed) | — | Uploaded file and staged rows of an import not committed within 24 hours of its last change. Removed by the import service, which checks hourly |
+| Report run history | 180 days | ≥ 1 day | Deleted. Each report also keeps only its newest 100 runs |
+| Transcoder samples | 180 days | ≥ 1 day | Deleted by the time the play was last sampled; the plays stay. Also deleted with their play |
+| Endpoint test results | 90 days | ≥ 1 day | Deleted. Each endpoint also keeps only its newest 50 results |
+| Resolved incidents | 365 days | ≥ 90 days | Resolved incidents with their timelines, by resolution time. Open incidents are never touched |
+| Maintenance windows | 365 days | ≥ 90 days | Deleted by end time; current and upcoming windows are never touched |
+| Daily uptime history | 400 days | ≥ 90 days | Deleted. The uptime views and the status page look back 90 days |
+| Rule activity log | 30 days | ≥ 1 day | Deleted. The rule engine also caps the log at 20 000 entries hourly |
+| Host metrics: raw samples | 1 day (fixed) | — | Removed hourly by the infrastructure service after they are rolled up |
+| Host metrics: 5-minute averages | 8 days (fixed) | — | Removed hourly by the infrastructure service after they are rolled up |
+| Host metrics: hourly averages | 90 days | 8–90 days | Deleted. Charts cover at most 90 days |
+| Remote probe results | 7 days | ≥ 1 day | Deleted |
+| Expired enrollment tokens | 7 days | ≥ 1 day | Agent enrollment tokens, counted from their expiry. Enrolled agents are not affected |
 
 The age of a play is its start time. A row exactly at the cutoff is kept.
+
+Fixed policies are listed so every stored kind of data is visible in one
+place, but cannot be changed. Those removed by their own module on a finer
+schedule (unfinished imports and the raw and 5-minute host metrics) never
+show anything as due for the daily job, and **Run now** does not touch them.
 
 **Shortening a period never deletes anything silently.** The settings page
 shows how many rows each change would remove. If a shorter period would
@@ -209,9 +235,19 @@ instead of `Table`/`Column`:
   returns fewer than `limit`.
 
 Other fields: `Unit` (what is counted, e.g. `"plays"`), `Action` (`"delete"`
-or `"clear"`), `MinDays`, `MaxDays` (set when the module enforces its own
-ceiling; "forever" is then not offered), `Fixed` (shown but not adjustable)
-and `Note`. Prefer `DefaultDays: 0` unless the data is high-volume and
+or `"clear"`), `MinDays` (set when something the module shows needs that much
+history), `MaxDays` (set when the module enforces its own ceiling or cannot
+use older rows; "forever" is then not offered), `Fixed` (shown but not
+adjustable) and `Note`.
+
+Let the retention job be the only thing that deletes by age: do not also
+prune the same rows on a timer in the module, or the administrator's choice
+stops meaning anything. A module may keep limits of another kind (a row cap
+per report, say) and should mention them in `Note`. When data must be pruned
+on a finer schedule than daily (hourly working buffers, staging data with
+files on disk), the module prunes it itself and registers a `Fixed` policy
+with `OwnerPrunes: true` and no `Table`, `Count` or `Prune`: it is listed
+with its period, never pruned by the job and never reported as due. Prefer `DefaultDays: 0` unless the data is high-volume and
 short-lived: a finite default deletes existing data on upgrade without the
 confirmation step. Add an index on the age column (a partial index if only
 some rows qualify) so each batch is cheap.

@@ -42,8 +42,6 @@ type Options struct {
 	Tick           time.Duration // how often pending incidents are evaluated (default 15s)
 	RollupInterval time.Duration // uptime rollup refresh (default 5m)
 	MaxCheckGap    time.Duration // longest time one poll result stands for (default 5m)
-	PruneInterval  time.Duration // retention job (default 1h)
-	Retention      Retention
 }
 
 func (o *Options) defaults() {
@@ -57,12 +55,6 @@ func (o *Options) defaults() {
 	def(&o.Tick, 15*time.Second)
 	def(&o.RollupInterval, 5*time.Minute)
 	def(&o.MaxCheckGap, 5*time.Minute)
-	def(&o.PruneInterval, time.Hour)
-	def(&o.Retention.Incidents, 365*24*time.Hour)
-	def(&o.Retention.Maintenance, 365*24*time.Hour)
-	if o.Retention.UptimeDays <= 0 {
-		o.Retention.UptimeDays = 400
-	}
 }
 
 // Observation is an availability verdict about one server from one source.
@@ -150,7 +142,9 @@ func validObservation(o Observation) bool {
 }
 
 // Start reconciles open incidents with the current server status, then runs
-// the event loop and the rollup/retention worker until ctx ends.
+// the event loop and the uptime rollup worker until ctx ends. Stored
+// incidents, maintenance windows and uptime rows are pruned by the retention
+// job (see retention.go).
 func (s *Service) Start(ctx context.Context) error {
 	if err := s.ReloadMaintenance(ctx); err != nil {
 		return err
@@ -216,26 +210,15 @@ func (s *Service) background(ctx context.Context) {
 	case <-first.C:
 	}
 	s.rollupAll(ctx, true)
-	s.pruneNow(ctx)
 	roll := time.NewTicker(s.opts.RollupInterval)
 	defer roll.Stop()
-	prune := time.NewTicker(s.opts.PruneInterval)
-	defer prune.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-roll.C:
 			s.rollupAll(ctx, false)
-		case <-prune.C:
-			s.pruneNow(ctx)
 		}
-	}
-}
-
-func (s *Service) pruneNow(ctx context.Context) {
-	if err := s.Store.prune(ctx, s.opts.Retention, s.now()); err != nil && ctx.Err() == nil {
-		s.log.Warn("prune incidents", "err", err)
 	}
 }
 

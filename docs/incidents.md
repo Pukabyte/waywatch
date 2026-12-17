@@ -196,13 +196,17 @@ and check that none of them appears in the public document.
 
 ## Retention
 
-| Table | Kept |
-|---|---|
-| `incidents`, `incident_servers`, `incident_updates` | Resolved incidents for 365 days after they were resolved. Open incidents are kept. At most 500 updates per incident. |
-| `maintenance_windows` | 365 days after the window ended |
-| `uptime_daily` | 400 days (one row per server per UTC day) |
+| Table | Kept by default | Shortest period |
+|---|---|---|
+| `incidents`, `incident_servers`, `incident_updates` | Resolved incidents for 365 days after they were resolved. Open incidents are kept. At most 500 updates per incident. | 90 days |
+| `maintenance_windows` | 365 days after the window ended | 90 days |
+| `uptime_daily` | 400 days (one row per server per UTC day) | 90 days |
 
-Pruning runs hourly. The defaults are `incidents.Options.Retention`.
+These are retention policies (**Resolved incidents**, **Maintenance
+windows**, **Daily uptime history**): change them under Settings → Privacy &
+data retention. The daily retention job prunes them; see
+[privacy.md](privacy.md#retention). None can be shorter than 90 days, because
+the uptime views and the status page history look back that far.
 Uptime uses Waywatch's poll history (`server_checks`), which is kept by the
 sessions subsystem.
 

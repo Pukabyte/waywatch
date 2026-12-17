@@ -862,30 +862,3 @@ func (s *Store) DeleteWindow(ctx context.Context, id int64) error {
 	}
 	return nil
 }
-
-// ---------------------------------------------------------------- retention
-
-// Retention bounds the tables owned by this package.
-type Retention struct {
-	Incidents   time.Duration // resolved incidents (default 365 days)
-	Maintenance time.Duration // ended maintenance windows (default 365 days)
-	UptimeDays  int           // daily uptime rows (default 400)
-}
-
-func (s *Store) prune(ctx context.Context, r Retention, now time.Time) error {
-	ms := now.UnixMilli()
-	day := now.UTC().AddDate(0, 0, -r.UptimeDays).Format(dayLayout)
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		{`DELETE FROM incidents WHERE status='resolved' AND resolved_at<?`, []any{ms - r.Incidents.Milliseconds()}},
-		{`DELETE FROM maintenance_windows WHERE ends_at<?`, []any{ms - r.Maintenance.Milliseconds()}},
-		{`DELETE FROM uptime_daily WHERE day<?`, []any{day}},
-	} {
-		if _, err := s.db.W.ExecContext(ctx, q.sql, q.args...); err != nil {
-			return err
-		}
-	}
-	return nil
-}

@@ -20,6 +20,10 @@
 //		})
 //	}
 //
+// A module that prunes its own data on a finer schedule than the daily job
+// (and whose period therefore cannot be changed) registers a Fixed policy
+// with OwnerPrunes set, so the period is still listed for administrators.
+//
 // A Manager stores the administrator's choices in the settings table,
 // previews what a change would delete, refuses to shorten a period that
 // would delete rows unless the change is confirmed, and runs the pruning job
@@ -72,6 +76,12 @@ type Policy struct {
 	Fixed bool
 	// Note is extra information shown with the policy.
 	Note string
+	// OwnerPrunes marks a Fixed policy whose data the owning module prunes
+	// on its own, finer schedule (for example hourly working buffers). The
+	// registry lists it so administrators can see it, but the retention job
+	// never prunes it and nothing is reported as due. Such a policy sets
+	// none of Table, Count and Prune, and its Note should say who prunes it.
+	OwnerPrunes bool
 
 	// Simple age-based policies set Table and Column instead of Count and
 	// Prune: rows of Table whose Column (Unix ms) is older than the cutoff
@@ -118,7 +128,11 @@ func Register(p Policy) {
 	default:
 		panic("retention: policy " + p.Key + " has unknown action " + p.Action)
 	}
-	if p.Table != "" {
+	if p.OwnerPrunes {
+		if !p.Fixed || p.DefaultDays == 0 || p.Table != "" || p.Count != nil || p.Prune != nil {
+			panic("retention: owner-pruned policy " + p.Key + " must be Fixed with a period and no Table, Count or Prune")
+		}
+	} else if p.Table != "" {
 		if p.Count != nil || p.Prune != nil {
 			panic("retention: policy " + p.Key + " sets both Table and custom functions")
 		}
@@ -127,7 +141,7 @@ func Register(p Policy) {
 		}
 		p.Count, p.Prune = olderThan(p.Table, p.Column, p.Where)
 	}
-	if p.Count == nil || p.Prune == nil {
+	if !p.OwnerPrunes && (p.Count == nil || p.Prune == nil) {
 		panic("retention: policy " + p.Key + " needs Count and Prune (or Table and Column)")
 	}
 	regMu.Lock()
