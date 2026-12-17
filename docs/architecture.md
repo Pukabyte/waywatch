@@ -4,31 +4,40 @@ Waywatch is a modular monolith: one Go process serving the API, the embedded
 web UI and the background workers, backed by one SQLite database.
 
 ```text
-cmd/waywatch            entry point, wiring, graceful shutdown, container healthcheck
-internal/config         env + flag configuration
+cmd/waywatch            entry point, wiring, graceful shutdown, healthcheck and restore subcommands
+cmd/waywatch-agent      the separate monitoring agent binary (see agent.md)
+internal/config         env + flag configuration (see configuration.md)
 internal/database       SQLite (pure Go driver, WAL), single writer + reader pool, migrations runner
-migrations/             versioned SQL migrations (embedded)
-internal/security       AES-GCM secret box, Argon2id, SSRF-safe HTTP client, URL validation
-internal/auth           accounts, sessions, CSRF tokens, roles, permissions, API tokens, audit
+migrations/             versioned, forward-only SQL migrations (embedded)
+internal/security       AES-GCM secret box, Argon2id, TOTP, SSRF-safe HTTP client and dialer, URL validation
+internal/auth           accounts, sessions, CSRF tokens, two-factor, roles, permissions, API tokens, audit
+internal/servers        media server configurations, encrypted credentials, adapter construction
 internal/providers      provider contract, normalized model, capabilities, registry, detection
   httpx/                shared HTTP + error classification for adapters
   jellyfin/ emby/ silo/ adapters (one package each)
   all/                  registers every adapter
 internal/sessions       state machine (pure), persistence, per-server tracker workers, inventory sync
 internal/analytics      statistics queries and time bucketing
-internal/events         in-process pub/sub (feeds SSE and notifications)
+internal/events         in-process pub/sub (feeds SSE, notifications, rules, incidents, diagnostics)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
 internal/privacy        IP storage and masking settings, selective history deletion, forget user
 internal/retention      retention policy registry, daily batched pruning job, storage stats, compaction
+internal/backup         consistent backups (VACUUM INTO), verification, scheduled backups, offline restore
 internal/reports        scheduled reports: definitions, scheduler, HTML/CSV/JSON rendering, delivery via notify
 internal/imports        history import: streaming parsers, server pulls, staging, mapping, batched commit and rollback
-internal/api            REST API, SSE, route table (also generates OpenAPI)
+internal/diagnostics    playback findings from recorded data, transcoder samples, bounded endpoint tests
+internal/incidents      automatic and manual incidents, maintenance windows, daily uptime, public status page
+internal/rules          automated rules: conditions, dry run, opt-in enforcement, activity log
+internal/integrations   monitoring of Sonarr, Radarr, download clients, Uptime Kuma and similar services
+internal/metrics        the opt-in Prometheus endpoint (/metrics)
+internal/promtext       Prometheus text exposition format writer and parser
 internal/infra          monitoring agents and probes: enrollment, ingestion, rollups, per-location status
 internal/agentproto     wire format and limits shared by the server and waywatch-agent
 internal/agent          waywatch-agent: config, client, collectors (collect/), probe runner (probe/)
-cmd/waywatch-agent      the separate monitoring agent binary (see agent.md)
+internal/api            REST API, SSE, route table (also generates OpenAPI)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
 frontend/               SvelteKit 3 + Svelte 5 + Tailwind 4 + ECharts source
+e2e/                    Playwright browser tests and the fake Jellyfin test fixture
 ```
 
 ## Data flow
@@ -50,7 +59,14 @@ frontend/               SvelteKit 3 + Svelte 5 + Tailwind 4 + ECharts source
    capabilities and syncs users and libraries. Users and devices seen for the
    first time after a server's baseline sync are published as `user.new` and
    `device.new`.
-6. The **notification engine** subscribes to the hub (see below).
+6. The **notification engine**, the **rule engine**, **incidents** and
+   **diagnostics** subscribe to the hub. Incidents open from server status
+   changes (and from remote probe results reported by agents); diagnostics
+   samples transcoder progress from session snapshots.
+7. **Background jobs** run alongside: scheduled reports, integration
+   checks, infrastructure rollups, the daily retention job and the daily
+   backup. `cmd/waywatch/main.go` starts them and, on shutdown, stops the
+   producers first so the notifier drains last.
 
 ## Notifications
 
@@ -125,4 +141,13 @@ SQLite in WAL mode via `modernc.org/sqlite` (no cgo, so every platform
 cross-compiles). One writer connection (`_txlock=immediate`) and a read-only
 pool (`query_only`). All timestamps are UTC Unix milliseconds. Every
 media-derived row carries `server_id`; deleting a server cascades to its
-history. Retention and privacy controls: [privacy.md](privacy.md).
+history. Migrations are forward-only; a database with a newer schema than
+the binary is refused ([upgrading.md](upgrading.md)).
+
+Every table with a limited lifetime is described by a policy in the
+`internal/retention` registry, which modules register from an `init`
+function. The daily retention job is the only thing that prunes by age;
+modules keep their own row caps (for example the newest 100 runs per report),
+and the few kinds of data that need finer-grained pruning (raw and 5-minute
+host metrics, unfinished imports) are pruned by their module and listed as
+fixed policies. Retention and privacy controls: [privacy.md](privacy.md).

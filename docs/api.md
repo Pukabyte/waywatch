@@ -1,0 +1,317 @@
+# REST API
+
+Everything the web interface does goes through the same REST API under
+`/api/v1`, so anything you can do in the UI you can script.
+
+- [OpenAPI document](#openapi-document)
+- [Authentication](#authentication)
+- [Permissions](#permissions)
+- [Requests](#requests)
+- [Lists, paging and filters](#lists-paging-and-filters)
+- [Errors](#errors)
+- [Rate limits](#rate-limits)
+- [Live events (SSE)](#live-events-sse)
+- [Endpoints without sign-in](#endpoints-without-sign-in)
+- [Versioning](#versioning)
+
+## OpenAPI document
+
+`GET /api/v1/openapi.json` returns an OpenAPI 3.1 description of every
+endpoint, generated from the same route table that serves them, so it is
+always complete for the running version. It needs a signed-in session or any
+valid API token.
+
+Each operation lists its tag, summary, the permissions it needs (in the
+description and as `x-permissions`) and its path parameters. Query
+parameters and request and response bodies are described in the summaries
+and in the feature pages ([privacy](privacy.md#api), [incidents](incidents.md#api),
+[imports](imports.md#api), [agent](agent.md#api)), not as schemas. There is
+no interactive API browser in the web interface; load the document into a
+tool of your choice.
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/openapi.json
+```
+
+## Authentication
+
+### API tokens
+
+Scripts, scrapers and other programs should use an API token:
+
+```sh
+curl -H "Authorization: Bearer wwt_..." https://waywatch.example.com/api/v1/history?limit=10
+```
+
+- Create tokens under **Settings → API tokens**, or with
+  `POST /api/v1/auth/tokens` from a signed-in browser session:
+  `{"name": "backup script", "scopes": ["settings.manage"], "ttl_days": 90}`.
+  The response contains the token once (`wwt_` followed by 43 characters);
+  Waywatch stores only a hash.
+- **Scopes** are permissions (see [Permissions](#permissions)). At least one
+  is required, `*` is not allowed, and you can only grant permissions your
+  own role has.
+- **Effective permissions** are re-evaluated on every request: the token's
+  scopes that the owning account's *current* role still grants, limited to
+  the account's servers. A token can never do more than its account, and a
+  disabled account's tokens stop working.
+- **Expiry:** `ttl_days` from 1 to 3650, or `0` for no expiry. The UI offers
+  30 days, 90 days, 1 year and never.
+- `GET /api/v1/auth/tokens` lists your tokens with `last_used_at` (updated at
+  most once a minute); `DELETE /api/v1/auth/tokens/{id}` revokes one.
+- Tokens skip two-factor sign-in, so treat them like passwords.
+- A token cannot create other tokens, change the password, change two-factor
+  settings or create agent enrollment tokens.
+
+The `Authorization` header must start with `Bearer `. A request with any
+other `Authorization` header is rejected; it does not fall back to the
+cookie.
+
+Agent credentials (`wwa_`) and enrollment tokens (`wwe_`) are only valid on
+the agent endpoints and never as API tokens.
+
+### Browser sessions and CSRF
+
+The web interface signs in with `POST /api/v1/auth/login`
+(`{"username", "password"}`), which sets the `waywatch_session` cookie
+(`HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) and returns the account and
+a `csrf_token`. If two-factor sign-in is on, `account.mfa_pending` is `true`
+and every other endpoint answers `401 mfa_required` until
+`POST /api/v1/auth/totp/verify` (`{"code": "123456"}`) succeeds. Sessions last
+30 days, or 7 days without use. `POST /api/v1/auth/logout` ends the session.
+
+Requests authenticated by the cookie that use a method other than `GET`,
+`HEAD` or `OPTIONS` must send the session's token in an `X-CSRF-Token`
+header; otherwise they get `403 csrf`. The token is in the `csrf_token` field
+of the sign-in, two-factor and `GET /api/v1/auth/me` responses. Requests with
+a bearer token do not need it, because browsers never send those
+automatically.
+
+Independently, Go's cross-origin protection rejects state-changing requests
+whose `Origin` or `Sec-Fetch-Site` headers show they come from another site
+(plain-text `403`). `WAYWATCH_BASE_URL` is trusted as an origin. Programs
+that send neither header, such as `curl`, are not affected.
+
+## Permissions
+
+| Permission | Description |
+|---|---|
+| `activity.view` | View live activity |
+| `history.view` | View playback history |
+| `history.delete` | Delete playback history |
+| `history.import` | Import and roll back historical plays |
+| `users.view` | View media server users |
+| `users.view_ip` | View IP addresses and locations |
+| `users.manage` | Link users, manage labels and server accounts |
+| `libraries.view` | View libraries |
+| `stats.view` | View statistics |
+| `servers.view` | View servers and their status |
+| `servers.manage` | Add, edit and remove media servers |
+| `diagnostics.run` | Run diagnostics |
+| `incidents.view` | View incidents, uptime and maintenance windows |
+| `incidents.manage` | Create and update incidents and maintenance windows |
+| `streams.terminate` | Stop streams |
+| `streams.message` | Send messages to viewers |
+| `notifications.view` | View notification settings |
+| `notifications.manage` | Manage notifications |
+| `reports.view` | View scheduled reports, previews, run history and downloads |
+| `reports.manage` | Create, change, delete and send scheduled reports |
+| `infrastructure.manage` | Manage infrastructure agents and probes |
+| `settings.manage` | Manage application settings and backups |
+| `accounts.manage` | Manage Waywatch accounts and roles |
+| `audit.view` | View the audit log |
+| `metrics.view` | Scrape the Prometheus metrics endpoint |
+| `integrations.view` | View external integrations and their status |
+| `integrations.manage` | Add, edit and remove external integrations |
+| `rules.view` | View automated rules and their activity log |
+| `rules.manage` | Create, change and test automated rules (enforcing rules also needs `streams.message` / `streams.terminate`) |
+
+`GET /api/v1/auth/permissions` returns this list with descriptions. Built-in
+roles: **admin** (everything), **operator** (viewing, IP addresses,
+diagnostics, stream control and incident management, plus read access to
+notifications, reports, integrations, metrics and rules) and **viewer**
+(read-only, without IP addresses). `GET /api/v1/roles` shows the exact permissions of each.
+
+Accounts can be limited to some servers. Lists and statistics then only
+include those servers, single items from other servers answer `404`, and
+settings that cover every server (metrics, status page, infrastructure,
+integrations, notification settings, reports and rules changes) answer
+`403`.
+
+Without `users.view_ip`, IP addresses are hidden or reduced to their network,
+depending on the privacy settings ([privacy.md](privacy.md#ip-addresses)).
+
+## Requests
+
+- Request bodies are JSON. If a `Content-Type` is sent it must be
+  `application/json` (`415 unsupported_media_type` otherwise). Bodies are
+  limited to 1 MiB (larger ones fail as invalid JSON), and unknown fields are
+  rejected with `400`. History import uploads and import mappings have their
+  own limits ([imports.md](imports.md#api)).
+- Timestamps are Unix milliseconds (UTC) in requests and responses, except
+  the CSV history export, which uses RFC 3339.
+- Destructive operations usually need a confirmation parameter, for example
+  `DELETE /api/v1/servers/{id}?confirm=<server name>` or `?confirm=true`;
+  without it they answer `400`.
+- Responses carry `Cache-Control: no-store`.
+
+## Lists, paging and filters
+
+There are two paging styles, depending on the endpoint:
+
+- **Offset paging** (`limit`, `offset`) with a `total` in the response, for
+  history and users. Example:
+
+  ```text
+  GET /api/v1/history?server_id=1&from=1764547200000&to=1767225600000&method=transcode&limit=50&offset=100
+  → {"total": 812, "limit": 50, "offset": 100, "items": [...]}
+  ```
+
+  History filters: `server_id`, `user_id`, `from` / `to` (start time, Unix
+  ms), `provider`, `method`, `type`, `outcome`, `q` (text search, at most 100
+  characters), `include_active=1`; `sort=started_asc` or `watched_desc`
+  (default newest first). `limit` is 1–500 (default 50).
+  `GET /api/v1/history/export?format=csv|json` takes the same filters.
+
+- **Keyset paging** (`before`, `limit`) for logs and timelines that grow at
+  the top: results are newest first, and the next page is requested with
+  `before=<id of the last item>`. Examples:
+
+  ```text
+  GET /api/v1/audit?limit=100&before=5120             → {"entries": [...]}
+  GET /api/v1/incidents?status=resolved&before=88     → {"incidents": [...]}
+  GET /api/v1/notifications/deliveries?status=failed  → {"deliveries": [...]}
+  GET /api/v1/rules/log?rule_id=3&before=900          → {"entries": [...]}
+  ```
+
+Each list names its own array (`items`, `entries`, `incidents`, ...). Limits
+outside the allowed range are clamped and unparsable numbers fall back to the
+default rather than failing. Statistics endpoints take `from`, `to` (default
+the last 30 days, at most 5 years), `server_id` and `tz` (an IANA time zone
+such as `Europe/Berlin`).
+
+There is no general `sort`/`order` parameter; where an endpoint supports
+sorting, it is listed in its summary in the OpenAPI document.
+
+## Errors
+
+Errors are JSON with an HTTP status:
+
+```json
+{"error": {"code": "forbidden", "message": "You do not have permission to do this.", "hint": "settings.manage"}}
+```
+
+`hint` is optional. For permission errors it names the missing permission.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `bad_request` | 400 | Invalid input; `message` says what |
+| `unauthenticated` | 401 | No valid session or token |
+| `mfa_required` | 401 | Sign-in waits for a two-factor code |
+| `invalid_credentials` | 401 | Wrong user name or password |
+| `invalid_code` | 401 | Wrong two-factor or recovery code |
+| `forbidden` | 403 | Missing permission or outside the account's servers |
+| `csrf` | 403 | Missing or wrong `X-CSRF-Token` on a cookie request |
+| `not_found` | 404 | No such item, or an unknown `/api/` path |
+| `busy`, `conflict`, `unsupported`, `setup_done` | 409 | The operation cannot run now, or is not supported by that server |
+| `confirmation_required` | 409 | A retention change would delete data; the body also has `changes` |
+| `preview_changed` | 409 | A history deletion no longer matches its preview; the body also has `preview` |
+| `too_large` | 413 | Upload or agent report over its limit |
+| `unsupported_media_type` | 415 | Body is not JSON |
+| `connection_failed` | 422 | Adding a server failed its connection test; the body also has `test` |
+| `locked` | 423 | Account locked after failed sign-ins |
+| `rate_limited` | 429 | See [Rate limits](#rate-limits) |
+| `internal` | 500 | Unexpected error; details are in the server log |
+| `provider_error`, `provider_<kind>` | 502 | The media server failed the request |
+| `unavailable` | 503 | The feature is not running |
+
+Exceptions: `/healthz`, `/metrics` and cross-origin rejections answer in
+plain text.
+
+## Rate limits
+
+There is no general request limit. These endpoints are limited per window of
+one minute:
+
+| What | Limit |
+|---|---|
+| Sign-in, first-run setup and two-factor codes (shared) | 10 per client address |
+| `GET /api/v1/public/status` | 120 per client address |
+| `GET /metrics` | 120 per client address |
+| Notification channel test | 6 per channel |
+| Integration test and check | 30 per account |
+| Report "send now" | 3 per report |
+| Rule test | 20 per account |
+| Agent enrollment | 10 per client address |
+| Agent requests | 120 per agent |
+| Failed agent authentication | 30 per client address |
+
+Each diagnostics endpoint test can run at most once every 30 seconds. A
+limited request gets `429 rate_limited` with a `Retry-After` header in
+seconds (the diagnostics cooldown answers `429` without one). No
+`X-RateLimit-*` headers are sent. The client address is taken from
+`X-Forwarded-For` only for [trusted proxies](reverse-proxy.md).
+
+## Live events (SSE)
+
+`GET /api/v1/stream` is a Server-Sent Events stream. It needs
+`activity.view` or `notifications.view` and works with a session or an API
+token:
+
+```sh
+curl -N -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/stream
+```
+
+- The stream starts with `retry: 3000`, then one `sessions` event per server
+  you can see, carrying that server's current snapshot.
+- Later events have the form
+  `event: <topic>` / `data: {"server_id": 1, "at": <ms>, "data": {...}}`.
+- A comment line `: keepalive` is sent every 25 seconds.
+- Events have no `id`, and `Last-Event-ID` is not used: after reconnecting
+  you receive fresh `sessions` snapshots, not the events you missed. Use the
+  REST endpoints to catch up on history.
+- Every minute the server re-checks the session or token and closes the
+  stream if it was revoked or lost both permissions; other permission
+  changes apply at the next connection.
+
+| Topic | Sent when | Needs |
+|---|---|---|
+| `sessions` | A server's live session snapshot changes | `activity.view` |
+| `play.started`, `play.stopped`, `play.paused`, `play.resumed` | A play changes state | `activity.view` |
+| `server.status`, `server.changed`, `server.tls` | A server goes online or offline, is edited, or its certificate is checked | `activity.view` |
+| `user.new`, `device.new` | A user or device is seen for the first time | `activity.view` |
+| `incident` | An incident opens, changes or resolves | `activity.view` |
+| `availability.observation`, `agent.status`, `probe.result`, `probe.status` | Infrastructure events ([agent.md](agent.md#events)) | `activity.view` |
+| `integration.status` | An integration's state changes | `activity.view` |
+| `notification` | A new in-app notification | `notifications.view` |
+
+Events that belong to a server are only sent to accounts that may see that
+server. Events without a server (`incident`, `integration.status`, some
+infrastructure events) go to every account with the permission. IP addresses
+in session snapshots are hidden or masked for accounts without
+`users.view_ip`.
+
+Behind a reverse proxy, the stream must not be buffered; see
+[reverse-proxy.md](reverse-proxy.md).
+
+## Endpoints without sign-in
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /healthz` | `200 ok` or `503 database unavailable` (plain text), for health checks |
+| `GET /api/v1/health` | `{"status": "ok" \| "degraded", "version": "..."}` |
+| `GET /api/v1/setup/status` | Whether first-run setup is needed, and the version |
+| `POST /api/v1/setup/admin` | Create the first administrator; only while no account exists |
+| `POST /api/v1/auth/login`, `/logout`, `/totp/verify` | Sign-in |
+| `GET /api/v1/public/status` | The public status page, only when enabled ([incidents.md](incidents.md#public-status-page)) |
+| `GET /metrics` | Prometheus metrics, only when enabled; normally needs a token with `metrics.view` ([prometheus.md](prometheus.md)) |
+| `/api/v1/agent/*` | Agent enrollment and reports; authenticated with agent credentials, not sessions or API tokens ([agent.md](agent.md)) |
+
+## Versioning
+
+The API is versioned by its path prefix, `/api/v1`. Waywatch is pre-release
+and follows [Semantic Versioning](https://semver.org/); while the version is
+below 1.0, endpoints and fields may still change between releases, and the
+changelog lists such changes. The OpenAPI document of your running version is
+always the authoritative description. The JSON history export carries its own
+format identifier (`waywatch.history.v1`).
