@@ -37,6 +37,8 @@ export interface Agent {
 	os: string;
 	arch: string;
 	capabilities: AgentCapability[] | null;
+	/** Media server the agent is linked to for alert routing, or null. */
+	server_id: number | null;
 }
 
 export interface AgentWithLatest extends Agent {
@@ -48,6 +50,10 @@ export interface AgentDetail {
 	agent: Agent;
 	latest_at: number;
 	latest: LatestValue[] | null;
+	/** Servers the agent can be linked to. */
+	servers?: { id: number; name: string }[];
+	/** Name of the linked server ('' when not linked or not visible). */
+	server_name?: string;
 }
 
 export interface Enrollment {

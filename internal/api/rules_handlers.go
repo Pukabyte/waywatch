@@ -16,7 +16,7 @@ import (
 // need streams.message / streams.terminate; that is checked per rule.
 func (s *Server) ruleRoutes() []route {
 	return []route{
-		{"GET", "/api/v1/rules/catalog", "Rules", "Conditions with parameters, filters and allowed actions; per-server action support; enforcement settings", false, P(auth.PermRulesView), s.rulesCatalog},
+		{"GET", "/api/v1/rules/catalog", "Rules", "Conditions with parameters, filters and allowed actions; per-server action support; enforcement settings; agents and probe checks rules can be limited to", false, P(auth.PermRulesView), s.rulesCatalog},
 		{"GET", "/api/v1/rules", "Rules", "List automated rules", false, P(auth.PermRulesView), s.listRules},
 		{"POST", "/api/v1/rules", "Rules", "Create an automated rule (dry-run unless dry_run is false; enforce needs the stream permissions)", false, P(auth.PermRulesManage), s.createRule},
 		{"GET", "/api/v1/rules/log", "Rules", "Rule activity log, newest first (rule_id, status, before, limit)", false, P(auth.PermRulesView), s.listRuleLog},
@@ -111,12 +111,20 @@ func (s *Server) rulesCatalog(w http.ResponseWriter, r *http.Request) error {
 		row.Stop, row.StopReason = rules.ServerSupport(st, rules.ActStop)
 		support = append(support, row)
 	}
-	return ok(w, map[string]any{
+	out := map[string]any{
 		"conditions":      rules.Conditions(),
 		"servers":         support,
 		"settings":        eng.Settings(),
 		"max_replay_days": rules.MaxReplayDays,
-	})
+	}
+	if infraTargetsAllowed(p) {
+		agents, checks, err := s.infraTargetsFor(r)
+		if err != nil {
+			return err
+		}
+		out["agents"], out["checks"] = agents, checks
+	}
+	return ok(w, out)
 }
 
 func (s *Server) listRules(w http.ResponseWriter, r *http.Request) error {
@@ -184,6 +192,22 @@ func (s *Server) prepareRule(r *http.Request, in rules.RuleInput) (*rules.Rule, 
 	for _, id := range rule.Filters.ServerIDs {
 		if _, err := s.Servers.Get(r.Context(), id); err != nil {
 			return nil, badRequest(fmt.Sprintf("server %d does not exist", id))
+		}
+	}
+	for _, id := range rule.Filters.AgentIDs {
+		if s.Infra == nil {
+			return nil, badRequest("infrastructure monitoring is not running")
+		}
+		if _, err := s.Infra.GetAgent(r.Context(), id); err != nil {
+			return nil, badRequest(fmt.Sprintf("agent %d does not exist", id))
+		}
+	}
+	for _, id := range rule.Filters.CheckIDs {
+		if s.Infra == nil {
+			return nil, badRequest("infrastructure monitoring is not running")
+		}
+		if _, err := s.Infra.GetCheck(r.Context(), id); err != nil {
+			return nil, badRequest(fmt.Sprintf("probe check %d does not exist", id))
 		}
 	}
 	if rule.Enforce {

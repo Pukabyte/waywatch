@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -29,7 +30,21 @@ func TestNormalizeDefaultsAreSafe(t *testing.T) {
 	}
 }
 
+// registerPlaceholder registers an unavailable condition for the duration
+// of a test.
+func registerPlaceholder(t *testing.T, kind ConditionKind) {
+	t.Helper()
+	Register(ConditionDef{Kind: kind, Name: "Test placeholder", Category: "infrastructure", Reason: "Not available in this test."})
+	t.Cleanup(func() {
+		regMu.Lock()
+		delete(registry, kind)
+		regOrder = slices.DeleteFunc(regOrder, func(k ConditionKind) bool { return k == kind })
+		regMu.Unlock()
+	})
+}
+
 func TestNormalizeRejects(t *testing.T) {
+	registerPlaceholder(t, "test_unavailable")
 	cases := []struct {
 		name string
 		in   RuleInput
@@ -37,7 +52,7 @@ func TestNormalizeRejects(t *testing.T) {
 	}{
 		{"no name", RuleInput{Condition: CondConcurrentStreams, Actions: notifyAction}, "name"},
 		{"unknown condition", RuleInput{Name: "x", Condition: "nope", Actions: notifyAction}, "unknown condition"},
-		{"unavailable condition", RuleInput{Name: "x", Condition: "host_cpu", Actions: notifyAction}, "not available"},
+		{"unavailable condition", RuleInput{Name: "x", Condition: "test_unavailable", Actions: notifyAction}, "not available"},
 		{"no actions", RuleInput{Name: "x", Condition: CondConcurrentStreams}, "at least one action"},
 		{"duplicate action", RuleInput{Name: "x", Condition: CondConcurrentStreams, Actions: append(notifyAction, notifyAction...)}, "twice"},
 		{"notify without channels", RuleInput{Name: "x", Condition: CondConcurrentStreams, Actions: []Action{{Kind: ActNotify}}}, "channels"},
@@ -359,15 +374,13 @@ func TestRegistry(t *testing.T) {
 	}
 	// An available condition replaces its placeholder; a second available
 	// registration panics.
-	prev, _ := Lookup("probe_failures")
-	t.Cleanup(func() {
-		regMu.Lock()
-		registry["probe_failures"] = prev
-		regMu.Unlock()
-	})
-	Register(ConditionDef{Kind: "probe_failures", Name: "Probe failures", Available: true, Actions: []ActionKind{ActNotify},
+	registerPlaceholder(t, "test_placeholder")
+	if d, _ := Lookup("test_placeholder"); d.Available {
+		t.Fatal("placeholder registered as available")
+	}
+	Register(ConditionDef{Kind: "test_placeholder", Name: "Test", Available: true, Actions: []ActionKind{ActNotify},
 		Evaluate: func(*Rule, *World) []Match { return nil }})
-	if d, _ := Lookup("probe_failures"); !d.Available {
+	if d, _ := Lookup("test_placeholder"); !d.Available {
 		t.Fatal("placeholder not replaced")
 	}
 	defer func() {

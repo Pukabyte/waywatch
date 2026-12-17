@@ -40,7 +40,15 @@ func queryInt(r *http.Request, name string) int64 {
 }
 
 func (s *Server) notifTriggers(w http.ResponseWriter, r *http.Request) error {
-	return ok(w, map[string]any{"triggers": notify.Triggers(), "template_functions": notify.FuncNames})
+	out := map[string]any{"triggers": notify.Triggers(), "template_functions": notify.FuncNames}
+	if infraTargetsAllowed(principal(r)) {
+		agents, checks, err := s.infraTargetsFor(r)
+		if err != nil {
+			return err
+		}
+		out["agents"], out["checks"] = agents, checks
+	}
+	return ok(w, out)
 }
 
 func (s *Server) notifKinds(w http.ResponseWriter, r *http.Request) error {

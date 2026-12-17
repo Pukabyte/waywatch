@@ -100,6 +100,11 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 		"Evaluated against the sessions playing right now. Hold time and cooldown are not applied in a test.",
 		"Nothing was sent or changed. Actions show what the rule would do with the current settings.",
 	}}
+	if isInfraCondition(r.Condition) {
+		if err := e.testInfraWorld(ctx, r, w, res); err != nil {
+			return nil, err
+		}
+	}
 	if def.Hold && r.HoldSeconds > 0 {
 		res.Notes = append(res.Notes, fmt.Sprintf("When live, a match must last %s before the rule acts.", minutes(time.Duration(r.HoldSeconds)*time.Second)))
 	}
@@ -391,5 +396,29 @@ func replayChecks(ctx context.Context, db *database.DB, r *Rule, def *ConditionD
 		}
 		record(tr.step(r, def.Evaluate(r, &World{Now: t, Servers: states}), t))
 	}
+	return nil
+}
+
+// testInfraWorld loads the stored infrastructure state for a test and
+// replaces the session-based notes.
+func (e *Engine) testInfraWorld(ctx context.Context, r *Rule, w *World, res *TestResult) error {
+	res.Scanned = 0
+	if e.infra == nil {
+		res.Notes = []string{"Infrastructure monitoring is not running, so there is nothing to evaluate."}
+		return nil
+	}
+	hosts, probes, err := loadInfra(ctx, e.infra)
+	if err != nil {
+		return err
+	}
+	w.Hosts, w.Probes = hosts, probes
+	if r.Condition == CondProbeFailures {
+		res.Scanned = len(probes)
+		res.Notes = []string{"Evaluated against the current status of every probe check. Hold time and cooldown are not applied in a test."}
+	} else {
+		res.Scanned = len(w.hosts(r))
+		res.Notes = []string{"Evaluated against the latest sample of every agent that reported within its last three report intervals. Hold time and cooldown are not applied in a test."}
+	}
+	res.Notes = append(res.Notes, "Nothing was sent or changed. Actions show what the rule would do with the current settings.")
 	return nil
 }

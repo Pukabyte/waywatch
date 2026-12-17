@@ -74,6 +74,10 @@ type World struct {
 	Transcoded []Session
 	// Persons maps "<server id>:<user id>" to a linked person.
 	Persons map[string]Person
+	// Hosts are the latest samples of monitoring agents, by agent id.
+	Hosts map[int64]*HostState
+	// Probes are the current statuses of probe checks, by check id.
+	Probes map[int64]*ProbeState
 }
 
 func (w *World) person(serverID int64, userID string) (Person, bool) {

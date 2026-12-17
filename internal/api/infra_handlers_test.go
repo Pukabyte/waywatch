@@ -405,3 +405,61 @@ func TestAgentEndpointsRateLimitBadCredentials(t *testing.T) {
 		t.Fatal("repeated bad credentials were never rate limited")
 	}
 }
+
+func TestAgentServerLinkAndRuleTargets(t *testing.T) {
+	e, _ := newInfraEnv(t)
+	admin := e.admin()
+	for _, q := range []string{
+		`INSERT INTO servers(id,name,provider,url,credential_enc,capabilities,status,created_at,updated_at) VALUES(1,'Home','jellyfin','http://192.0.2.1',x'00','{}','online',0,0)`,
+		`INSERT INTO servers(id,name,provider,url,credential_enc,capabilities,status,created_at,updated_at) VALUES(2,'Cabin','emby','http://192.0.2.2',x'00','{}','online',0,0)`,
+	} {
+		if _, err := e.db.W.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	linked := enrollAgent(t, e, admin, []string{"metrics"}, "Home")
+	enrollAgent(t, e, admin, []string{"metrics"}, "Elsewhere")
+	path := fmt.Sprintf("/api/v1/agents/%d", linked.AgentID)
+
+	if code := admin.do("PATCH", path, map[string]any{"server_id": 99}, nil); code != 400 {
+		t.Fatalf("unknown server accepted: %d", code)
+	}
+	var a infra.Agent
+	if code := admin.do("PATCH", path, map[string]any{"server_id": 1}, &a); code != 200 || a.ServerID == nil || *a.ServerID != 1 {
+		t.Fatalf("link: %d %+v", code, a.ServerID)
+	}
+	// Absent keeps the link; null removes it.
+	if code := admin.do("PATCH", path, map[string]any{"location": "Rack"}, &a); code != 200 || a.ServerID == nil {
+		t.Fatalf("absent server_id cleared the link: %d %+v", code, a.ServerID)
+	}
+	var detail struct {
+		ServerName string `json:"server_name"`
+		Servers    []struct{ ID int64 }
+	}
+	if code := admin.do("GET", path, nil, &detail); code != 200 || detail.ServerName != "Home" || len(detail.Servers) != 2 {
+		t.Fatalf("detail: %d %+v", code, detail)
+	}
+
+	var meta struct {
+		Agents []infraTarget `json:"agents"`
+		Checks []infraTarget `json:"checks"`
+	}
+	if code := admin.do("GET", "/api/v1/notifications/triggers", nil, &meta); code != 200 || len(meta.Agents) != 2 || meta.Checks == nil {
+		t.Fatalf("admin targets: %d %+v", code, meta)
+	}
+	// A notification manager limited to the Home server only sees the
+	// agent linked to it.
+	scoped := e.account(admin, "homeonly", "admin", []int64{1})
+	meta.Agents = nil
+	if code := scoped.do("GET", "/api/v1/notifications/triggers", nil, &meta); code != 200 || len(meta.Agents) != 1 || meta.Agents[0].ID != linked.AgentID {
+		t.Fatalf("scoped targets: %d %+v", code, meta.Agents)
+	}
+
+	if code := admin.do("PATCH", path, map[string]any{"server_id": nil}, &a); code != 200 || a.ServerID != nil {
+		t.Fatalf("unlink: %d %+v", code, a.ServerID)
+	}
+	meta.Agents = nil
+	if code := scoped.do("GET", "/api/v1/notifications/triggers", nil, &meta); code != 200 || len(meta.Agents) != 0 {
+		t.Fatalf("scoped targets after unlink: %d %+v", code, meta.Agents)
+	}
+}
