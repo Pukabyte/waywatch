@@ -29,22 +29,59 @@ type DestPolicy struct {
 // ErrDestinationBlocked is returned when the policy rejects an address.
 var ErrDestinationBlocked = errors.New("destination address is not allowed")
 
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+var (
+	cgnat       = netip.MustParsePrefix("100.64.0.0/10")
+	thisNetwork = netip.MustParsePrefix("0.0.0.0/8") // "this host"; 0.0.0.0 reaches the local machine on Linux
+	broadcast   = netip.MustParseAddr("255.255.255.255")
+	// IPv6 ranges that carry an IPv4 address. A gateway (NAT64) or relay
+	// (6to4) turns them into IPv4 traffic, so the embedded address must pass
+	// the policy too: 64:ff9b::a9fe:a9fe is 169.254.169.254 on an IPv6-only
+	// network with NAT64.
+	nat64      = netip.MustParsePrefix("64:ff9b::/96")   // RFC 6052 well-known prefix
+	nat64Local = netip.MustParsePrefix("64:ff9b:1::/48") // RFC 8215 local-use prefix
+	sixToFour  = netip.MustParsePrefix("2002::/16")      // RFC 3056
+	v4Compat   = netip.MustParsePrefix("::/96")          // deprecated IPv4-compatible addresses
+	siteLocal  = netip.MustParsePrefix("fec0::/10")      // deprecated site-local, treated as private
+)
+
+// embeddedIPv4 returns the IPv4 address carried by a NAT64, 6to4 or
+// IPv4-compatible IPv6 address.
+func embeddedIPv4(ip netip.Addr) (netip.Addr, bool) {
+	if !ip.Is6() {
+		return netip.Addr{}, false
+	}
+	b := ip.As16()
+	switch {
+	case nat64.Contains(ip), v4Compat.Contains(ip) && !ip.IsUnspecified() && !ip.IsLoopback():
+		return netip.AddrFrom4([4]byte{b[12], b[13], b[14], b[15]}), true
+	case sixToFour.Contains(ip):
+		return netip.AddrFrom4([4]byte{b[2], b[3], b[4], b[5]}), true
+	}
+	return netip.Addr{}, false
+}
 
 // Check validates one IP address against the policy. Link-local (which
-// includes cloud metadata services such as 169.254.169.254), multicast and
-// unspecified addresses are always refused.
+// includes cloud metadata services such as 169.254.169.254), multicast,
+// broadcast and unspecified addresses are always refused, including when
+// they are embedded in an IPv6 translation address.
 func (p DestPolicy) Check(ip netip.Addr) error {
 	ip = ip.Unmap()
+	if v4, ok := embeddedIPv4(ip); ok {
+		if err := p.Check(v4); err != nil {
+			return fmt.Errorf("%w (embedded in %s)", err, ip)
+		}
+	}
 	switch {
 	case !ip.IsValid(), ip.IsUnspecified(), ip.IsMulticast(), ip.IsLinkLocalUnicast(),
-		ip.IsLinkLocalMulticast(), ip.IsInterfaceLocalMulticast():
+		ip.IsLinkLocalMulticast(), ip.IsInterfaceLocalMulticast(), thisNetwork.Contains(ip), ip == broadcast:
 		return fmt.Errorf("%w: %s", ErrDestinationBlocked, ip)
 	case ip.IsLoopback():
 		if !p.AllowLoopback {
 			return fmt.Errorf("%w: loopback %s", ErrDestinationBlocked, ip)
 		}
-	case ip.IsPrivate(), cgnat.Contains(ip):
+	case ip.IsPrivate(), cgnat.Contains(ip), siteLocal.Contains(ip), nat64Local.Contains(ip):
+		// The local-use NAT64 prefix maps to addresses chosen by the
+		// network operator, so it is treated as private as a whole.
 		if !p.AllowPrivate {
 			return fmt.Errorf("%w: private %s", ErrDestinationBlocked, ip)
 		}

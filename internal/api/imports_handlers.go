@@ -116,7 +116,47 @@ func (s *Server) listImports(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	p := principal(r)
+	if p.ServerScope != nil {
+		out := []*imports.Import{}
+		for _, imp := range list {
+			// The list omits targets; load them for the visibility check.
+			if full, err := s.Imports.Get(r.Context(), imp.ID); err == nil && importVisible(p, full) {
+				imp.Targets = full.Targets
+				out = append(out, imp)
+			}
+		}
+		list = out
+	}
 	return ok(w, map[string]any{"items": list})
+}
+
+// importVisible reports whether the caller may see and act on an import.
+// Uploads are not tied to a server until they are mapped, so accounts
+// restricted to specific servers only see imports they created, and only
+// while the source server, the mapped targets and the servers written to
+// all lie within their scope.
+func importVisible(p *auth.Principal, imp *imports.Import) bool {
+	if p.ServerScope == nil {
+		return true
+	}
+	if imp.CreatedBy != p.Username {
+		return false
+	}
+	if imp.SourceServerID != nil && !p.CanServer(*imp.SourceServerID) {
+		return false
+	}
+	for _, d := range imp.Mapping.Servers {
+		if d.TargetServerID != nil && !p.CanServer(*d.TargetServerID) {
+			return false
+		}
+	}
+	for _, id := range imp.Targets {
+		if !p.CanServer(id) {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Server) uploadImport(w http.ResponseWriter, r *http.Request) error {
@@ -165,11 +205,25 @@ func (s *Server) pullImport(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// importID returns the {id} of an import the caller may see.
 func (s *Server) importID(r *http.Request) (int64, error) {
 	if err := s.importsReady(); err != nil {
 		return 0, err
 	}
-	return pathID(r, "id")
+	id, err := pathID(r, "id")
+	if err != nil {
+		return 0, err
+	}
+	if p := principal(r); p.ServerScope != nil {
+		imp, err := s.Imports.Get(r.Context(), id)
+		if err != nil {
+			return 0, importErr(err)
+		}
+		if !importVisible(p, imp) {
+			return 0, importErr(imports.ErrNotFound)
+		}
+	}
+	return id, nil
 }
 
 func (s *Server) getImport(w http.ResponseWriter, r *http.Request) error {

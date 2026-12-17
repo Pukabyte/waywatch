@@ -47,6 +47,11 @@ func (s *Server) metricsEndpoint(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "forbidden: the token lacks the metrics.view permission", http.StatusForbidden)
 			return
 		}
+		// The exposition covers every server; it cannot be narrowed to a scope.
+		if p.ServerScope != nil {
+			http.Error(w, "forbidden: accounts restricted to specific servers cannot scrape metrics for every server", http.StatusForbidden)
+			return
+		}
 	}
 	var buf bytes.Buffer
 	if err := s.Metrics.Write(r.Context(), &buf); err != nil {

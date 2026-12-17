@@ -329,12 +329,16 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
+		// Every text column goes through csvSafe: besides names and titles,
+		// codecs, decisions and reasons come from the media server or from
+		// an imported file, so none of them can be trusted not to start with
+		// a formula character. The importer undoes the guard on every column.
 		_ = cw.Write([]string{
-			fmt.Sprint(h.ID), csvSafe(h.ServerName), h.Provider, csvSafe(h.UserName), h.ItemType, csvSafe(h.Title), csvSafe(h.SeriesTitle),
-			optInt(h.SeasonNumber), optInt(h.EpisodeNumber), optInt(h.Year), csvSafe(h.Client), csvSafe(h.DeviceName), h.IPAddress,
+			fmt.Sprint(h.ID), csvSafe(h.ServerName), csvSafe(h.Provider), csvSafe(h.UserName), csvSafe(h.ItemType), csvSafe(h.Title), csvSafe(h.SeriesTitle),
+			optInt(h.SeasonNumber), optInt(h.EpisodeNumber), optInt(h.Year), csvSafe(h.Client), csvSafe(h.DeviceName), csvSafe(h.IPAddress),
 			isoMS(&h.StartedAt), isoMS(h.StoppedAt), optSec(h.DurationMS), fmt.Sprint(h.WatchedMS / 1000), fmt.Sprint(h.PausedMS / 1000),
-			optFloat(h.CompletionPct), h.PlayMethod, h.VideoDecision, h.AudioDecision, string(h.TranscodeReasons), h.SourceResolution,
-			h.StreamResolution, h.SourceVideoCodec, h.StreamVideoCodec, optInt(h.EstBytes), optStr(h.Outcome), h.EndReason, h.Source,
+			optFloat(h.CompletionPct), csvSafe(h.PlayMethod), csvSafe(h.VideoDecision), csvSafe(h.AudioDecision), csvSafe(string(h.TranscodeReasons)), csvSafe(h.SourceResolution),
+			csvSafe(h.StreamResolution), csvSafe(h.SourceVideoCodec), csvSafe(h.StreamVideoCodec), optInt(h.EstBytes), csvSafe(optStr(h.Outcome)), csvSafe(h.EndReason), csvSafe(h.Source),
 		})
 	}
 	cw.Flush()

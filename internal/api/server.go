@@ -204,6 +204,10 @@ func (s *Server) authed(h handlerFunc, perms ...auth.Permission) http.Handler {
 				writeError(w, http.StatusForbidden, "forbidden", "You do not have permission to do this.", string(perm))
 				return
 			}
+			if globalOnly(perm) && p.ServerScope != nil {
+				writeError(w, http.StatusForbidden, "forbidden", "Accounts restricted to specific servers cannot do this: it affects every server.", string(perm))
+				return
+			}
 		}
 		r = r.WithContext(context.WithValue(r.Context(), principalKey, p))
 		s.run(w, r, h)
@@ -400,6 +404,7 @@ func newRateLimiter(limit int, per time.Duration) *rateLimiter {
 // allow records a hit and reports whether it is within the limit, plus the
 // time until the window resets.
 func (l *rateLimiter) allow(key string) (bool, time.Duration) {
+	key = limiterKey(key)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()

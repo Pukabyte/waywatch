@@ -319,10 +319,39 @@ func (s *Server) probeViews(r *http.Request, checks []infra.ProbeCheck) ([]probe
 	return out, servers, nil
 }
 
+// probeVisible hides checks tied to a media server outside the caller's
+// scope; checks without a server are global infrastructure.
+func probeVisible(p *auth.Principal, c infra.ProbeCheck) bool {
+	return c.ServerID == nil || p.CanServer(*c.ServerID)
+}
+
+// visibleProbe loads the {id} check if the caller may see it.
+func (s *Server) visibleProbe(r *http.Request) (infra.ProbeCheck, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return infra.ProbeCheck{}, err
+	}
+	c, err := s.Infra.GetCheck(r.Context(), id)
+	if err == nil && !probeVisible(principal(r), c) {
+		err = infra.ErrNotFound
+	}
+	if err != nil {
+		return infra.ProbeCheck{}, infraErr(err)
+	}
+	return c, nil
+}
+
 func (s *Server) listProbes(w http.ResponseWriter, r *http.Request) error {
-	checks, err := s.Infra.ListChecks(r.Context())
+	all, err := s.Infra.ListChecks(r.Context())
 	if err != nil {
 		return err
+	}
+	p := principal(r)
+	checks := make([]infra.ProbeCheck, 0, len(all))
+	for _, c := range all {
+		if probeVisible(p, c) {
+			checks = append(checks, c)
+		}
 	}
 	views, servers, err := s.probeViews(r, checks)
 	if err != nil {
@@ -332,13 +361,9 @@ func (s *Server) listProbes(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) getProbe(w http.ResponseWriter, r *http.Request) error {
-	id, err := pathID(r, "id")
+	c, err := s.visibleProbe(r)
 	if err != nil {
 		return err
-	}
-	c, err := s.Infra.GetCheck(r.Context(), id)
-	if err != nil {
-		return infraErr(err)
 	}
 	views, _, err := s.probeViews(r, []infra.ProbeCheck{c})
 	if err != nil {
@@ -407,11 +432,11 @@ func (s *Server) deleteProbe(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) probeResults(w http.ResponseWriter, r *http.Request) error {
-	id, err := pathID(r, "id")
+	c, err := s.visibleProbe(r)
 	if err != nil {
 		return err
 	}
-	list, err := s.Infra.ListResults(r.Context(), id, infraQueryInt(r, "agent_id"), infraQueryInt(r, "from"), infraQueryInt(r, "to"), int(infraQueryInt(r, "limit")))
+	list, err := s.Infra.ListResults(r.Context(), c.ID, infraQueryInt(r, "agent_id"), infraQueryInt(r, "from"), infraQueryInt(r, "to"), int(infraQueryInt(r, "limit")))
 	if err != nil {
 		return infraErr(err)
 	}
@@ -489,6 +514,7 @@ func (s *Server) agentEnroll(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	s.Log.Info("agent enrolled", "agent_id", resp.AgentID, "name", resp.Name, "ip", ip)
+	auth.Audit(r.Context(), s.DB, nil, ip, "infra.agent_enrolled", resp.Name, map[string]any{"agent_id": resp.AgentID, "roles": resp.Roles})
 	writeJSON(w, http.StatusCreated, resp)
 	return nil
 }
