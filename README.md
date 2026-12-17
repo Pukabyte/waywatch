@@ -119,11 +119,12 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | History import (Playback Reporting, Silo history, Jellystat v1, Waywatch export, mapped CSV; [docs/imports.md](docs/imports.md)) | Implemented, tested against source-derived fixtures; **live verification pending** |
 | Streaming diagnostics and bounded endpoint tests ([docs/diagnostics.md](docs/diagnostics.md)) | Implemented, tested |
 | Incidents, uptime, maintenance windows, opt-in public status page ([docs/incidents.md](docs/incidents.md)) | Implemented, tested |
-| Monitoring agent (`waywatch-agent`) and remote probes ([docs/agent.md](docs/agent.md)) | Implemented; Linux, Windows and partial macOS metrics; run end to end on Windows only; Linux GPU/container collectors tested with fixtures; **agent image build not yet verified** |
+| Monitoring agent (`waywatch-agent`) and remote probes ([docs/agent.md](docs/agent.md)) | Implemented; Linux, Windows and partial macOS metrics; run end to end on Windows only; Linux GPU/container collectors tested with fixtures; the agent image is built in CI but **has not been run on a real host** |
 | Automated rules with dry run and opt-in enforcement ([docs/rules.md](docs/rules.md)) | Implemented, tested; stream stop/message only tested against a fake controller |
 | Prometheus metrics, opt-in ([docs/prometheus.md](docs/prometheus.md)) | Implemented, tested |
 | External integrations (Sonarr, Radarr, Lidarr, Prowlarr, Seerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma, Cloudflare Tunnel; [docs/integrations.md](docs/integrations.md)) | Implemented from published API docs; **not yet verified against live instances** |
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
+| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine; **not measured on Linux or in a container**; some year-long and filtered queries still exceed 200 ms at 1M plays |
 | Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
 ## Documentation
@@ -132,7 +133,7 @@ Start at the [documentation index](docs/README.md).
 
 - Running Waywatch: [Installation](docs/installation.md) · [Reverse proxy](docs/reverse-proxy.md) · [Configuration reference](docs/configuration.md) · [Upgrading, backups and restore](docs/upgrading.md) · [Troubleshooting](docs/troubleshooting.md)
 - Features: [Overview dashboard](docs/dashboard.md) · [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md) · [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md) · [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md) · [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
-- Reference: [Capability matrix](docs/capability-matrix.md) · [Metric definitions](docs/metrics.md) · [REST API](docs/api.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md)
+- Reference: [Capability matrix](docs/capability-matrix.md) · [Metric definitions](docs/metrics.md) · [REST API](docs/api.md) · [Performance](docs/performance.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md)
 - Security: [Security policy](SECURITY.md) · [Security audit](docs/security-audit.md)
 - Research: [Jellyfin](docs/research/jellyfin-api.md), [Emby](docs/research/emby-api.md), [Silo](docs/research/silo-api.md), [competitors](docs/research/competitors.md), [import formats](docs/research/import-formats.md)
 - [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

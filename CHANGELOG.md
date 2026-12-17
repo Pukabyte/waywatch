@@ -44,6 +44,7 @@ All notable changes are documented here. The project follows
 - Customizable overview: each account can add, remove, reorder, resize and configure widgets, from the keyboard or by touch; administrators can set a default layout.
 - `waywatch recover-account <username> [--remove-2fa]`: an offline command that sets a new random password, clears a lockout and ends the account's sessions, for accounts that can no longer sign in.
 - Operator documentation: installation, reverse proxy, configuration reference, upgrading and restore, troubleshooting and a REST API guide, with an index at `docs/README.md`.
+- `make bench` and `make loadtest`, with a synthetic data generator (`scripts/benchgen`) and a load test tool (`scripts/loadtest`); measured results in `docs/performance.md`.
 - Fuzz targets for the Prometheus text parser, probe check validation, the notification template sandbox, server URL validation and the outbound destination policy.
 
 ### Security
@@ -64,6 +65,9 @@ An internal audit is written up in [docs/security-audit.md](docs/security-audit.
 - Low-contrast helper text in selected option cards, and inline links that relied on colour alone.
 
 ### Changed
+- Faster peak concurrency, history, statistics, user list, reports and `/metrics` on large histories (new indexes in migration 0014; on a 1M-play test database the database file grows by about 14%).
+- Polls write session updates about three times faster.
+- Lower idle memory: no password hash runs at startup, and the memory used by a password hash is released after each sign-in.
 - Server reachability checks older than 90 days are now pruned automatically.
 - Report run history, transcoder samples, endpoint test results, resolved incidents, maintenance windows, daily uptime history, host metrics, remote probe results, the rule activity log and unfinished imports are listed with the other data retention policies.
 - In-app notifications that are not tied to a server (other than test messages) are shown only to accounts without a server restriction.

@@ -36,6 +36,8 @@
 - [REST API](api.md): authentication, permissions, paging, errors, live
   events
 - [Architecture](architecture.md)
+- [Performance](performance.md): measured results, benchmarks and the load
+  test tool
 - [Security audit](security-audit.md): what was reviewed, findings and
   accepted risks
 - [Development](development.md): running locally, tests, migrations,

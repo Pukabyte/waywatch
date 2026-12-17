@@ -5,6 +5,7 @@ package events
 
 import (
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -42,7 +43,7 @@ type Subscription struct {
 	c       chan Event
 	hub     *Hub
 	filter  func(Event) bool
-	dropped int64
+	dropped atomic.Int64
 }
 
 // Close unsubscribes.
@@ -90,7 +91,7 @@ func (h *Hub) Publish(e Event) {
 		select {
 		case s.c <- e:
 		default:
-			s.dropped++
+			s.dropped.Add(1)
 		}
 	}
 }

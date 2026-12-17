@@ -38,7 +38,7 @@ const (
 	SevProblem = "problem"
 )
 
-// Categories (spec §14 diagnostic categories that Waywatch can evaluate).
+// Categories of diagnostic findings that Waywatch can evaluate.
 const (
 	CatTranscoding   = "transcoding_bottleneck"
 	CatCompatibility = "client_compatibility"

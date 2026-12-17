@@ -367,7 +367,7 @@ runs are within noise. Latencies under load are higher than the single-request
 benchmarks because 8 clients compete for the CPU with 50 pollers and the
 history writes of 500 streams.
 
-## Targets (spec section 29)
+## Targets
 
 For "a standard installation with a small number of connected media
 servers", using the small installation load test, plus the larger runs for
@@ -384,7 +384,7 @@ context. Pass means it met the target on this machine.
 | Standard API responses under 200 ms for common indexed queries | **Pass** at 100k plays; **partial** at 1M | At 100k, history pages (other than the method filter at 83 ms and text search at 131 ms) and 30-day statistics take under 12 ms. At 1M, single requests for history pages, the user list and 30-day statistics take 1.4 to 114 ms; under the 500 stream saturation test their p95 was 82 to 230 ms (two endpoints above 200 ms). Year-long statistics, method/type/outcome filters and text search exceed 200 ms at 1M (see known limits) |
 | Zero external runtime dependencies | **Pass** | One binary with embedded SQLite; the load tests ran it with nothing else but the test fixture |
 
-Larger installations (spec: 50+ servers, 500+ streams, thousands of users,
+Larger installations (50+ servers, 500+ streams, thousands of users,
 millions of plays) were exercised by the large load test above: 50 servers,
 500 streams and 1M plays ran without errors.
 
