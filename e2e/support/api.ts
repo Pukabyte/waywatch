@@ -72,12 +72,13 @@ export class Api {
 		return role.id;
 	}
 
-	async createAccount(username: string, password: string, role: string): Promise<number> {
+	/** Creates an account. serverScope null = every server; a list limits the account to those servers. */
+	async createAccount(username: string, password: string, role: string, serverScope: number[] | null = null): Promise<number> {
 		const { id } = await this.json<{ id: number }>('POST', '/api/v1/accounts', {
 			username,
 			password,
 			role_id: await this.roleId(role),
-			server_scope: []
+			server_scope: serverScope
 		});
 		return id;
 	}
