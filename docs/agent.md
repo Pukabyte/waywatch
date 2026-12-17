@@ -182,8 +182,9 @@ restart).
 
 ## Security model
 
-- **Enrollment tokens** (`wwe_…`) are random, single-use and expire (5 minutes to
-  7 days). Unused tokens are listed on the Agents tab and can be deleted.
+- **Enrollment tokens** (`wwe_…`) are random, single-use and expire (the
+  dialog offers 15 minutes to 7 days; the API accepts 5 minutes to 7 days and
+  defaults to 1 hour). Unused tokens are listed on the Agents tab and can be deleted.
 - **Agent credentials** (`wwa_…`) are per agent. Waywatch stores only a hash.
   A credential can only report that agent's own metrics, fetch its own probe
   assignments and post results for checks assigned to it. It is not a user API
@@ -253,7 +254,7 @@ agent's location.
 | TCP connect | host:port | Connect time | 30 s |
 | Latency | host:port | 1–10 sequential TCP connects 200 ms apart: average, min, max, jitter, failures. TCP instead of ICMP, so no privileges are needed | 30 s |
 | TLS certificate | host[:port] (443) | Handshake, chain verification against the system roots (plus `--probe-ca-file`), days until expiry; fails below a minimum (default 14 days) | 30 s |
-| HTTP range | URL | Requests the first bytes (default 64 KiB, max 8 MiB) with `Range`; requires `206 Partial Content` and a valid `Content-Range`. Players need this to seek | 60 s |
+| HTTP range | URL | Requests the first bytes (64 KiB by default in the form, 1 MiB when the API request leaves the size out, max 8 MiB) with `Range`; requires `206 Partial Content` and a valid `Content-Range`. Players need this to seek | 60 s |
 | Throughput | URL | Downloads with hard caps and reports Mbit/s and which cap stopped it | 15 min |
 
 Latencies are measured with Go's monotonic clock. On Windows it advances in

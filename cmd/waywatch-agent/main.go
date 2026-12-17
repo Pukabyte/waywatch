@@ -46,8 +46,9 @@ Usage:
   waywatch-agent check [options]     print capabilities and one sample; no network
   waywatch-agent version
 
-Every option can also be set in the config file or as WAYWATCH_AGENT_* environment
-variables; run "waywatch-agent run --help" for the list. See docs/agent.md.
+Every option can also be set as a WAYWATCH_AGENT_* environment variable, and all
+but --config and the enrollment token in the config file; run
+"waywatch-agent run --help" for the list. See docs/agent.md.
 `
 
 func main() {
