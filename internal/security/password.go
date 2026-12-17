@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -50,7 +51,7 @@ func HashPassword(ctx context.Context, pw string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := argonKey([]byte(pw), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
@@ -88,15 +89,37 @@ func VerifyPassword(ctx context.Context, pw, encoded string) (bool, error) {
 	case <-ctx.Done():
 		return false, ctx.Err()
 	}
-	got := argon2.IDKey([]byte(pw), salt, t, m, p, uint32(len(want)))
+	got := argonKey([]byte(pw), salt, t, m, p, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }
 
+// argonKey runs Argon2id and then returns its work area (argonMemory KiB) to
+// the operating system. Sign-ins are rare, and without this the garbage stays
+// in the process's resident memory until the next garbage collection, which
+// in a mostly idle process can be minutes away (docs/performance.md).
+func argonKey(pw, salt []byte, t, m uint32, p uint8, n uint32) []byte {
+	key := argon2.IDKey(pw, salt, t, m, p, n)
+	debug.FreeOSMemory()
+	return key
+}
+
 // dummyHash is verified against when a username does not exist, so that
-// response timing does not reveal which usernames are valid.
+// response timing does not reveal which usernames are valid. It has the same
+// parameters as a real hash, so verifying against it costs the same, but its
+// key is random bytes rather than the output of Argon2: no password matches
+// it, and building it at startup does not run a 64 MiB hash that would
+// otherwise stay in the idle process's memory (docs/performance.md).
 var dummyHash = func() string {
-	h, _ := HashPassword(context.Background(), RandomToken(16))
-	return h
+	salt := make([]byte, argonSaltLen)
+	key := make([]byte, argonKeyLen)
+	if _, err := rand.Read(salt); err != nil {
+		panic(err) // crypto/rand never fails on supported platforms
+	}
+	if _, err := rand.Read(key); err != nil {
+		panic(err)
+	}
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, argonMemory, argonTime, argonThreads,
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
 }()
 
 // BurnPasswordCheck spends the same time as a real verification.
