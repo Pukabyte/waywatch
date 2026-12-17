@@ -83,13 +83,11 @@ func register(k *kindSpec) { kinds[k.info.Kind] = k }
 
 // Kinds lists every channel kind, including unavailable ones.
 func Kinds() []KindInfo {
-	order := []Kind{KindDiscord, KindSlack, KindTeams, KindTelegram, KindEmail, KindGotify, KindNtfy, KindWebhook, KindInApp}
-	out := make([]KindInfo, 0, len(order)+1)
+	order := []Kind{KindDiscord, KindSlack, KindTeams, KindTelegram, KindEmail, KindGotify, KindNtfy, KindWebhook, KindInApp, KindBrowserPush}
+	out := make([]KindInfo, 0, len(order))
 	for _, k := range order {
 		out = append(out, kinds[k].info)
 	}
-	out = append(out, KindInfo{Kind: "browser_push", Name: "Browser push", Available: false, Fields: []FieldSpec{},
-		Reason: "Not implemented. Web Push needs VAPID keys (RFC 8292), per-subscription payload encryption (RFC 8291) and a service worker in the web UI. Use in-app notifications, ntfy or Gotify for push to devices."})
 	return out
 }
 

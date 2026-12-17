@@ -84,6 +84,10 @@ deliveries queued or waiting for a retry.
   before they are logged.
 - In-app deliveries are stored in `notifications_inapp` and published as the
   `notification` SSE event.
+- Browser push deliveries go to the subscribed browsers of the accounts that
+  may see the notification in the inbox. Each message is encrypted for its
+  browser (RFC 8291) and signed with the instance's VAPID key (RFC 8292). It
+  is sent with a client that only reaches public HTTPS addresses.
 
 On shutdown the engine stops after the trackers, and deliveries still
 pending are logged as dropped. Details: [notifications.md](notifications.md).

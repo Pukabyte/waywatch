@@ -262,9 +262,12 @@ func (s *Service) deliverMessage(ctx context.Context, channelID int64, m *Messag
 		s.hub.Publish(events.Event{Topic: events.TopicNotification, ServerID: sid, Data: n})
 		return nil
 	}
+	if ch.Kind == KindBrowserPush && m.InAppText != "" {
+		r.Body = truncateRunes(strings.TrimSpace(m.InAppText), 4000)
+	}
 	sctx, cancel := context.WithTimeout(ctx, s.opts.SendTimeout)
 	defer cancel()
-	err = drv.send(sctx, s.hc, r)
+	err = s.send(sctx, drv, r)
 	if err == nil {
 		return nil
 	}

@@ -138,7 +138,7 @@ func TestNotificationChannelSecretsAndPermissions(t *testing.T) {
 		t.Fatalf("http discord url: %d", code)
 	}
 	if code := a.do("POST", "/api/v1/notifications/channels", map[string]any{"name": "x", "kind": "browser_push"}, nil); code != 400 {
-		t.Fatalf("browser push: %d", code)
+		t.Fatalf("browser push without a contact subject: %d", code)
 	}
 	if code := a.do("POST", "/api/v1/notifications/rules", map[string]any{"name": "cpu", "trigger": "high_cpu", "channel_ids": []int64{ch.ID}}, nil); code != 400 {
 		t.Fatalf("unavailable trigger: %d", code)
@@ -197,10 +197,14 @@ func TestNotificationMetaPreviewAndInbox(t *testing.T) {
 		ChannelKinds []notify.KindInfo `json:"channel_kinds"`
 	}
 	a.do("GET", "/api/v1/notifications/channel-kinds", nil, &kinds)
+	pushKind := false
 	for _, k := range kinds.ChannelKinds {
-		if k.Kind == "browser_push" && k.Available {
-			t.Fatal("browser push shown as available")
+		if k.Kind == "browser_push" {
+			pushKind = k.Available && len(k.Fields) > 0
 		}
+	}
+	if !pushKind {
+		t.Fatal("browser push is not offered as an available channel kind")
 	}
 
 	var pv notify.Preview

@@ -108,6 +108,7 @@ type Service struct {
 	queue    chan *job
 	retryc   chan *job
 	ruleIn   chan RuleNotice // matches from the automated rules engine
+	push     *pushSender     // browser push signing key and public-only client
 	inflight atomic.Int64
 	wg       sync.WaitGroup
 
@@ -171,7 +172,8 @@ func NewService(db *database.DB, box *security.SecretBox, hub *events.Hub, srv *
 		MaxRedirects: 2,
 	})
 	s := &Service{Store: NewStore(db, box), hub: hub, servers: srv, log: log, opts: opts, now: time.Now, hc: hc,
-		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize), ruleIn: make(chan RuleNotice, 64)}
+		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize), ruleIn: make(chan RuleNotice, 64),
+		push: newPushSender(opts.SendTimeout + 5*time.Second)}
 	s.st = engineState{seen: map[string]time.Time{}, cooldown: map[string]time.Time{}, above: map[string]bool{},
 		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{}}
 	s.cfg.Store(&config{rules: map[Trigger][]*Rule{}, byID: map[int64]*Rule{}, channels: map[int64]*cchannel{}})
@@ -757,7 +759,7 @@ func (s *Service) deliver(ctx context.Context, channelID, ruleID int64, ev *Even
 	}
 	sctx, cancel := context.WithTimeout(ctx, s.opts.SendTimeout)
 	defer cancel()
-	err = drv.send(sctx, s.hc, r)
+	err = s.send(sctx, drv, r)
 	if err == nil {
 		return r, nil
 	}

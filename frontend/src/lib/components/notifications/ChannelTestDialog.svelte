@@ -79,6 +79,8 @@
 				<Notice kind="ok" title="Delivered">
 					{#if channel?.kind === 'inapp'}
 						It appears under the bell in the header.
+					{:else if channel?.kind === 'browser_push'}
+						Sent to the browsers that turned on notifications. The notes below say how many received it.
 					{:else}
 						The service accepted “{result.title}”. Check that it arrived and looks right.
 					{/if}

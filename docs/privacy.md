@@ -16,6 +16,39 @@ neither in a local database nor with an outside service. (The
 `users.view_ip` permission is described as covering IP addresses and
 locations; Waywatch has no locations to show.)
 
+### Browser push notifications
+
+Browser push is the one case where Waywatch sends data to a service you did
+not name yourself. It happens only after an administrator creates a
+**Browser push** channel and a person turns on browser notifications on a
+device (Notifications → Inbox). The browser then chooses its vendor's push
+service, and Waywatch sends each notification there:
+
+- **Chrome and Edge:** Google (`fcm.googleapis.com`). Edge can also use
+  Microsoft's service (`*.notify.windows.com`).
+- **Firefox:** Mozilla (`updates.push.services.mozilla.com`).
+- **Safari:** Apple (`*.push.apple.com`).
+
+What the push service gets:
+
+- **The message, encrypted end to end** (RFC 8291). Only that browser can
+  read it. The content is the title and text the in-app inbox shows, plus a
+  link to the inbox. It never contains secrets, IP addresses or API keys.
+- **Metadata it can see:** when each message is sent, its padded size, its
+  urgency and how long to keep it.
+- **The VAPID public key** of this Waywatch instance, a signature, and the
+  contact address the administrator entered (RFC 8292).
+
+Push requests go only to public addresses over verified HTTPS. Private,
+loopback and link-local addresses are refused when the connection is made,
+and redirects are not followed.
+
+Each browser's push address and keys are stored encrypted in
+`push_subscriptions`. Signing out from the menu, turning notifications off,
+or removing the device from the list deletes that browser's entry.
+Subscriptions that the push service reports as expired are deleted
+automatically. Deleting the channel stops all sending.
+
 ## What is stored, and where
 
 Everything lives in one SQLite database, `waywatch.db`, in the data directory
@@ -30,6 +63,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
 | Reachability | `server_checks` | One row per poll of each server: success and latency |
 | Notifications | `notification_deliveries`, `notifications_inapp` | Delivery log and inbox. Message text can include user names and titles |
+| Browser push | `push_subscriptions`, `settings` | Per account, each browser that turned on notifications: a label such as "Firefox on Linux", the push service host, and, encrypted, its push address and keys. The instance's VAPID key pair, with the private key encrypted |
 | Waywatch accounts | `accounts`, `auth_sessions`, `api_tokens` | Local accounts (Argon2id password hashes), sign-ins with their IP address and browser, hashed API tokens |
 | Audit log | `audit_log` | Administrative actions with the account and IP address that made them |
 | Settings | `settings` | Privacy and retention choices |
