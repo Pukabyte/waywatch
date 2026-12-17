@@ -70,9 +70,10 @@ To keep using an existing installation's key, copy the contents of
 | `waywatch version` (or `--version`) | Print the version and exit. |
 | `waywatch healthcheck` | Request `/healthz` on the local listen address and exit 0 when it answers 200, otherwise 1. Used by the container `HEALTHCHECK`. It reads only `WAYWATCH_LISTEN` (default `:8181`), not the `--listen` flag, and turns `:port` into `127.0.0.1:port`. |
 | `waywatch restore <backup-file> [--data-dir DIR]` | Replace the database with a backup. Waywatch must be stopped. Flags come after the file name. See [upgrading.md](upgrading.md#restoring-a-backup). |
+| `waywatch recover-account <username> [--remove-2fa] [--data-dir DIR]` | Give an account that cannot sign in a new random password, printed once. Clears the lockout, re-enables the account and signs it out everywhere; `--remove-2fa` also turns two-factor off. Works while Waywatch is running. See [troubleshooting.md](troubleshooting.md#locked-out). |
 
-There is no command to reset a password or create an account from the command
-line; see [troubleshooting.md](troubleshooting.md#locked-out).
+There is no command to create an account from the command line.
+
 
 ## Fixed behaviour
 

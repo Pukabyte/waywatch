@@ -227,17 +227,26 @@ and on again under **Settings → My account**.
 
 ### Locked out
 
-There is no command-line or file-based way to reset a password or create an
-account; the setup wizard only works while no account exists.
+If you can reach the machine that holds the data directory, give the account a
+new password from the command line. Waywatch can be running or stopped.
 
-- If another account has `accounts.manage` (the *admin* role does), it can
-  create a new administrator account for you under **Settings → Accounts**.
-  Accounts cannot currently be edited, so the old account cannot be reset.
-- If the administrator's password is lost and no other administrator exists,
-  the only supported way back is to start over with a new data directory and
-  re-add servers, or to restore a backup from a time when you still knew a
-  password.
-- A lost phone with no recovery codes left is the same situation.
+```sh
+waywatch recover-account <username> --data-dir /path/to/data
+# in a container:
+docker compose exec waywatch /usr/local/bin/waywatch recover-account <username>
+```
+
+The command prints a new random password once. It also clears any lockout,
+re-enables the account and signs it out everywhere, and writes an
+`account.recovered` entry to the audit log. Sign in and change the password
+under **Settings → My account**.
+
+If the phone with the authenticator is lost and no recovery codes are left,
+add `--remove-2fa` to turn two-factor off for that account as well, then set
+it up again after signing in.
+
+Another account with `accounts.manage` (the *admin* role has it) can also
+create a new administrator under **Settings → Accounts**.
 
 Keep the recovery codes, and consider a second administrator account kept for
 emergencies.

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // IANA zones for analytics bucketing even in minimal images
@@ -47,6 +48,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "restore" {
 		os.Exit(restore(os.Args[2:]))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "recover-account" {
+		os.Exit(recoverAccount(os.Args[2:]))
 	}
 	if len(os.Args) > 1 && (os.Args[1] == "version" || os.Args[1] == "--version") {
 		fmt.Println("waywatch", version)
@@ -246,6 +250,58 @@ func restore(args []string) int {
 	fmt.Println("Restored", args[0], "into", cfg.DatabasePath())
 	if kept != "" {
 		fmt.Println("The previous database was kept as", kept)
+	}
+	return 0
+}
+
+// recoverAccount gives an account that can no longer sign in a new random
+// password. It needs access to the data directory, so it can only be run on
+// the host, and works whether or not Waywatch is running.
+func recoverAccount(args []string) int {
+	usage := "usage: waywatch recover-account <username> [--remove-2fa] [--data-dir DIR]"
+	var username string
+	var remove2FA bool
+	var rest []string
+	for _, a := range args {
+		switch {
+		case a == "--remove-2fa":
+			remove2FA = true
+		case username == "" && !strings.HasPrefix(a, "-") && len(rest) == 0:
+			username = a
+		default:
+			rest = append(rest, a)
+		}
+	}
+	if username == "" {
+		fmt.Fprintln(os.Stderr, usage)
+		return 2
+	}
+	cfg, err := config.Load(rest)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if _, err := os.Stat(cfg.DatabasePath()); err != nil {
+		fmt.Fprintln(os.Stderr, "no Waywatch database at", cfg.DatabasePath(), "(check --data-dir)")
+		return 1
+	}
+	ctx := context.Background()
+	db, err := database.Open(ctx, cfg.DatabasePath())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "open database:", err)
+		return 1
+	}
+	defer db.Close()
+	// Recovery needs no encryption key, so none is loaded (or created).
+	pw, err := auth.NewService(db, nil).RecoverAccount(ctx, username, remove2FA)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "recover-account:", err)
+		return 1
+	}
+	fmt.Println("New password for", username+":", pw)
+	fmt.Println("The account is unlocked, enabled and signed out everywhere. Sign in and change this password.")
+	if remove2FA {
+		fmt.Println("Two-factor sign-in was removed; set it up again under Settings.")
 	}
 	return 0
 }
