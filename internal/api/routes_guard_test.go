@@ -61,6 +61,10 @@ var anyAccountRoutes = map[string]string{
 	"GET /api/v1/openapi.json":        "API description",
 	"GET /api/v1/stream":              "activity.view or notifications.view, checked in the handler (TestStreamTopicPermissions)",
 	"GET /api/v1/rules/settings":      "rules.view or settings.manage, checked in the handler (TestRuleEnforcementSettings)",
+	"GET /api/v1/dashboard":           "own Overview layout; widgets load their data from the permissioned endpoints",
+	"PUT /api/v1/dashboard":           "own Overview layout",
+	"DELETE /api/v1/dashboard":        "own Overview layout",
+	"GET /api/v1/dashboard/catalog":   "static catalog",
 }
 
 type guardEnv struct {

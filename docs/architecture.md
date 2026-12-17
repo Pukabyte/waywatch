@@ -33,6 +33,7 @@ internal/metrics        the opt-in Prometheus endpoint (/metrics)
 internal/promtext       Prometheus text exposition format writer and parser
 internal/infra          monitoring agents and probes: enrollment, ingestion, rollups, per-location status
 internal/agentproto     wire format and limits shared by the server and waywatch-agent
+internal/dashboard      Overview layouts: widget catalog, validation, per-account storage (see dashboard.md)
 internal/agent          waywatch-agent: config, client, collectors (collect/), probe runner (probe/)
 internal/api            REST API, SSE, route table (also generates OpenAPI)
 internal/web            embedded SvelteKit build with SPA fallback and hashed-script CSP
