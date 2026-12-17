@@ -3,7 +3,9 @@ package benchdata
 import (
 	"context"
 	"fmt"
+	"hash/fnv"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +13,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/migrations"
 )
 
 // PlaysFromEnv returns WAYWATCH_BENCH_PLAYS, or def when it is unset. It
@@ -43,7 +46,11 @@ func File(ctx context.Context, spec Spec) (string, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
 	}
-	path := filepath.Join(dir, "synthetic-"+spec.Key()+".db")
+	schema, err := schemaKey()
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, "synthetic-"+spec.Key()+"-schema"+schema+".db")
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}
@@ -104,6 +111,30 @@ func Open(tb testing.TB, spec Spec, private bool) (*database.DB, *Result) {
 		tb.Fatalf("benchdata: %s is not a synthetic dataset (%v)", path, err)
 	}
 	return db, res
+}
+
+// schemaKey is a short hash of the embedded migrations. It is part of the
+// cache file name so a dataset generated before a migration was added or
+// edited is not reused: an already applied migration is never re-run, so a
+// stale file would silently lack the new schema (indexes in particular).
+func schemaKey() (string, error) {
+	h := fnv.New64a()
+	err := fs.WalkDir(migrations.FS, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := migrations.FS.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(h, "%s\x00%d\x00", path, len(b))
+		h.Write(b)
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%08x", h.Sum64()>>32), nil
 }
 
 // CopyTo copies the cached dataset for spec to dst (a new database file).
