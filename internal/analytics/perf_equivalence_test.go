@@ -11,10 +11,14 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 )
 
-// TestConcurrencyIndexGivesSameResults checks that the plays_end search
-// (migration 0014) returns exactly what a full scan returns, on a synthetic
-// dataset with active plays, for several ranges, buckets and filters.
-func TestConcurrencyIndexGivesSameResults(t *testing.T) {
+// perfIndexes are the indexes migration 0014 adds for performance only.
+var perfIndexes = []string{"plays_end", "plays_ended_watched", "plays_ended_stats"}
+
+// TestPerformanceIndexesGiveSameResults computes every statistic with the
+// indexes of migration 0014, drops them, and checks that the results are
+// identical, on a synthetic dataset with active plays, several ranges,
+// buckets, time zones and server filters.
+func TestPerformanceIndexesGiveSameResults(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "w.db"))
 	if err != nil {
@@ -27,57 +31,73 @@ func TestConcurrencyIndexGivesSameResults(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := New(db)
-	type c struct {
-		f      Filter
-		bucket string
-	}
 	ny, _ := time.LoadLocation("America/New_York")
-	var cases []c
+	var filters []Filter
 	for _, days := range []int{1, 7, 30, 120, 400} {
-		for _, bucket := range []string{"hour", "day"} {
-			if bucket == "hour" && days > 30 {
-				continue
-			}
-			base := Filter{From: now.AddDate(0, 0, -days), To: now.Add(time.Hour), Loc: time.UTC}
-			cases = append(cases, c{base, bucket})
-			one := base
-			one.ServerID = res.ServerIDs[1]
-			cases = append(cases, c{one, bucket})
-			scoped := base
-			scoped.ServerScope = []int64{res.ServerIDs[0], res.ServerIDs[2]}
-			scoped.Loc = ny
-			cases = append(cases, c{scoped, bucket})
-		}
+		base := Filter{From: now.AddDate(0, 0, -days), To: now.Add(time.Hour), Loc: time.UTC}
+		one := base
+		one.ServerID = res.ServerIDs[1]
+		scoped := base
+		scoped.ServerScope = []int64{res.ServerIDs[0], res.ServerIDs[2]}
+		scoped.Loc = ny
+		none := base
+		none.ServerScope = []int64{}
+		filters = append(filters, base, one, scoped, none)
 	}
-	// A window in the past.
-	cases = append(cases, c{Filter{From: now.AddDate(0, 0, -60), To: now.AddDate(0, 0, -45), Loc: time.UTC}, "day"})
+	filters = append(filters, Filter{From: now.AddDate(0, 0, -60), To: now.AddDate(0, 0, -45), Loc: time.UTC})
 
-	withIndex := make([][]ConcurrencyPoint, len(cases))
-	for i, cs := range cases {
-		if withIndex[i], err = s.Concurrency(ctx, cs.f, cs.bucket); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.W.Exec(`DROP INDEX plays_end`); err != nil {
-		t.Fatal(err)
-	}
-	nonZero := 0
-	for i, cs := range cases {
-		got, err := s.Concurrency(ctx, cs.f, cs.bucket)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(got, withIndex[i]) {
-			t.Fatalf("case %d (%+v %s): index result differs from full scan", i, cs.f, cs.bucket)
-		}
-		for _, p := range got {
-			if p.Peak > 0 {
-				nonZero++
-				break
+	compute := func() []any {
+		var out []any
+		add := func(v any, err error) {
+			t.Helper()
+			if err != nil {
+				t.Fatal(err)
 			}
+			out = append(out, v)
+		}
+		for _, f := range filters {
+			add(s.Summary(ctx, f))
+			for _, b := range []string{"day", "week", "month"} {
+				add(s.Timeseries(ctx, f, b))
+			}
+			if f.To.Sub(f.From) <= 31*24*time.Hour {
+				add(s.Timeseries(ctx, f, "hour"))
+				add(s.Concurrency(ctx, f, "hour"))
+			}
+			add(s.Concurrency(ctx, f, "day"))
+			for _, d := range []string{"user", "server", "provider", "client", "device", "method", "item_type", "video_codec", "outcome",
+				"hour_of_day", "day_of_week", "source_resolution", "stream_resolution", "transcode_reason"} {
+				add(s.Breakdown(ctx, f, d, 25))
+			}
+			for _, k := range []string{"movie", "show", "episode", "track"} {
+				add(s.Top(ctx, f, k, 25))
+			}
+			add(s.Availability(ctx, f))
+		}
+		return out
+	}
+	with := compute()
+	var summary *Summary
+	for _, v := range with {
+		if sm, ok := v.(*Summary); ok && sm.Plays > 1000 {
+			summary = sm
 		}
 	}
-	if nonZero < len(cases)-1 {
-		t.Fatalf("dataset too sparse: only %d of %d cases have plays", nonZero, len(cases))
+	if summary == nil {
+		t.Fatal("dataset too small: no range has more than 1000 plays")
+	}
+	for _, ix := range perfIndexes {
+		if _, err := db.W.Exec(`DROP INDEX ` + ix); err != nil {
+			t.Fatal(err)
+		}
+	}
+	without := compute()
+	if len(with) != len(without) {
+		t.Fatalf("%d results with the indexes, %d without", len(with), len(without))
+	}
+	for i := range with {
+		if !reflect.DeepEqual(with[i], without[i]) {
+			t.Fatalf("result %d differs:\n with    %+v\n without %+v", i, with[i], without[i])
+		}
 	}
 }

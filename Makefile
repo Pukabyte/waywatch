@@ -3,7 +3,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
 
-.PHONY: all frontend build build-agent test test-race e2e lint vet fmt run dev release notices clean docker docker-agent
+.PHONY: all frontend build build-agent test test-race e2e bench loadtest lint vet fmt run dev release notices clean docker docker-agent
 
 all: frontend build
 
@@ -30,14 +30,33 @@ test-race:
 e2e: frontend
 	cd e2e && pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm check && pnpm test
 
+# Benchmarks against a synthetic dataset (internal/benchdata), generated once
+# and cached under $$WAYWATCH_BENCH_CACHE (default: the temp directory). One
+# package at a time, five runs each. See docs/performance.md.
+BENCH_PLAYS ?= 100000
+BENCH ?= .
+bench:
+	mkdir -p bench-results
+	WAYWATCH_BENCH_PLAYS=$(BENCH_PLAYS) go test -p 1 -run '^$$' -bench '$(BENCH)' -benchmem -count 5 -timeout 6h ./... | tee bench-results/bench-$(BENCH_PLAYS).txt
+
+# Load test: a real Waywatch process with simulated sessions from the fake
+# Jellyfin fixture, on a synthetic database. Pass options in LOADTEST_ARGS,
+# e.g. LOADTEST_ARGS="-servers 50 -sessions 10 -duration 3m".
+LOADTEST_PLAYS ?= 1000000
+LOADTEST_ARGS ?=
+loadtest:
+	mkdir -p bench-results
+	test -f bench-results/synthetic-$(LOADTEST_PLAYS).db || go run ./scripts/benchgen -out bench-results/synthetic-$(LOADTEST_PLAYS).db -plays $(LOADTEST_PLAYS)
+	go run ./scripts/loadtest -db bench-results/synthetic-$(LOADTEST_PLAYS).db -out bench-results/loadtest-$(LOADTEST_PLAYS).json $(LOADTEST_ARGS)
+
 vet:
 	go vet ./...
 
 fmt:
-	gofmt -w cmd internal migrations e2e/fakejellyfin
+	gofmt -w cmd internal migrations e2e/fakejellyfin scripts
 
 lint: vet
-	test -z "$$(gofmt -l cmd internal migrations e2e/fakejellyfin)"
+	test -z "$$(gofmt -l cmd internal migrations e2e/fakejellyfin scripts)"
 	cd frontend && pnpm check
 
 run: build
@@ -68,4 +87,4 @@ docker-agent:
 	docker build --build-arg VERSION=$(VERSION) -f Dockerfile.agent -t waywatch-agent:$(VERSION) .
 
 clean:
-	rm -rf bin dist frontend/.svelte-kit e2e/test-results e2e/playwright-report
+	rm -rf bin dist bench-results frontend/.svelte-kit e2e/test-results e2e/playwright-report

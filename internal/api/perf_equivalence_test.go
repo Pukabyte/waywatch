@@ -92,9 +92,11 @@ func TestHistoryQueriesMatchReference(t *testing.T) {
 			before[fmt.Sprint(p.AccountID, q)] = result{total, ids}
 		}
 	}
-	// Without the new indexes the same pages come back.
-	if _, err := db.W.Exec(`DROP INDEX plays_ended_watched`); err != nil {
-		t.Fatal(err)
+	// Without the indexes of migration 0014 the same pages come back.
+	for _, ix := range []string{"plays_end", "plays_ended_watched", "plays_ended_stats"} {
+		if _, err := db.W.Exec(`DROP INDEX ` + ix); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, p := range []*auth.Principal{admin, scoped, nobody} {
 		for _, q := range queries {
