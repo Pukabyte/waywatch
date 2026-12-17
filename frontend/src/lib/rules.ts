@@ -55,11 +55,24 @@ export interface EnforcementSettings {
 	updated_by?: string;
 }
 
+/** An agent or probe check that infrastructure rules can be limited to. */
+export interface InfraTarget {
+	id: number;
+	name: string;
+	location?: string;
+	kind?: string;
+	server_id: number | null;
+	metrics?: boolean;
+}
+
 export interface Catalog {
 	conditions: ConditionDef[];
 	servers: ServerSupport[];
 	settings: EnforcementSettings;
 	max_replay_days: number;
+	/** Present for accounts that manage notifications, rules or infrastructure. */
+	agents?: InfraTarget[];
+	checks?: InfraTarget[];
 }
 
 export interface RuleAction {
@@ -77,6 +90,8 @@ export interface RuleFilters {
 	devices?: string[];
 	libraries?: string[];
 	item_types?: string[];
+	agent_ids?: number[];
+	check_ids?: number[];
 }
 
 export interface RuleExceptions {
@@ -237,6 +252,9 @@ export interface RuleForm {
 	devices: string;
 	libraries: string[];
 	itemTypes: string[];
+	/** Empty: every agent / probe check. */
+	agentIds: number[];
+	checkIds: number[];
 	exUsers: string;
 	exDevices: string;
 	exClients: string;
@@ -306,6 +324,8 @@ export function newRuleForm(cond: ConditionDef | null = null): RuleForm {
 		devices: '',
 		libraries: [],
 		itemTypes: [],
+		agentIds: [],
+		checkIds: [],
 		exUsers: '',
 		exDevices: '',
 		exClients: '',
@@ -359,6 +379,8 @@ export function ruleFormFrom(r: AutomatedRule, cond: ConditionDef | null): RuleF
 		devices: joinList(r.filters.devices),
 		libraries: r.filters.libraries ?? [],
 		itemTypes: r.filters.item_types ?? [],
+		agentIds: r.filters.agent_ids ?? [],
+		checkIds: r.filters.check_ids ?? [],
 		exUsers: joinList(r.exceptions.users),
 		exDevices: joinList(r.exceptions.devices),
 		exClients: joinList(r.exceptions.clients),
@@ -456,6 +478,8 @@ export function buildRuleInput(form: RuleForm, cond: ConditionDef | null): Build
 	if (applies('devices')) filters.devices = nonEmpty(splitList(form.devices));
 	if (applies('libraries')) filters.libraries = nonEmpty(form.libraries);
 	if (applies('item_types')) filters.item_types = nonEmpty(form.itemTypes);
+	if (applies('agent_ids')) filters.agent_ids = nonEmpty(form.agentIds);
+	if (applies('check_ids')) filters.check_ids = nonEmpty(form.checkIds);
 
 	const exceptions: RuleExceptions = {};
 	if (excepts('users')) exceptions.users = nonEmpty(splitList(form.exUsers));

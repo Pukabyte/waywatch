@@ -23,7 +23,15 @@ export type ConditionKey =
 	| 'min_watched_minutes'
 	| 'min_transcodes'
 	| 'min_mbps'
-	| 'days_before';
+	| 'days_before'
+	| 'threshold_percent'
+	| 'min_free_gib'
+	| 'hold_minutes'
+	| 'agents'
+	| 'mounts'
+	| 'gpu_metrics'
+	| 'checks'
+	| 'probe_statuses';
 
 export interface TriggerInfo {
 	id: string;
@@ -37,11 +45,26 @@ export interface TriggerInfo {
 	default_cooldown_seconds: number;
 	supports_escalation: boolean;
 	dedup_key: string;
+	/** Raised from monitoring agents or remote probes rather than a media server. */
+	infrastructure?: boolean;
+}
+
+/** An agent or probe check that infrastructure rules can be limited to. */
+export interface InfraTarget {
+	id: number;
+	name: string;
+	location?: string;
+	kind?: string;
+	server_id: number | null;
+	metrics?: boolean;
 }
 
 export interface TriggersResponse {
 	triggers: TriggerInfo[];
 	template_functions: TemplateField[];
+	/** Present for accounts that manage notifications, rules or infrastructure. */
+	agents?: InfraTarget[];
+	checks?: InfraTarget[];
 }
 
 export type ChannelFieldType = 'string' | 'int' | 'bool' | 'string_list' | 'enum';
@@ -106,6 +129,14 @@ export interface Conditions {
 	min_transcodes?: number;
 	min_mbps?: number;
 	days_before?: number;
+	threshold_percent?: number;
+	min_free_gib?: number;
+	hold_minutes?: number;
+	agents?: number[];
+	mounts?: string[];
+	gpu_metrics?: string[];
+	checks?: number[];
+	probe_statuses?: string[];
 }
 
 export interface EmbedField {
@@ -282,6 +313,16 @@ export const SEVERITY_LABELS: Record<string, string> = {
 export const ITEM_TYPES = ['movie', 'episode', 'track', 'audiobook', 'video', 'livetv', 'other'];
 export const METHODS = ['direct_play', 'direct_stream', 'transcode', 'unknown'];
 export const OUTCOMES = ['completed', 'abandoned', 'interrupted', 'estimated', 'unknown'];
+export const GPU_METRICS: { id: string; label: string }[] = [
+	{ id: 'utilization', label: 'GPU utilization' },
+	{ id: 'encoder', label: 'Video encoder' },
+	{ id: 'decoder', label: 'Video decoder' },
+	{ id: 'engine', label: 'GPU engines' }
+];
+export const PROBE_STATUSES: { id: string; label: string }[] = [
+	{ id: 'partial', label: 'Failing regionally (some locations)' },
+	{ id: 'down', label: 'Down (every reporting location)' }
+];
 
 /**
  * Channel kinds whose payload format has not been checked against the live
@@ -521,6 +562,17 @@ export interface RuleForm {
 	minTranscodes: string;
 	minMbps: string;
 	daysBefore: string;
+	/** Percent; blank uses the server default (90 %). */
+	thresholdPercent: string;
+	minFreeGib: string;
+	holdMinutes: string;
+	/** Empty: every agent. */
+	agentIds: number[];
+	mounts: string;
+	gpuMetrics: string[];
+	/** Empty: every probe check. */
+	checkIds: number[];
+	probeStatuses: string[];
 	/** Seconds; blank uses the trigger's default. */
 	cooldown: string;
 	escalate: boolean;
@@ -558,6 +610,14 @@ export function newRuleForm(trigger = ''): RuleForm {
 		minTranscodes: '',
 		minMbps: '',
 		daysBefore: '',
+		thresholdPercent: '',
+		minFreeGib: '',
+		holdMinutes: '',
+		agentIds: [],
+		mounts: '',
+		gpuMetrics: [],
+		checkIds: [],
+		probeStatuses: [],
 		cooldown: '',
 		escalate: false,
 		escalateAfter: '15',
@@ -601,6 +661,14 @@ export function ruleFormFrom(r: Rule): RuleForm {
 		minTranscodes: numText(c.min_transcodes),
 		minMbps: numText(c.min_mbps),
 		daysBefore: numText(c.days_before),
+		thresholdPercent: numText(c.threshold_percent),
+		minFreeGib: numText(c.min_free_gib),
+		holdMinutes: numText(c.hold_minutes),
+		agentIds: [...(c.agents ?? [])],
+		mounts: (c.mounts ?? []).join('\n'),
+		gpuMetrics: [...(c.gpu_metrics ?? [])],
+		checkIds: [...(c.checks ?? [])],
+		probeStatuses: [...(c.probe_statuses ?? [])],
 		cooldown: String(r.cooldown_seconds ?? ''),
 		escalate: r.escalation !== null,
 		escalateAfter: String(r.escalation?.after_minutes ?? 15),
@@ -681,7 +749,7 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	if (allowed.has('outcomes') && form.outcomes.length) conditions.outcomes = [...form.outcomes];
 
 	const intCond = (
-		key: 'min_watched_minutes' | 'min_transcodes' | 'days_before',
+		key: 'min_watched_minutes' | 'min_transcodes' | 'days_before' | 'hold_minutes',
 		text: string,
 		min: number,
 		max: number
@@ -694,6 +762,25 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	intCond('min_watched_minutes', form.minWatchedMinutes, 0, 100000);
 	intCond('min_transcodes', form.minTranscodes, 1, 1000);
 	intCond('days_before', form.daysBefore, 1, 365);
+	intCond('hold_minutes', form.holdMinutes, 0, 1440);
+	if (allowed.has('threshold_percent') && form.thresholdPercent.trim() !== '') {
+		const n = parseNumber(form.thresholdPercent);
+		if (n === null || n < 1 || n > 100) errors.threshold_percent = 'Enter a percentage from 1 to 100, or leave blank.';
+		else conditions.threshold_percent = n;
+	}
+	if (allowed.has('min_free_gib') && form.minFreeGib.trim() !== '') {
+		const n = parseNumber(form.minFreeGib);
+		if (n === null || n < 0 || n > 1000000) errors.min_free_gib = 'Enter GiB from 0 to 1000000, or leave blank.';
+		else if (n !== 0) conditions.min_free_gib = n;
+	}
+	if (allowed.has('agents') && form.agentIds.length) conditions.agents = [...form.agentIds];
+	if (allowed.has('checks') && form.checkIds.length) conditions.checks = [...form.checkIds];
+	if (allowed.has('mounts')) {
+		const v = splitList(form.mounts);
+		if (v.length) conditions.mounts = v;
+	}
+	if (allowed.has('gpu_metrics') && form.gpuMetrics.length) conditions.gpu_metrics = [...form.gpuMetrics];
+	if (allowed.has('probe_statuses') && form.probeStatuses.length) conditions.probe_statuses = [...form.probeStatuses];
 	if (allowed.has('min_mbps')) {
 		const n = parseNumber(form.minMbps);
 		if (form.minMbps.trim() === '') errors.min_mbps = 'Required: enter a threshold in Mbit/s.';

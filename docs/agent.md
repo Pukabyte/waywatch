@@ -9,7 +9,9 @@ reports to Waywatch. It has two roles:
   certificate, HTTP range, throughput), run from the agent's location. Agents in
   several locations show whether a problem is regional.
 
-Waywatch works fully without any agent. Agents only add the Infrastructure page.
+Waywatch works fully without any agent. Agents only add the Infrastructure page,
+the infrastructure notification triggers ([notifications.md](notifications.md))
+and the infrastructure conditions of automated rules ([rules.md](rules.md)).
 
 ## How it works
 
@@ -169,6 +171,12 @@ lists them all.
 The report interval (10–300 s, default 30), name, location and roles are set in
 Waywatch and picked up with the next report.
 
+An agent can also be **linked to a media server** (the server the host runs:
+Infrastructure → agent → Edit → Media server). Alerts about a linked agent
+follow that server's notification rules and maintenance windows. Agents that
+are not linked only match rules that cover every server; see
+[Routing infrastructure alerts](notifications.md#routing-infrastructure-alerts).
+
 Exit codes: `0` stopped, `1` error, `2` usage, `3` credential revoked (do not
 restart).
 
@@ -286,12 +294,22 @@ or `tracert` on the probe host.
 
 The server publishes these topics on its internal event hub. Incidents use
 `probe.result` to open regional incidents for HTTP, TCP, DNS and latency checks
-linked to a media server ([incidents.md](incidents.md)); notification rules do
-not use these topics yet.
+linked to a media server ([incidents.md](incidents.md)). The notification
+engine uses all four topics for the infrastructure triggers
+([notifications.md](notifications.md)), and the rules engine keeps the latest
+sample per agent and status per check from `agent.metrics`, `agent.status` and
+`probe.status` ([rules.md](rules.md)). The event's server id is the linked
+media server, or 0.
+
+Infrastructure topics are sent to the browser's live stream
+(`/api/v1/stream`) only for accounts with `infrastructure.manage` that are not
+restricted to specific servers. `agent.metrics` is never streamed. The state
+found at startup is not published.
 
 | Topic | When | Payload |
 |---|---|---|
-| `agent.status` | An agent goes online, offline, or is revoked | `agent_id`, `name`, `location`, `status`, `previous` |
+| `agent.status` | An agent goes online, offline, or is revoked | `agent_id`, `name`, `location`, `server_id`, `status`, `previous`, `last_seen_at` |
+| `agent.metrics` | An agent report stored at least one value (internal only) | `agent_id`, `name`, `location`, `server_id`, `interval_seconds`, `ts`, `values` (the newest sample; metrics the host does not report are absent) |
 | `probe.result` | Every stored probe result | `check_id`, `check_name`, `kind`, `target`, `server_id`, `agent_id`, `agent_name`, `location`, `ts`, `ok`, `latency_ms`, `error`; the event's server id is set when the check belongs to a media server |
 | `probe.status` | A check's overall status changes | `check_id`, `check_name`, `kind`, `target`, `server_id`, `status`, `previous`, `failing_locations`, `ok_locations` |
 

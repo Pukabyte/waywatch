@@ -69,6 +69,11 @@ as proof of account sharing, and no condition claims to detect sharing.
 | Repeated transcoding (`repeated_transcoding`) | User, or user + client app | At least *N* transcoded plays happen within the window (at most 24 h), optionally only for the given transcode reasons. | notify, message, stop | Recorded plays |
 | Server offline for too long (`server_offline`) | Server | Waywatch has not reached the server for *X* minutes. A server counts as offline after two failed polls in a row. | notify | Recorded reachability checks |
 | Concurrent addresses (`concurrent_addresses`) | User, or linked person | A user's simultaneous sessions come from more distinct IP addresses than allowed. **Observation for review only.** VPNs, mobile networks, carrier NAT and travel all produce the same pattern. Addresses are never written to the activity log or to notifications, only their number. | notify only | Recorded plays with addresses |
+| Host CPU utilization (`host_cpu`) | Agent | A [monitoring agent](agent.md) reports host CPU utilization at or above *max percent* (default 90). | notify only | None |
+| Host memory utilization (`host_memory`) | Agent | An agent reports memory in use at or above *max percent* (default 90). | notify only | None |
+| GPU utilization (`host_gpu`) | Agent + GPU + measurement | A GPU's utilization, video encoder, video decoder or engine busy time is at or above *max percent* (default 90). *Measurement* picks one, or any. | notify only | None |
+| Low disk space (`disk_space`) | Agent + mount point | A mount point is at least *max used percent* full (default 90; 0 turns it off) or has less than *min free GiB* free (0 turns it off). At least one limit is required. *Mounts* limits it to mount points as the agent reports them. | notify only | None |
+| Monitoring probe failures (`probe_failures`) | Probe check | A [probe check](agent.md#probes) is failing: *scope* `any` matches `partial` (some locations fail, a regional problem) and `down` (every reporting location fails); `all` matches `down` only. At least *min failing locations* must fail (default 1). | notify only | None |
 
 Message and stop act on **targets**:
 
@@ -79,15 +84,38 @@ Message and stop act on **targets**:
   now and match the reason filter. If none is live, only notify runs, and
   message and stop are recorded as skipped.
 
-The registry also lists conditions that need data the rules engine does not
-receive yet. These are host CPU, host memory, disk space and probe failures.
-They are shown as unavailable, with the reason, and cannot be chosen.
+**Infrastructure conditions** read a cache of the latest sample each agent
+reported and the current status of each probe check. The rules engine fills it
+from the event hub (`agent.metrics`, `agent.status`, `probe.status`) on its
+own goroutine, never blocking the hub, and reloads it from the database about
+once a minute while an infrastructure rule is enabled, because the hub drops
+events for slow subscribers and does not publish the state found at startup.
+
+- **No data is not zero.** A value the agent does not report (a host without a
+  GPU, a driver without encoder figures, a file system without byte counts)
+  never matches. A sample older than three report intervals plus 15 s counts
+  as no data, so an agent that stops reporting ends its episodes instead of
+  holding them open; use the `agent_offline` notification trigger for that.
+- Checks whose results are stale (`unknown`) or that are disabled never match.
+- They can only notify. Message and stop act on playback sessions and do not
+  apply.
+- **Routing:** agents and checks can be linked to a media server. A rule
+  limited to servers only matches agents and checks linked to one of them;
+  unlinked ones only match rules for all servers. The activity log and the
+  notification carry the linked server, or none.
+- Hold time works as for live conditions: the condition must hold at every
+  evaluation (every 15 s and on each session snapshot) for the hold time.
+- Test now evaluates the stored state (the newest sample of every agent and
+  the current status of every check). Replay is not available.
 
 ### Filters and exceptions
 
 Session conditions accept these **filters**: servers (or all servers,
 including ones added later), users, client apps, devices, libraries and item
-types. Server conditions accept the server filter only. Values are matched
+types. Server conditions accept the server filter only. Host conditions accept
+servers and agents (`agent_ids`); probe failures accept servers and probe
+checks (`check_ids`). Unknown agent and check ids are rejected. An empty list
+means all, including ones added later. Values are matched
 case-insensitively. Library filters use `<server id>:<library id>`. A session
 whose library is unknown never matches a library filter.
 
@@ -177,7 +205,7 @@ to specific servers only see entries for their servers.
 
 | Method and path | Permission | Purpose |
 |---|---|---|
-| `GET /api/v1/rules/catalog` | `rules.view` | Conditions (parameters, filters, exceptions, allowed actions, replay notes), per-server message and stop support, the global switches, the replay limit. |
+| `GET /api/v1/rules/catalog` | `rules.view` | Conditions (parameters, filters, exceptions, allowed actions, replay notes), per-server message and stop support, the global switches, the replay limit. For accounts with `rules.manage`, `notifications.manage` or `infrastructure.manage`, also `agents` and `checks` (id, name, location or kind, linked server) to limit infrastructure rules to; server-restricted accounts only see those linked to their servers. |
 | `GET /api/v1/rules` | `rules.view` | List rules. |
 | `POST /api/v1/rules` | `rules.manage` | Create a rule. `dry_run` defaults to `true` and `enforce` to `false`. |
 | `GET /api/v1/rules/{id}` | `rules.view` | One rule. |
@@ -218,10 +246,12 @@ from an `init` function. A definition declares:
 - the actions it allows;
 - whether it supports hold;
 - whether it is an observation;
+- an optional `Check(params) error` for rules across parameters;
 - a pure `Evaluate(rule, world) []Match` function.
 
-Registering an available definition replaces an unavailable placeholder of
-the same kind. A host metrics or probe module can therefore take over
-`host_cpu`, `disk_space` or `probe_failures` once it feeds its data into the
-rules engine's `World`. Registering the same kind twice otherwise panics, and
-so does an observation that allows message or stop.
+`World` holds the live sessions, server states, recent transcodes, linked
+people, and the infrastructure cache (`Hosts`, `Probes`). Registering an
+available definition replaces an unavailable placeholder of the same kind, so
+a module that feeds new data into `World` can take over a listed condition.
+Registering the same kind twice otherwise panics, and so does an observation
+that allows message or stop.

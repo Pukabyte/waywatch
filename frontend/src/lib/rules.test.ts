@@ -75,6 +75,30 @@ describe('new rules are safe by default', () => {
 });
 
 describe('buildRuleInput', () => {
+	it('sends agent filters only for infrastructure conditions', () => {
+		const cpu: ConditionDef = {
+			...offline,
+			id: 'host_cpu',
+			name: 'Host CPU utilization',
+			category: 'infrastructure',
+			params: [{ key: 'max_percent', label: 'CPU at or above', type: 'float', description: '', min: 1, max: 100, default: 90, unit: '%' }],
+			filters: ['server_ids', 'agent_ids'],
+			supports_hold: true,
+			replay: ''
+		};
+		const f = { ...newRuleForm(cpu), name: 'CPU', channelIds: [1], agentIds: [3, 5], checkIds: [7], holdMinutes: '5' };
+		const { input, errors } = buildRuleInput(f, cpu);
+		expect(errors).toEqual({});
+		expect(input.params).toEqual({ max_percent: 90 });
+		expect(input.filters.agent_ids).toEqual([3, 5]);
+		expect(input.filters.check_ids).toBeUndefined();
+		expect(input.hold_seconds).toBe(300);
+		const back = ruleFormFrom({ ...input, id: 1, created_at: 0, updated_at: 0 } as unknown as AutomatedRule, cpu);
+		expect(back.agentIds).toEqual([3, 5]);
+		const playback = buildRuleInput({ ...newRuleForm(streams), name: 'x', channelIds: [1], agentIds: [3] }, streams);
+		expect(playback.input.filters.agent_ids).toBeUndefined();
+	});
+
 	it('converts params, filters, exceptions and minutes', () => {
 		const f = {
 			...newRuleForm(streams),

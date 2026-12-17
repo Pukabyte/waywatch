@@ -254,6 +254,51 @@ describe('buildRuleInput', () => {
 		expect(r.input.conditions).toEqual({ min_mbps: 12.5 });
 	});
 
+	it('builds infrastructure conditions and round-trips them', () => {
+		const disk: TriggerInfo = {
+			...playStarted,
+			id: 'low_disk',
+			infrastructure: true,
+			conditions: ['threshold_percent', 'min_free_gib', 'hold_minutes', 'agents', 'mounts']
+		};
+		const f = newRuleForm('low_disk');
+		f.name = 'Disk';
+		f.channelIds = [1];
+		f.thresholdPercent = '';
+		f.minFreeGib = '25.5';
+		f.holdMinutes = '10';
+		f.agentIds = [4];
+		f.mounts = '/srv\nC:';
+		f.checkIds = [9]; // not a disk condition
+		f.users = 'alice'; // not a disk condition
+		const r = buildRuleInput(f, disk, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ min_free_gib: 25.5, hold_minutes: 10, agents: [4], mounts: ['/srv', 'C:'] });
+		const back = ruleFormFrom({ ...r.input, id: 1, created_at: 0, updated_at: 0, cooldown_seconds: 21600 });
+		expect(back.minFreeGib).toBe('25.5');
+		expect(back.agentIds).toEqual([4]);
+		expect(back.mounts).toBe('/srv\nC:');
+
+		f.thresholdPercent = '120';
+		f.holdMinutes = '2000';
+		const bad = buildRuleInput(f, disk, false).errors;
+		expect(bad.threshold_percent).toBeDefined();
+		expect(bad.hold_minutes).toBeDefined();
+	});
+
+	it('sends probe statuses and checks for probe failure rules', () => {
+		const probe: TriggerInfo = { ...playStarted, id: 'probe_failure', infrastructure: true, conditions: ['hold_minutes', 'checks', 'probe_statuses'] };
+		const f = newRuleForm('probe_failure');
+		f.name = 'Probe';
+		f.channelIds = [1];
+		f.checkIds = [2, 3];
+		f.probeStatuses = ['down'];
+		f.thresholdPercent = '50'; // not a probe condition
+		const r = buildRuleInput(f, probe, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ checks: [2, 3], probe_statuses: ['down'] });
+	});
+
 	it('includes Discord settings only when a Discord channel is used', () => {
 		const f = newRuleForm('play_started');
 		f.title = '{{.User}}';

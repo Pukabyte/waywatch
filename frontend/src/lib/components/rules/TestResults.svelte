@@ -8,7 +8,8 @@
 	import ActionResults from './ActionResults.svelte';
 	import MatchSessions from './MatchSessions.svelte';
 
-	let { result }: { result: TestResult } = $props();
+	/** subject: what a "Test now" evaluates (default: current sessions). */
+	let { result, subject = 'current session' }: { result: TestResult; subject?: string } = $props();
 
 	const replay = $derived(result.mode === 'replay');
 </script>
@@ -19,7 +20,7 @@
 			Replayed {formatDateTime(result.from)} to {formatDateTime(result.to)} against {plural(result.scanned, 'record')}. Nothing
 			was sent or stopped.
 		{:else}
-			Evaluated {plural(result.scanned, 'current session')} at {formatDateTime(result.to)}. Nothing was sent or stopped.
+			Evaluated {plural(result.scanned, subject)} at {formatDateTime(result.to)}. Nothing was sent or stopped.
 		{/if}
 	</Notice>
 
