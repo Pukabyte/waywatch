@@ -41,7 +41,17 @@ func CacheDir() string {
 // by spec, generating it first if needed. Concurrent callers (for example
 // test binaries of several packages) may generate it twice; the last one to
 // finish wins and the result is the same.
+//
+// WAYWATCH_BENCH_DB names a database written by scripts/benchgen to use
+// instead; it must have been generated with the same shape (servers, users,
+// plays, ...) as spec, which Open checks.
 func File(ctx context.Context, spec Spec) (string, error) {
+	if p := os.Getenv("WAYWATCH_BENCH_DB"); p != "" {
+		if _, err := os.Stat(p); err != nil {
+			return "", fmt.Errorf("WAYWATCH_BENCH_DB: %w", err)
+		}
+		return p, nil
+	}
 	dir := CacheDir()
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", err
@@ -109,6 +119,9 @@ func Open(tb testing.TB, spec Spec, private bool) (*database.DB, *Result) {
 	res, err := Load(ctx, db)
 	if err != nil || res == nil {
 		tb.Fatalf("benchdata: %s is not a synthetic dataset (%v)", path, err)
+	}
+	if got, want := res.Spec.Key(), spec.Key(); got != want {
+		tb.Fatalf("benchdata: %s holds dataset %s, want %s (check WAYWATCH_BENCH_PLAYS)", path, got, want)
 	}
 	return db, res
 }

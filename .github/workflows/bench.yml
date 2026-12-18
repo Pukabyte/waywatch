@@ -1,0 +1,92 @@
+# Benchmarks at 1 million plays on Linux, on demand only (Actions → bench →
+# Run workflow). It builds Waywatch, generates the synthetic 1M play dataset
+# with scripts/benchgen (made-up data, never published), runs the statistics,
+# history, diagnostics and report benchmarks against it with the method of
+# docs/performance.md (median of 5 runs of 3 iterations each) and writes the
+# results table to the job summary. Shared GitHub-hosted runners are noisy:
+# compare runs of this workflow with each other, not with other machines.
+# It needs no secrets, publishes nothing and uploads nothing; the token is
+# read-only.
+name: bench
+on:
+  workflow_dispatch:
+    inputs:
+      plays:
+        description: Finished plays in the synthetic dataset
+        default: "1000000"
+      bench:
+        description: Benchmarks to run (a go test -bench regular expression)
+        default: "BenchmarkSummary|BenchmarkTimeseries|BenchmarkBreakdown|BenchmarkTop|BenchmarkConcurrency|BenchmarkAvailability|BenchmarkOverview|BenchmarkHistoryList|BenchmarkStatsEndpoints|BenchmarkUserList|BenchmarkBuild"
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PLAYS: ${{ inputs.plays }}
+      BENCH: ${{ inputs.bench }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build
+        run: |
+          go build -trimpath -o "$RUNNER_TEMP/waywatch" ./cmd/waywatch
+          go build -trimpath -o "$RUNNER_TEMP/benchgen" ./scripts/benchgen
+      - name: generate the synthetic dataset
+        timeout-minutes: 30
+        run: |
+          case "$PLAYS" in ''|*[!0-9]*) echo "plays must be a number" >&2; exit 1;; esac
+          "$RUNNER_TEMP/benchgen" -out "$RUNNER_TEMP/bench/synthetic.db" -plays "$PLAYS" | tee "$RUNNER_TEMP/dataset.txt"
+      - name: benchmarks
+        timeout-minutes: 45
+        env:
+          WAYWATCH_BENCH_PLAYS: ${{ inputs.plays }}
+        run: |
+          export WAYWATCH_BENCH_DB="$RUNNER_TEMP/bench/synthetic.db"
+          go test -p 1 -run '^$' -bench "$BENCH" -benchmem -count 5 -benchtime 3x -timeout 40m \
+            ./internal/analytics/ ./internal/diagnostics/ ./internal/api/ ./internal/reports/ | tee "$RUNNER_TEMP/bench.txt"
+      - name: summary
+        if: always()
+        run: |
+          {
+            echo "### Benchmarks, $PLAYS synthetic plays ($(git rev-parse --short HEAD))"
+            echo
+            echo "Runner: $(nproc) CPUs ($(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2- | sed 's/^ *//')), $(free -g | awk '/^Mem:/ {print $2}') GiB memory, $(uname -sr), $(go env GOVERSION)."
+            echo "Dataset: $(paste -sd " " "$RUNNER_TEMP/dataset.txt" 2>/dev/null)"
+            echo
+            echo "Median of 5 runs of 3 iterations each; spread is (max - min) / median."
+            echo
+            echo "| Benchmark | Median | Spread | Runs |"
+            echo "|---|---:|---:|---:|"
+            awk '
+              /^Benchmark/ && / ns\/op/ {
+                name = $1; sub(/^Benchmark/, "", name); sub(/-[0-9]+$/, "", name)
+                for (i = 2; i < NF; i++) if ($(i + 1) == "ns/op") v = $i
+                if (!(name in n)) order[++count] = name
+                vals[name, ++n[name]] = v
+              }
+              function fmt(ns) {
+                if (ns >= 1e9) return sprintf("%.2f s", ns / 1e9)
+                if (ns >= 1e8) return sprintf("%.0f ms", ns / 1e6)
+                if (ns >= 1e7) return sprintf("%.1f ms", ns / 1e6)
+                if (ns >= 1e6) return sprintf("%.2f ms", ns / 1e6)
+                return sprintf("%.0f µs", ns / 1e3)
+              }
+              END {
+                for (c = 1; c <= count; c++) {
+                  name = order[c]; k = n[name]
+                  for (i = 1; i <= k; i++) a[i] = vals[name, i] + 0
+                  for (i = 2; i <= k; i++) { x = a[i]; for (j = i - 1; j >= 1 && a[j] > x; j--) a[j + 1] = a[j]; a[j + 1] = x }
+                  med = (k % 2) ? a[(k + 1) / 2] : (a[k / 2] + a[k / 2 + 1]) / 2
+                  printf "| `%s` | %s | %.0f%% | %d |\n", name, fmt(med), (a[k] - a[1]) / med * 100, k
+                }
+              }' "$RUNNER_TEMP/bench.txt"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: remove the dataset
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/bench"

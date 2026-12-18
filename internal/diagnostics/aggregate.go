@@ -3,6 +3,7 @@ package diagnostics
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -124,7 +125,8 @@ func AnalyzeAggregate(rows []PlayRow, avail []ServerAvailability) []Finding {
 		}
 		serverTotals[r.ServerID] = st
 	}
-	for _, g := range groups {
+	for _, k := range slices.Sorted(maps.Keys(groups)) {
+		g := groups[k]
 		if g.stalled < minGroupPlays || float64(g.stalled)/float64(g.total) < minStallShare {
 			continue
 		}
@@ -195,7 +197,8 @@ func AnalyzeAggregate(rows []PlayRow, avail []ServerAvailability) []Finding {
 			directFail[r.Client] = append(directFail[r.Client], r.ID)
 		}
 	}
-	for client, c := range compatByClient {
+	for _, client := range slices.Sorted(maps.Keys(compatByClient)) {
+		c := compatByClient[client]
 		if c.plays < minGroupPlays {
 			continue
 		}
@@ -232,7 +235,8 @@ func AnalyzeAggregate(rows []PlayRow, avail []ServerAvailability) []Finding {
 				{Label: "Clients", Value: burnClients.top(4), Source: "play"},
 			}, PlayIDs: examples(burnIDs)})
 	}
-	for client, ids := range directFail {
+	for _, client := range slices.Sorted(maps.Keys(directFail)) {
+		ids := directFail[client]
 		if len(ids) < 2 {
 			continue
 		}
@@ -277,7 +281,8 @@ func AnalyzeAggregate(rows []PlayRow, avail []ServerAvailability) []Finding {
 			s.stalled++
 		}
 	}
-	for id, s := range slowBy {
+	for _, id := range slices.Sorted(maps.Keys(slowBy)) {
+		s := slowBy[id]
 		if s.plays == 0 {
 			continue
 		}

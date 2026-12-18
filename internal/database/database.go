@@ -74,17 +74,18 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		w.Close()
 		return nil, err
 	}
-	n := runtime.NumCPU()
-	if n > 4 {
-		n = 4
-	}
-	if n < 2 {
-		n = 2
-	}
+	n := ReadConns()
 	r.SetMaxOpenConns(n)
 	r.SetMaxIdleConns(n)
 	r.SetConnMaxIdleTime(5 * time.Minute)
 	return &DB{W: w, R: r}, nil
+}
+
+// ReadConns is the size of the read pool: the number of CPUs, between 2
+// and 4. Queries that split their work into parts run at most this many at
+// once.
+func ReadConns() int {
+	return min(max(runtime.NumCPU(), 2), 4)
 }
 
 // Close closes both pools, checkpointing the WAL first.

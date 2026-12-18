@@ -26,7 +26,9 @@ median and, where it matters, the spread ((max − min) / median). Treat
 differences under about 15% as noise. Memory figures are the Windows working
 set of the process (what Task Manager shows as memory); Linux RSS was not
 measured. Production deployments usually run on Linux in a container;
-nothing here was measured there.
+nothing here was measured there. The `bench` workflow measures the same
+benchmarks on a GitHub-hosted Linux runner; see
+[Linux](#linux-github-hosted-runner).
 
 ## Datasets
 
@@ -75,6 +77,28 @@ WAYWATCH_BENCH_PLAYS=1000000 go test -p 1 -run '^$' -bench . -benchmem -count 5 
 go run ./scripts/benchgen -out bench-results/synthetic-1m.db -plays 1000000
 go run ./scripts/loadtest -db bench-results/synthetic-1m.db -servers 50 -sessions 10 -clients 8 -sse 20 -duration 3m -out bench-results/lt.json
 ```
+
+`WAYWATCH_BENCH_DB` points the benchmarks at a database written by
+`scripts/benchgen` instead of the cache; it must have the same shape as the
+benchmark asks for (same `-plays` and `WAYWATCH_BENCH_PLAYS`, other
+`benchgen` flags left at their defaults), or the benchmark stops with an
+error. Benchmarks that open a private copy (`internal/api`,
+`internal/sessions`) copy the file first; the import and retention
+benchmarks use datasets of their own shape and cannot use it.
+
+```sh
+go run ./scripts/benchgen -out /path/outside/the/repo/synthetic-1m.db -plays 1000000
+WAYWATCH_BENCH_PLAYS=1000000 WAYWATCH_BENCH_DB=/path/outside/the/repo/synthetic-1m.db \
+  go test -p 1 -run '^$' -bench 'BenchmarkConcurrency|BenchmarkOverview' -benchmem -count 5 -benchtime 3x \
+  ./internal/analytics/ ./internal/diagnostics/
+```
+
+The `bench` workflow (`.github/workflows/bench.yml`, run by hand from the
+Actions tab) does the same on `ubuntu-latest`: it builds Waywatch, generates
+the 1M play dataset with `scripts/benchgen`, runs the statistics, history,
+diagnostics and report benchmarks (median of 5 runs of 3 iterations each)
+and writes the results table to the job summary. It uses no secrets and
+publishes nothing.
 
 Benchmarks only run with `-bench`; a normal `go test ./...` compiles them but
 does not run them. CI runs every benchmark once against a 2,000 play dataset
@@ -138,6 +162,8 @@ and none changes what a metric means (see [metric definitions](metrics.md)).
 | Top lists | The number of users per listed title read every play of that title | Covering partial indexes per title and per series (`plays_ended_item`, `plays_ended_series`) |
 | Peak concurrency | Overlap search read whole play rows | The end-time index also holds the start time and server (`plays_end_cover`) |
 | Diagnostics overview | Three event counts per play, and the server availability count read whole play rows | One event lookup per play through a partial index of the counted kinds (`play_events_flags`); index of offline ends (`plays_server_offline`) |
+| Year-long peak concurrency | One connection read the start and end of every overlapping play (about 330,000 at 1M) and sorted all their edges at once | The plays are read in parallel parts of the end-time range on the read pool (each play ends in exactly one part); edges are sorted per bucket (see [parallel reads](#1-million-plays-parallel-reads)) |
+| Diagnostics overview over 30 days | One query read and analysed up to 20,000 wide play rows on one connection; with a server scope it computed the event counts of every play in the window before sorting and keeping the newest 20,000 | The newest ids are read first from the start time index, then the plays are read and analysed in parallel parts of 2,500; server availability is read meanwhile |
 
 The indexes are in `migrations/0014_performance_indexes.sql`. Write cost:
 `plays_end` is updated on each poll of an active play (the play row is
@@ -289,6 +315,57 @@ month. Write-path measurements are under
 
 The remaining slow queries at 1M plays are listed under
 [known limits](#known-limits).
+
+### 1 million plays, parallel reads
+
+Year-long peak concurrency and the 30-day diagnostics overview were the
+two statistics still over 200 ms at 1M plays. Most of their time was spent
+reading rows through SQLite on one connection, so both now read in parallel
+parts on the read pool (as many connections as CPUs, between 2 and 4; 4 on
+the test machine). No index or table was added.
+
+"Before" is commit e266ae9, "after" this change, against the same 1M play
+dataset written by `scripts/benchgen` (`WAYWATCH_BENCH_DB`). Before and after
+were run interleaved (before, after, before, ...), 5 runs of 3 iterations
+each; median and spread. The machine was busier than during the runs above:
+"before" is slower here than the 231 ms and 273 ms measured then.
+
+| Benchmark | Before | After | After / before |
+|---|---:|---:|---:|
+| `Concurrency/7d-hour` | 5.54 ms (20%) | 6.28 ms (164%) | 1.13 |
+| `Concurrency/30d-day` | 21.8 ms (17%) | 14.4 ms (18%) | 0.66 |
+| `Concurrency/365d-day` | 279 ms (22%) | 138 ms (3%) | 0.49 |
+| `StatsEndpoints/concurrency` (30 days) | 25.3 ms (18%) | 18.5 ms (39%) | 0.73 |
+| `Overview/1d` | 22.6 ms (20%) | 19.1 ms (14%) | 0.85 |
+| `Overview/7d` | 167 ms (23%) | 72.4 ms (19%) | 0.43 |
+| `Overview/30d` | 343 ms (20%) | 147 ms (12%) | 0.43 |
+
+`Concurrency/7d-hour` is within noise (one slow run out of five). The
+slowest single run after the change was 140 ms for year-long concurrency and
+151 ms for the 30-day overview. On a machine with fewer CPUs the read pool
+is smaller and so is the gain; that was not measured.
+
+**Same results.** `internal/analytics/concurrency_equivalence_test.go`
+compares peak concurrency with the previous implementation (kept in the
+test) for 1 to 7 parts, hour and day buckets, three time zones (one with a
+45 minute offset), ranges from empty to 500 days and server filters, on
+synthetic data with active plays plus plays of zero length, plays ending
+before they start, back-to-back plays and edges exactly on bucket
+boundaries. `internal/diagnostics/overview_equivalence_test.go` compares
+the overview with the previous implementation on 24,000 plays (so the
+20,000 play limit and several parts are used), including plays starting at
+the same instant. Two details were made deterministic: plays starting at
+the same instant are ordered newest id first (the order the unscoped query
+already returned; with a server scope SQLite used to pick it), and the
+overview's findings of equal severity are in a fixed order (they followed
+Go map order before, so they could change between two requests).
+
+### Linux (GitHub-hosted runner)
+
+**Not measured yet.** Results from the `bench` workflow
+(`.github/workflows/bench.yml`) go here: the runner description, the
+dataset line and the results table from the job summary, with the commit
+they were measured on.
 
 ### 100,000 plays (after)
 
@@ -573,7 +650,7 @@ context. Pass means it met the target on this machine.
 | Container image under 100 MB | **Unknown** | Not measured: Docker was not available on this machine. The Windows binary is 19.2 MB without UI assets; the built UI is 1.7 MB |
 | Startup under 5 s | **Pass** | 480 to 697 ms (empty database), 218 to 516 ms (1M plays, already migrated) |
 | Live dashboard updates within 2 s of event receipt | **Pass** | From a poll observing a change to an SSE client receiving it: p95 3.1 ms (small), p95 60 ms and max 301 ms (500 streams). For polled servers an event is only received at the next poll (default every 10 s); that interval is not included |
-| Standard API responses under 200 ms for common indexed queries | **Pass** at 100k plays; **partial** at 1M | At 100k, history pages (other than the method filter at 83 ms and text search at 131 ms) and 30-day statistics take under 12 ms (measured before migration 0020). At 1M with migration 0020, single requests for history pages (including method/type/outcome filters and text search), the user list, 30-day, year-long and all-time statistics take 1.4 to 175 ms. Under the 500 stream saturation test (measured before migration 0020) their p95 was 82 to 230 ms (two endpoints above 200 ms). Year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) still exceed 200 ms at 1M (see known limits) |
+| Standard API responses under 200 ms for common indexed queries | **Pass** at 100k plays; **partial** at 1M | At 100k, history pages (other than the method filter at 83 ms and text search at 131 ms) and 30-day statistics take under 12 ms (measured before migration 0020). At 1M with migration 0020, single requests for history pages (including method/type/outcome filters and text search), the user list, 30-day, year-long and all-time statistics take 1.4 to 175 ms. Under the 500 stream saturation test (measured before migration 0020) their p95 was 82 to 230 ms (two endpoints above 200 ms). Year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) exceeded 200 ms at 1M until they were read in parallel: now 138 ms and 147 ms (median; slowest run 140 and 151 ms) on this 16 core machine with a 4 connection read pool (see [parallel reads](#1-million-plays-parallel-reads)) |
 | Zero external runtime dependencies | **Pass** | One binary with embedded SQLite; the load tests ran it with nothing else but the test fixture |
 
 Larger installations (50+ servers, 500+ streams, thousands of users,
@@ -582,12 +659,14 @@ millions of plays) were exercised by the large load test above: 50 servers,
 
 ## Known limits
 
-- **Year-long peak concurrency** reads the start and end of every play that
-  overlaps the range (from an index) and sweeps them in order: 231 ms at 1M
-  plays. Peaks cannot be added up from rollups, because plays overlap day
-  boundaries.
-- **Diagnostics overview** for 30 days reads every play of the period with
-  one event lookup each: 273 ms at 1M plays (486 ms before migration 0020).
+- **Year-long peak concurrency** still reads the start and end of every
+  play that overlaps the range (from an index), now in parallel parts: 138 ms
+  at 1M plays with 4 read connections. Peaks cannot be added up from
+  rollups, because plays overlap day boundaries. With fewer CPUs (a smaller
+  read pool) or under load it is slower.
+- **Diagnostics overview** for 30 days reads up to 20,000 plays with one
+  event lookup each, now in parallel parts: 147 ms at 1M plays with 4 read
+  connections; the same caveat applies.
 - **30-day user and device breakdowns and top lists** read the plays of the
   range (45 to 80 ms at 1M plays); those dimensions are kept per month only,
   to keep the rollups small. Year-long top episodes (175 ms) and tracks
@@ -605,4 +684,6 @@ millions of plays) were exercised by the large load test above: 50 servers,
 - **`/metrics` cold scrape** reads every play (0.6 s at 1M); results are
   cached between scrapes.
 - The load tests were not run again after migration 0020.
-- Only Windows was measured. Linux (and containers) were not.
+- Only Windows was measured. Linux (and containers) were not; the `bench`
+  workflow measures Linux on a GitHub-hosted runner, and its results go
+  under [Linux](#linux-github-hosted-runner).

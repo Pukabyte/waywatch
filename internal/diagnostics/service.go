@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -659,16 +660,153 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 		w, a := inScope("p.server_id", f.Scope)
 		where, args = append(where, w), append(args, a...)
 	}
+	// Server availability is independent of the plays; read it meanwhile.
+	var avail []ServerAvailability
+	var availErr error
+	var wg sync.WaitGroup
+	wg.Go(func() { avail, availErr = s.availability(ctx, f) })
+	list, fss, truncated, err := s.overviewPlays(ctx, strings.Join(where, " AND "), args)
+	wg.Wait()
+	if err != nil {
+		return nil, err
+	}
+	if availErr != nil {
+		return nil, availErr
+	}
+	ov := &Overview{From: f.From, To: f.To, Findings: []Finding{}, Flagged: []FlaggedPlay{}, Availability: avail, ObservedFrom: ObservedFrom}
+	ov.Summary.Truncated = truncated
+	for i := range list {
+		r := &list[i]
+		ov.Summary.Plays++
+		if isTranscoding(&r.Play) {
+			ov.Summary.Converted++
+		}
+		if r.Stalls > 0 {
+			ov.Summary.WithStalls++
+		}
+		if r.EndReason == "server_offline" {
+			ov.Summary.Interrupted++
+		}
+		if r.Samples != nil && r.Samples.SpeedSamples > 0 {
+			ov.Summary.SpeedSampled++
+		}
+		if slowNotAhead(r.Samples) {
+			ov.Summary.SlowTranscodes++
+		}
+		fs := fss[i]
+		var codes []string
+		for _, f := range fs {
+			if f.Code == "incomplete_observation" || f.Code == "method_changed" {
+				continue
+			}
+			codes = append(codes, f.Code)
+		}
+		if len(codes) > 0 && len(ov.Flagged) < 200 {
+			ov.Flagged = append(ov.Flagged, FlaggedPlay{ID: r.ID, ServerID: r.ServerID, ServerName: r.ServerName, StartedAt: r.StartedAt,
+				UserName: r.UserName, Title: r.Title, Series: r.SeriesTitle, Client: r.Client, DeviceName: r.DeviceName, Method: r.Method,
+				Codes: codes, Severity: WorstSeverity(fs)})
+		}
+	}
+	ov.Findings = AnalyzeAggregate(list, ov.Availability)
+	if ov.Findings == nil {
+		ov.Findings = []Finding{}
+	}
+	return ov, nil
+}
+
+// overviewChunk is the most plays one overview query reads; larger windows
+// are read in parallel parts on the read pool.
+const overviewChunk = 2500
+
+// overviewPlays returns the newest maxOverviewPlays plays matching where
+// (newest first; plays starting at the same instant newest id first), the
+// per-play findings of each, and whether there were more. The ids are read
+// first from the start time index; the plays themselves, which is most of
+// the cost, are then read and analysed in parallel parts. A play deleted
+// between the two steps is left out.
+func (s *Service) overviewPlays(ctx context.Context, where string, args []any) ([]PlayRow, [][]Finding, bool, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id FROM plays p WHERE `+where+` ORDER BY p.started_at DESC, p.id DESC LIMIT ?`,
+		append(slices.Clip(args), maxOverviewPlays+1)...)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, nil, false, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, false, err
+	}
+	truncated := len(ids) > maxOverviewPlays
+	if truncated {
+		ids = ids[:maxOverviewPlays]
+	}
+	pos := make(map[int64]int, len(ids))
+	for i, id := range ids {
+		pos[id] = i
+	}
+	list := make([]PlayRow, len(ids))
+	fss := make([][]Finding, len(ids))
+	found := make([]bool, len(ids))
+	size := max(min(overviewChunk, (len(ids)+database.ReadConns()-1)/database.ReadConns()), 500)
+	var errs []error
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for lo := 0; lo < len(ids); lo += size {
+		chunk := ids[lo:min(lo+size, len(ids))]
+		wg.Go(func() {
+			if err := s.overviewRows(ctx, chunk, func(r PlayRow) {
+				i := pos[r.ID]
+				list[i], fss[i], found[i] = r, AnalyzePlay(quickInput(&r)), true
+			}); err != nil {
+				mu.Lock()
+				errs = append(errs, err)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return nil, nil, false, err
+	}
+	n := 0
+	for i := range list {
+		if found[i] {
+			list[n], fss[n] = list[i], fss[i]
+			n++
+		}
+	}
+	return list[:n], fss[:n], truncated, nil
+}
+
+// overviewRows reads the plays with the given ids, in no particular order,
+// with their flagged event counts and transcoder samples.
+func (s *Service) overviewRows(ctx context.Context, ids []int64, fn func(PlayRow)) error {
+	idList := make([]byte, 0, len(ids)*8+2)
+	idList = append(idList, '[')
+	for i, id := range ids {
+		if i > 0 {
+			idList = append(idList, ',')
+		}
+		idList = strconv.AppendInt(idList, id, 10)
+	}
+	idList = append(idList, ']')
 	q := `SELECT ` + playCols + `,
 		(SELECT group_concat(e.kind) FROM play_events e WHERE e.play_id=p.id AND e.kind IN ('stall_suspected', 'gap', 'method_change')),
 		d.speed_samples, d.slow_samples, d.min_speed, d.sum_speed, d.min_lead_ms, d.max_cpu, d.hw_accel, d.slow_first_ts, d.slow_last_ts
 		FROM plays p LEFT JOIN servers s ON s.id=p.server_id LEFT JOIN diag_play_samples d ON d.play_id=p.id
-		WHERE ` + strings.Join(where, " AND ") + ` ORDER BY p.started_at DESC LIMIT ?`
-	rows, err := s.db.R.QueryContext(ctx, q, append(args, maxOverviewPlays+1)...)
+		WHERE p.id IN (SELECT value FROM json_each(?))`
+	rows, err := s.db.R.QueryContext(ctx, q, string(idList))
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var list []PlayRow
+	defer rows.Close()
 	for rows.Next() {
 		var r PlayRow
 		var speedN, slowN sql.NullInt64
@@ -677,8 +815,7 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 		var hw, flags sql.NullString
 		p, err := scanPlay(rows, &flags, &speedN, &slowN, &minSpeed, &sum, &minLead, &maxCPU, &hw, &slowFirst, &slowLast)
 		if err != nil {
-			rows.Close()
-			return nil, err
+			return err
 		}
 		r.Play = *p
 		// One read of the play's flagged events (index play_events_flags)
@@ -718,58 +855,9 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 			}
 			r.Samples = sm
 		}
-		list = append(list, r)
+		fn(r)
 	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	ov := &Overview{From: f.From, To: f.To, Findings: []Finding{}, Flagged: []FlaggedPlay{}, Availability: []ServerAvailability{}, ObservedFrom: ObservedFrom}
-	if len(list) > maxOverviewPlays {
-		list = list[:maxOverviewPlays]
-		ov.Summary.Truncated = true
-	}
-	for i := range list {
-		r := &list[i]
-		ov.Summary.Plays++
-		if isTranscoding(&r.Play) {
-			ov.Summary.Converted++
-		}
-		if r.Stalls > 0 {
-			ov.Summary.WithStalls++
-		}
-		if r.EndReason == "server_offline" {
-			ov.Summary.Interrupted++
-		}
-		if r.Samples != nil && r.Samples.SpeedSamples > 0 {
-			ov.Summary.SpeedSampled++
-		}
-		if slowNotAhead(r.Samples) {
-			ov.Summary.SlowTranscodes++
-		}
-		fs := AnalyzePlay(quickInput(r))
-		var codes []string
-		for _, f := range fs {
-			if f.Code == "incomplete_observation" || f.Code == "method_changed" {
-				continue
-			}
-			codes = append(codes, f.Code)
-		}
-		if len(codes) > 0 && len(ov.Flagged) < 200 {
-			ov.Flagged = append(ov.Flagged, FlaggedPlay{ID: r.ID, ServerID: r.ServerID, ServerName: r.ServerName, StartedAt: r.StartedAt,
-				UserName: r.UserName, Title: r.Title, Series: r.SeriesTitle, Client: r.Client, DeviceName: r.DeviceName, Method: r.Method,
-				Codes: codes, Severity: WorstSeverity(fs)})
-		}
-	}
-	ov.Availability, err = s.availability(ctx, f)
-	if err != nil {
-		return nil, err
-	}
-	ov.Findings = AnalyzeAggregate(list, ov.Availability)
-	if ov.Findings == nil {
-		ov.Findings = []Finding{}
-	}
-	return ov, nil
+	return rows.Err()
 }
 
 // quickInput builds a per-play input from aggregate counts, for flagging

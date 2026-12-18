@@ -26,6 +26,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
@@ -69,6 +70,9 @@ type Service struct {
 	// direct disables rollups: every statistic is computed from the plays.
 	// The equivalence tests compare both ways.
 	direct bool
+	// parts overrides how many parts Concurrency reads in parallel (0: the
+	// read pool size); the equivalence tests vary it.
+	parts int
 }
 
 // New creates the service.
@@ -709,87 +713,135 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 		}
 		points = append(points, ConcurrencyPoint{T: t.UnixMilli()})
 	}
+	if len(points) == 0 || (f.ServerScope != nil && len(f.ServerScope) == 0) {
+		return points, nil
+	}
 	// Plays overlapping the range, including ones still active. The search
 	// runs on the plays_end_cover index (when each play ended, with its
 	// start and server, so the table is not read); the unary + keeps
 	// SQLite from choosing the started_at or server indexes instead, whose
 	// "started before the end of the range" side covers the whole history.
-	w := []string{"+p.started_at<?", "COALESCE(p.stopped_at, p.last_seen_at)>=?"}
-	args := []any{f.To.UnixMilli(), first.UnixMilli()}
+	w := []string{"+p.started_at<?"}
+	args := []any{f.To.UnixMilli()}
 	if f.ServerID > 0 {
 		w = append(w, "+p.server_id=?")
 		args = append(args, f.ServerID)
 	}
 	if f.ServerScope != nil {
-		if len(f.ServerScope) == 0 {
-			return points, nil
-		}
 		w = append(w, "+p.server_id IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.ServerScope)), ",")+")")
 		for _, id := range f.ServerScope {
 			args = append(args, id)
 		}
 	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT p.started_at, COALESCE(p.stopped_at, p.last_seen_at) FROM plays p WHERE `+strings.Join(w, " AND "), args...)
-	if err != nil {
+	// Reading the plays is most of the cost, so the range of end times is
+	// split into parts read in parallel on the read pool. Each play ends in
+	// exactly one part, so every play is read once.
+	lo, hi := first.UnixMilli(), f.To.UnixMilli()
+	n := database.ReadConns()
+	if s.parts > 0 {
+		n = s.parts
+	}
+	if hi-lo < int64(n) {
+		n = 1
+	}
+	ts := make([]int64, len(points))
+	for i, p := range points {
+		ts[i] = p.T
+	}
+	parts := make([]concurrencyPart, n)
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		from, to := lo+(hi-lo)*int64(i)/int64(n), lo+(hi-lo)*int64(i+1)/int64(n)
+		last := i == n-1 // the last part has no upper bound
+		wg.Go(func() { parts[i], errs[i] = s.concurrencyEdges(ctx, w, args, from, to, last, ts, hi) })
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
 		return nil, err
 	}
-	// Edges are packed into one integer, time*2 plus 1 for a start, so a
-	// plain integer sort orders them by time with stops before starts at
-	// the same instant (back-to-back plays are not concurrent).
+	// Sweep the edges bucket by bucket, in time order. Edges are packed into
+	// one integer, time*2 plus 1 for a start, so a plain integer sort orders
+	// them by time with stops before starts at the same instant
+	// (back-to-back plays are not concurrent). A bucket's peak is the
+	// highest level reached in it, starting from the level carried in.
+	level := 0
+	for _, p := range parts {
+		level += p.before
+	}
 	var edges []int64
+	for k := range points {
+		edges = edges[:0]
+		for _, p := range parts {
+			edges = append(edges, p.buckets[k]...)
+		}
+		slices.Sort(edges)
+		peak := level
+		for _, e := range edges {
+			if e&1 == 1 {
+				level++
+				peak = max(peak, level)
+			} else {
+				level--
+			}
+		}
+		points[k].Peak = peak
+	}
+	return points, nil
+}
+
+// concurrencyPart holds the edges of the plays that ended in one part of
+// the range: per bucket, and the number of plays that started before the
+// first bucket.
+type concurrencyPart struct {
+	buckets [][]int64
+	before  int
+}
+
+// concurrencyEdges reads the plays matching w that ended at or after from
+// and before to (or later, when last is set). ts are the bucket starts and end
+// the end of the range. Stops at or after end are left out: every start is
+// before end, so they come after every start of the last bucket and cannot
+// raise its peak.
+func (s *Service) concurrencyEdges(ctx context.Context, w []string, args []any, from, to int64, last bool, ts []int64, end int64) (concurrencyPart, error) {
+	part := concurrencyPart{buckets: make([][]int64, len(ts))}
+	w = append(slices.Clip(w), "COALESCE(p.stopped_at, p.last_seen_at)>=?")
+	args = append(slices.Clip(args), from)
+	if !last {
+		w = append(w, "COALESCE(p.stopped_at, p.last_seen_at)<?")
+		args = append(args, to)
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT p.started_at, COALESCE(p.stopped_at, p.last_seen_at) FROM plays p WHERE `+strings.Join(w, " AND "), args...)
+	if err != nil {
+		return part, err
+	}
+	defer rows.Close()
+	// bucketOf is the last bucket starting at or before ms, -1 before the first.
+	bucketOf := func(ms int64) int {
+		i, found := slices.BinarySearch(ts, ms)
+		if !found {
+			i--
+		}
+		return i
+	}
 	for rows.Next() {
 		var a, b int64
 		if err := rows.Scan(&a, &b); err != nil {
-			rows.Close()
-			return nil, err
+			return part, err
 		}
 		if b < a {
 			b = a
 		}
-		edges = append(edges, a*2+1, b*2)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	slices.Sort(edges)
-	if len(points) == 0 {
-		return points, nil
-	}
-	bucketOf := func(ms int64) int {
-		// Binary search: last point with T <= ms.
-		i := sort.Search(len(points), func(i int) bool { return points[i].T > ms }) - 1
-		return i
-	}
-	cur := 0
-	lastIdx := -1 // last bucket whose running level has been applied
-	for _, packed := range edges {
-		t, d := packed>>1, -1
-		if packed&1 == 1 {
-			d = +1
+		if i := bucketOf(a); i < 0 {
+			part.before++
+		} else {
+			part.buckets[i] = append(part.buckets[i], a*2+1)
 		}
-		idx := bucketOf(t) // -1 when before the first bucket
-		if idx >= len(points) {
-			idx = len(points) - 1
-		}
-		// Buckets reached since the previous edge start at the running level.
-		for k := lastIdx + 1; k <= idx; k++ {
-			if cur > points[k].Peak {
-				points[k].Peak = cur
-			}
-		}
-		if idx > lastIdx {
-			lastIdx = idx
-		}
-		cur += d
-		if idx >= 0 && cur > points[idx].Peak {
-			points[idx].Peak = cur
+		if b < end {
+			// b >= from >= ts[0], so the stop is in a bucket.
+			i := bucketOf(b)
+			part.buckets[i] = append(part.buckets[i], b*2)
 		}
 	}
-	for k := lastIdx + 1; k < len(points); k++ {
-		if cur > points[k].Peak {
-			points[k].Peak = cur
-		}
-	}
-	return points, nil
+	return part, rows.Err()
 }
