@@ -135,7 +135,7 @@ func Load(ctx context.Context, db *database.DB) (*Result, error) {
 // ---------------------------------------------------------------- vocabulary
 
 var (
-	providerNames = []string{"jellyfin", "emby", "silo"}
+	providerNames = []string{"jellyfin", "emby", "silo", "plex"}
 	clients       = []struct {
 		name    string
 		weight  float64

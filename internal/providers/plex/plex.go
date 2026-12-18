@@ -53,6 +53,7 @@ var (
 	_ providers.ImageFetcher        = (*Provider)(nil)
 	_ providers.EventStreamer       = (*Provider)(nil)
 	_ providers.HistoryImporter     = (*Provider)(nil)
+	_ providers.LibraryItemLister   = (*Provider)(nil)
 )
 
 // New builds a Plex provider.

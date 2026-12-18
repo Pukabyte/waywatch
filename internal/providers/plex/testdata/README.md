@@ -23,3 +23,7 @@ Deliberate quirks, taken from the reference's own examples:
 | `metadata_4001.synthesized.json` | `GET /library/metadata/4001` (source of the transcoded episode) |
 | `sections.synthesized.json` | `GET /library/sections/all` |
 | `history.synthesized.json` | `GET /status/sessions/history/all` |
+| `library_movies.synthesized.json` | `GET /library/sections/1/all?type=1` (shaped like the reference's section listing example, plus `Stream` and `Guid` elements) |
+| `library_shows.synthesized.json` | `GET /library/sections/2/all?type=2` |
+| `library_episodes.synthesized.json` | `GET /library/sections/2/all?type=4` |
+| `library_tracks.synthesized.json` | `GET /library/sections/3/all?type=10` |

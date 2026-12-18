@@ -108,6 +108,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 	caps[providers.CapLibraryCounts] = status(r, "Playable items: movies, episodes, tracks and photos.")
 	caps[providers.CapRecentlyAdded] = status(r, "Newest movies, episodes and tracks.")
 	caps[providers.CapImages] = status(r, "Artwork stored on the server; artwork held at an external URL is not proxied.")
+	caps[providers.CapLibraryItems] = status(r, "Movies, shows, episodes and tracks per library. Format details come from the section listing; HDR is known only when Plex includes the video stream.")
 
 	r, err = p.probe(ctx, "/status/sessions/history/all", pageQuery(0, 1), nil)
 	if err != nil {

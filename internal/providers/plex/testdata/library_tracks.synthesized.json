@@ -1,0 +1,5 @@
+{"MediaContainer":{"size":2,"totalSize":2,"offset":0,"librarySectionID":3,"viewGroup":"track","Metadata":[
+ {"ratingKey":"7001","type":"track","title":"Lantern Song","parentRatingKey":"7000","parentTitle":"Night Ferry","grandparentRatingKey":"6900","grandparentTitle":"The Ferrymen","index":4,"parentIndex":1,"duration":245000,"addedAt":1600000000,
+  "Media":[{"id":901,"container":"flac","audioCodec":"flac","bitrate":1010,"audioChannels":2,"Part":[{"id":1001,"size":31000000}]}]},
+ {"ratingKey":"7002","type":"track","subtype":"podcast","title":"Episode 12"}
+]}}
