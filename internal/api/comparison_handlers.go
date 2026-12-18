@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -166,13 +167,14 @@ func (s *Server) compareGroup(w http.ResponseWriter, r *http.Request) error {
 	}
 	c, err := s.Diagnostics.RunComparison(r.Context(), g.ID, diagnostics.SourceManual)
 	if err != nil {
-		if e := diagErr(err, "Endpoint group"); e != err {
-			if ae, isAPI := e.(*apiError); isAPI && ae.Status == http.StatusTooManyRequests {
-				w.Header().Set("Retry-After", strconv.Itoa(s.Diagnostics.GroupLimitsInfo().CompareCooldownSeconds))
-			}
-			return e
+		switch {
+		case errors.Is(err, diagnostics.ErrTooSoon):
+			w.Header().Set("Retry-After", strconv.Itoa(s.Diagnostics.GroupLimitsInfo().CompareCooldownSeconds))
+			return &apiError{Status: http.StatusTooManyRequests, Code: "rate_limited", Message: "This group was compared moments ago. Wait a little before comparing it again."}
+		case errors.Is(err, diagnostics.ErrBusy):
+			return &apiError{Status: http.StatusConflict, Code: "busy", Message: "This group or one of its endpoints is being tested, or both test slots are in use. Try again when it finishes."}
 		}
-		return err
+		return diagErr(err, "Endpoint group")
 	}
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "diagnostics.group.compared", g.Name,
 		map[string]any{"group_id": g.ID, "server_id": g.ServerID, "comparison_id": c.ID, "bytes": c.BytesTotal})

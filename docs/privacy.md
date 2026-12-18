@@ -69,7 +69,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Settings | `settings` | Privacy and retention choices |
 | Imports | `imports`, `import_rows`, `data/imports/` | Import records (source, counts, who ran it), and while an import is unfinished, its uploaded file and parsed rows. Client IP addresses are imported only when chosen; see [imports.md](imports.md#privacy) |
 | Reports | `reports`, `report_runs` | Report definitions, and each run's status, error and per-channel results |
-| Diagnostics | `diag_play_samples`, `diag_endpoints`, `diag_endpoint_results` | Transcoder measurements per play (no user names or addresses), endpoint tests and their results |
+| Diagnostics | `diag_play_samples`, `diag_endpoints`, `diag_endpoint_results`, `diag_endpoint_groups`, `diag_endpoint_group_members`, `diag_comparisons`, `diag_comparison_points` | Transcoder measurements per play (no user names or addresses), endpoint tests and their results, endpoint groups and their comparisons |
 | Incidents | `incidents`, `incident_updates`, `maintenance_windows`, `uptime_daily` | Incidents with their timelines and authors, maintenance windows, one uptime summary per server per day |
 | Rules | `rules`, `rule_events` | Rule definitions and the activity log; log entries name the matched users, titles and devices, never IP addresses |
 | Infrastructure | `infra_agents`, `infra_metrics`, `infra_probe_checks`, `infra_probe_results`, `infra_enrollments` | Agents (name, location, hostname, operating system, last address they connected from), host metrics, probe checks and results, enrollment token hashes |
@@ -133,6 +133,7 @@ page with its group.
 | Report run history | 180 days | ≥ 1 day | Deleted. Each report also keeps only its newest 100 runs |
 | Transcoder samples | 180 days | ≥ 1 day | Deleted by the time the play was last sampled; the plays stay. Also deleted with their play |
 | Endpoint test results | 90 days | ≥ 1 day | Deleted. Each endpoint also keeps only its newest 50 results |
+| Endpoint comparisons | 90 days | ≥ 1 day | Deleted with their per-endpoint numbers. Each group also keeps only its newest 500 comparisons |
 | Resolved incidents | 365 days | ≥ 90 days | Resolved incidents with their timelines, by resolution time. Open incidents are never touched |
 | Maintenance windows | 365 days | ≥ 90 days | Deleted by end time; current and upcoming windows are never touched |
 | Daily uptime history | 400 days | ≥ 90 days | Deleted. The uptime views and the status page look back 90 days |
