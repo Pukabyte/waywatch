@@ -492,6 +492,7 @@ func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamI
 type speedSample struct {
 	pos, start float64
 	at         time.Time
+	speed      *float64 // last computed speed, repeated for observations under a second apart
 }
 
 func speedKey(s *sessionInfo) string {
@@ -506,8 +507,12 @@ func speedKey(s *sessionInfo) string {
 // realtime). This is used instead of Framerate / source fps because Emby's
 // Framerate semantics are unverified. It is nil on the first observation,
 // after a transcoder restart (start position changed or position moved
-// back), when less than a second has passed, or when the position did not
-// move (finished or throttled: no rate information).
+// back), or when the position did not move (finished or throttled: no rate
+// information). An observation less than a second after the stored sample
+// repeats the last computed speed. Against Emby 4.10.3 each WebSocket
+// session push is mapped and then wakes the tracker's poll a few milliseconds
+// later; without this the poll result, which the tracker keeps, never had a
+// speed.
 func (p *Provider) observeSpeed(s *sessionInfo, ti *transcodingInfo, now time.Time) *float64 {
 	if ti.TranscodingPositionTicks == nil {
 		return nil
@@ -526,13 +531,21 @@ func (p *Provider) observeSpeed(s *sessionInfo, ti *transcodingInfo, now time.Ti
 	}
 	dt := now.Sub(prev.at)
 	if dt < time.Second {
-		return nil // keep the older sample as a longer baseline
+		// Keep the older sample as a longer baseline.
+		if prev.speed == nil {
+			return nil
+		}
+		v := *prev.speed
+		return &v
 	}
-	p.speed[key] = cur
 	dpos := cur.pos - prev.pos
 	if dpos <= 0 {
+		p.speed[key] = cur
 		return nil
 	}
 	v := (dpos / 1e7) / dt.Seconds()
-	return &v
+	cur.speed = &v
+	p.speed[key] = cur
+	out := v
+	return &out
 }

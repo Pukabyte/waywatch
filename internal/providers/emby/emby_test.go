@@ -342,6 +342,21 @@ func TestTranscodeSpeedAcrossObservations(t *testing.T) {
 	}
 	approx(t, "Speed", got[1].Transcode.Speed, 4.0)
 
+	// A second observation a few milliseconds later (a WebSocket push followed
+	// by the poll it triggers) repeats the speed instead of dropping it.
+	clock = clock.Add(5 * time.Millisecond)
+	ti["TranscodingPositionTicks"] = pos + 40*1e7 + 1e5
+	body, _ = json.Marshal(list)
+	got, _ = p.Sessions(context.Background())
+	approx(t, "Speed right after", got[1].Transcode.Speed, 4.0)
+
+	// The baseline stays at the older sample: 2 s later, 8 s more content.
+	clock = clock.Add(2 * time.Second)
+	ti["TranscodingPositionTicks"] = pos + 48*1e7
+	body, _ = json.Marshal(list)
+	got, _ = p.Sessions(context.Background())
+	approx(t, "Speed from older baseline", got[1].Transcode.Speed, 8.0/(2.005))
+
 	// A transcoder restart (start position moved) resets the baseline.
 	clock = clock.Add(10 * time.Second)
 	ti["TranscodingStartPositionTicks"] = 5e10
