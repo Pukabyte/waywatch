@@ -56,7 +56,9 @@ func (m *Manager) Storage(ctx context.Context) (*Storage, error) {
 			st.WALBytes = fi.Size()
 		}
 	}
-	rows, err := m.db.R.QueryContext(ctx, `SELECT name FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
+	// Ordinary tables only: the search index is a virtual table that cannot
+	// be counted, and its shadow tables hold index pages, not rows.
+	rows, err := m.db.R.QueryContext(ctx, `SELECT name FROM pragma_table_list WHERE schema='main' AND type='table' AND name NOT LIKE 'sqlite\_%' ESCAPE '\' ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +77,7 @@ func (m *Manager) Storage(ctx context.Context) (*Storage, error) {
 	}
 	for _, n := range names {
 		var c int64
-		// Table names come from sqlite_schema; quote them as identifiers.
+		// Table names come from the schema; quote them as identifiers.
 		if err := m.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM "`+strings.ReplaceAll(n, `"`, `""`)+`"`).Scan(&c); err != nil {
 			return nil, err
 		}
