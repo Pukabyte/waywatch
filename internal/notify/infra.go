@@ -99,7 +99,7 @@ func init() {
 				Field{"Percent", "float", "CPU utilization in percent, one decimal"},
 				Field{"ThresholdPercent", "float", "The rule's threshold_percent"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent",
 		},
 		TriggerInfo{
@@ -111,7 +111,7 @@ func init() {
 				Field{"Used", "string", "Memory in use, for example 14.9 GiB; empty when not reported"},
 				Field{"Total", "string", "Installed memory, for example 16 GiB; empty when not reported"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent",
 		},
 		TriggerInfo{
@@ -124,7 +124,7 @@ func init() {
 				Field{"Percent", "float", "Busy percentage, one decimal"},
 				Field{"ThresholdPercent", "float", "The rule's threshold_percent"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents", "gpu_metrics"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents", "gpu_metrics"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent + GPU + metric",
 		},
 		TriggerInfo{

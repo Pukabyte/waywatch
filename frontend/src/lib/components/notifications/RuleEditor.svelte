@@ -18,6 +18,8 @@
 		OUTCOMES,
 		PROBE_STATUSES,
 		ruleFormFrom,
+		DIRECTIONS,
+		TEMP_SOURCES,
 		type InfraTarget,
 		type PreviewResult,
 		type Rule,
@@ -51,7 +53,8 @@
 	const channels = $derived(notifyData.channels.data ?? []);
 	const servers = $derived(directory.options);
 	const conds = $derived(new Set<string>(trigger?.conditions ?? []));
-	const resourceTrigger = $derived(conds.has('threshold_percent'));
+	const resourceTrigger = $derived(conds.has('threshold_percent') || conds.has('hysteresis'));
+	const netTrigger = $derived(conds.has('min_mbps') && conds.has('interfaces'));
 	const agentTargets = $derived(
 		resourceTrigger ? notifyData.agents.filter((a) => a.metrics || form.agentIds.includes(a.id)) : notifyData.agents
 	);
@@ -453,9 +456,13 @@
 							{/if}
 							{#if conds.has('min_mbps')}
 								<div>
-									<label class="label" for="{uid}-mbps">Bandwidth threshold (Mbit/s, required)</label>
+									<label class="label" for="{uid}-mbps">{netTrigger ? 'Throughput at or above (Mbit/s, required)' : 'Bandwidth threshold (Mbit/s, required)'}</label>
 									<input id="{uid}-mbps" class="input num" inputmode="decimal" bind:value={form.minMbps} aria-invalid={errors.min_mbps ? 'true' : undefined} />
-									<p class="help">Compared with the estimated bitrate servers report, not a measurement.</p>
+									<p class="help">
+										{netTrigger
+											? 'Measured by the agent from the interface byte counters, per interface and direction. A counter reset or an agent restart is missing data, not a spike.'
+											: 'Compared with the estimated bitrate servers report, not a measurement.'}
+									</p>
 									{@render err('min_mbps')}
 								</div>
 							{/if}
@@ -474,7 +481,9 @@
 									<p class="help">
 										{conds.has('min_free_gib')
 											? 'Blank turns the percentage limit off when a free space limit is set; with neither, 90 % is used.'
-											: 'Blank uses 90 %.'}
+											: form.trigger === 'container_cpu'
+												? '100 % is one full CPU core, so a busy container can go past 100 (up to 10000). Blank uses 90 %.'
+												: 'Blank uses 90 %.'}
 									</p>
 									{@render err('threshold_percent')}
 								</div>
@@ -485,6 +494,38 @@
 									<input id="{uid}-free" class="input num" inputmode="decimal" bind:value={form.minFreeGib} placeholder="off" aria-invalid={errors.min_free_gib ? 'true' : undefined} />
 									<p class="help">Notifies when a mount point has less free space than this. Blank turns it off.</p>
 									{@render err('min_free_gib')}
+								</div>
+							{/if}
+							{#if conds.has('threshold_celsius')}
+								<div>
+									<label class="label" for="{uid}-celsius">At or above (°C)</label>
+									<input id="{uid}-celsius" class="input num" inputmode="decimal" bind:value={form.thresholdCelsius} placeholder="85" aria-invalid={errors.threshold_celsius ? 'true' : undefined} />
+									<p class="help">Blank uses 85 °C. Each sensor and GPU is checked on its own.</p>
+									{@render err('threshold_celsius')}
+								</div>
+							{/if}
+							{#if conds.has('min_errors_per_minute')}
+								<div>
+									<label class="label" for="{uid}-errs">Errors per minute at or above</label>
+									<input id="{uid}-errs" class="input num" inputmode="decimal" bind:value={form.minErrorsPerMinute} placeholder="1" aria-invalid={errors.min_errors_per_minute ? 'true' : undefined} />
+									<p class="help">Blank uses 1. Errors counted by the interface since the previous report, scaled to one minute.</p>
+									{@render err('min_errors_per_minute')}
+								</div>
+							{/if}
+							{#if conds.has('threshold_mib')}
+								<div>
+									<label class="label" for="{uid}-mib">Memory at or above (MiB, required)</label>
+									<input id="{uid}-mib" class="input num" inputmode="decimal" bind:value={form.thresholdMib} aria-invalid={errors.threshold_mib ? 'true' : undefined} />
+									<p class="help">Compared with the container's cgroup memory use.</p>
+									{@render err('threshold_mib')}
+								</div>
+							{/if}
+							{#if conds.has('hysteresis')}
+								<div>
+									<label class="label" for="{uid}-hyst">Re-arm margin</label>
+									<input id="{uid}-hyst" class="input num" inputmode="decimal" bind:value={form.hysteresis} placeholder="0" aria-invalid={errors.hysteresis ? 'true' : undefined} />
+									<p class="help">After notifying, the reading must fall this far below the threshold (same unit) before it can notify again. Blank re-arms as soon as it is below the threshold.</p>
+									{@render err('hysteresis')}
 								</div>
 							{/if}
 							{#if conds.has('hold_minutes')}
@@ -507,6 +548,33 @@
 						{/if}
 						{#if conds.has('probe_statuses')}
 							{@render chipGroup('Notify when', PROBE_STATUSES.map((m) => m.id), form.probeStatuses, (v) => (form.probeStatuses = v), (v) => PROBE_STATUSES.find((m) => m.id === v)?.label ?? v, 'None checked means both. The message says whether the failure is regional or from every location.')}
+						{/if}
+						{#if conds.has('temp_sources')}
+							{@render chipGroup('Sources', TEMP_SOURCES.map((m) => m.id), form.tempSources, (v) => (form.tempSources = v), (v) => TEMP_SOURCES.find((m) => m.id === v)?.label ?? v, 'None checked means both. Hosts without readable sensors (most virtual machines, macOS, many Windows PCs) never match.')}
+						{/if}
+						{#if conds.has('sensors')}
+							<div>
+								<label class="label" for="{uid}-sensors">Only these sensors</label>
+								<textarea id="{uid}-sensors" class="textarea min-h-14" rows="2" bind:value={form.sensors}></textarea>
+								<p class="help">Sensor or GPU labels exactly as the agent reports them, one per line. Blank checks every sensor.</p>
+							</div>
+						{/if}
+						{#if conds.has('directions')}
+							{@render chipGroup('Directions', DIRECTIONS.map((m) => m.id), form.directions, (v) => (form.directions = v), (v) => DIRECTIONS.find((m) => m.id === v)?.label ?? v, 'None checked means both.')}
+						{/if}
+						{#if conds.has('interfaces')}
+							<div>
+								<label class="label" for="{uid}-ifaces">Only these interfaces</label>
+								<textarea id="{uid}-ifaces" class="textarea min-h-14" rows="2" bind:value={form.interfaces}></textarea>
+								<p class="help">Interface names exactly as the agent reports them (for example eth0), one per line. Blank checks every interface.</p>
+							</div>
+						{/if}
+						{#if conds.has('containers')}
+							<div>
+								<label class="label" for="{uid}-containers">Only these containers</label>
+								<textarea id="{uid}-containers" class="textarea min-h-14" rows="2" bind:value={form.containers}></textarea>
+								<p class="help">Container ids as the agent reports them (a prefix is enough), one per line. Blank checks every container. Linux agents with cgroup v2 only.</p>
+							</div>
 						{/if}
 						{#if conds.has('mounts')}
 							<div>

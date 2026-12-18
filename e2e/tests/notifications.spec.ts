@@ -214,3 +214,62 @@ test('infrastructure trigger: thresholds, hold time and server routing note', as
 	await expect(ruleEditor).toBeHidden();
 	await expect(page.getByRole('row').filter({ hasText: rule })).toContainText('High CPU utilization');
 });
+
+test('temperature, network and container triggers: their own fields and validation', async ({ page, adminApi }) => {
+	const channel = unique('infra2-inbox');
+	const hot = unique('hot');
+	const errs = unique('nic-errors');
+
+	await page.goto('/notifications?tab=channels');
+	await settled(page, 'Notifications');
+	await page.getByRole('button', { name: 'New channel' }).click();
+	const editor = page.getByRole('dialog', { name: 'New channel' });
+	await editor.getByRole('radio', { name: 'In-app', exact: true }).check();
+	await editor.getByLabel('Name').fill(channel);
+	await editor.getByRole('button', { name: 'Create channel' }).click();
+	await expect(editor).toBeHidden();
+
+	await page.getByRole('navigation', { name: 'Notification sections' }).getByRole('link', { name: 'Rules' }).click();
+	await page.getByRole('button', { name: 'New rule' }).click();
+	let ruleEditor = page.getByRole('dialog', { name: 'New rule' });
+	// Container state needs the container runtime, which the agent does not query.
+	await expect(ruleEditor.getByRole('radio', { name: /^Container stopped, restarting or unhealthy/ })).toBeDisabled();
+	await ruleEditor.getByLabel('Name').fill(hot);
+	await ruleEditor.getByRole('radio', { name: /^High temperature/ }).check();
+	await expect(ruleEditor.getByLabel('At or above (%)')).toHaveCount(0);
+	const { violations } = await new AxeBuilder({ page }).include('dialog[open]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+	expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+	await ruleEditor.getByLabel('At or above (°C)').fill('200');
+	await ruleEditor.getByRole('checkbox', { name: new RegExp(`^${channel}`) }).check();
+	await ruleEditor.getByRole('button', { name: 'Create rule' }).click();
+	await expect(ruleEditor.getByText('Enter °C from 1 to 150, or leave blank.')).toBeVisible();
+	await ruleEditor.getByLabel('At or above (°C)').fill('80');
+	await ruleEditor.getByLabel('Re-arm margin').fill('5');
+	await ruleEditor.getByRole('checkbox', { name: 'GPUs', exact: true }).check();
+	await ruleEditor.getByLabel('Only these sensors').fill('GPU 0');
+	await ruleEditor.getByLabel('Hold for (minutes)').fill('2');
+	await ruleEditor.getByRole('button', { name: 'Create rule' }).click();
+	await expect(ruleEditor).toBeHidden();
+	await expect(page.getByRole('row').filter({ hasText: hot })).toContainText('High temperature');
+
+	await page.getByRole('button', { name: 'New rule' }).click();
+	ruleEditor = page.getByRole('dialog', { name: 'New rule' });
+	await ruleEditor.getByLabel('Name').fill(errs);
+	await ruleEditor.getByRole('radio', { name: /^Network interface errors/ }).check();
+	await ruleEditor.getByLabel('Errors per minute at or above').fill('0.5');
+	await ruleEditor.getByRole('checkbox', { name: 'Received', exact: true }).check();
+	await ruleEditor.getByLabel('Only these interfaces').fill('eth0');
+	await ruleEditor.getByRole('checkbox', { name: new RegExp(`^${channel}`) }).check();
+	await ruleEditor.getByRole('button', { name: 'Create rule' }).click();
+	await expect(ruleEditor).toBeHidden();
+
+	const { rules } = await adminApi.get<{ rules: { name: string; conditions: Record<string, unknown> }[] }>('/api/v1/notifications/rules');
+	expect(rules.find((r) => r.name === hot)?.conditions).toEqual({
+		threshold_celsius: 80,
+		hysteresis: 5,
+		hold_minutes: 2,
+		temp_sources: ['gpu'],
+		sensors: ['GPU 0']
+	});
+	expect(rules.find((r) => r.name === errs)?.conditions).toEqual({ min_errors_per_minute: 0.5, directions: ['rx'], interfaces: ['eth0'] });
+});
