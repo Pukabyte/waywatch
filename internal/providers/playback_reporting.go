@@ -290,7 +290,7 @@ func ReadPlaybackReporting(ctx context.Context, query PlaybackReportingQuery, fl
 			sql += " AND DateCreated >= '" + since + "'"
 		}
 		sql += " ORDER BY rowid LIMIT " + strconv.Itoa(prPageSize)
-		gotCols, rows, msg, err := query(ctx, sql)
+		gotCols, rows, msg, err := queryWithRetry(ctx, query, sql)
 		if err != nil {
 			return err
 		}
@@ -301,9 +301,14 @@ func ReadPlaybackReporting(ctx context.Context, query PlaybackReportingQuery, fl
 					cols = prBaseColumns
 					continue
 				}
-				return &Error{Kind: ErrProtocol, Op: "POST user_usage_stats/submit_custom_query",
-					Err:  errors.New("the plugin could not run the query"),
+				e := &Error{Kind: ErrProtocol, Op: "POST user_usage_stats/submit_custom_query",
+					Err:  errors.New("the plugin could not run the query: " + prMessageText(msg)),
 					Hint: "Playback Reporting rejected the query. Update or reinstall the plugin and try again."}
+				if isPRBusy(msg) {
+					e.Kind = ErrServer
+					e.Hint = "The plugin's database stayed locked (it writes when playback starts and stops). Try the import again."
+				}
+				return e
 			}
 			return nil
 		}
@@ -359,6 +364,47 @@ func ReadPlaybackReporting(ctx context.Context, query PlaybackReportingQuery, fl
 			return nil
 		}
 	}
+}
+
+// prBusyRetries are the waits before retrying a query the plugin rejected
+// because its database was locked.
+var prBusyRetries = []time.Duration{500 * time.Millisecond, time.Second, 2 * time.Second, 4 * time.Second}
+
+// queryWithRetry runs one query and retries it while the plugin reports a
+// locked database. Jellyfin's plugin opens its SQLite file in rollback-journal
+// mode and writes a row when playback starts or stops; a read at that moment
+// fails with "database is locked" (seen on Jellyfin 12.4 with plugin 19.0.0.0).
+func queryWithRetry(ctx context.Context, query PlaybackReportingQuery, sql string) ([]string, [][]string, string, error) {
+	for attempt := 0; ; attempt++ {
+		cols, rows, msg, err := query(ctx, sql)
+		if err != nil || len(rows) > 0 || !isPRBusy(msg) || attempt >= len(prBusyRetries) {
+			return cols, rows, msg, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, nil, "", ctx.Err()
+		case <-time.After(prBusyRetries[attempt]):
+		}
+	}
+}
+
+// isPRBusy reports whether the plugin's error message is SQLite's lock error.
+func isPRBusy(msg string) bool {
+	if !isPRQueryError(msg) {
+		return false
+	}
+	low := strings.ToLower(msg)
+	return strings.Contains(low, "database is locked") || strings.Contains(low, "database table is locked") || strings.Contains(low, "busy")
+}
+
+// prMessageText returns the plugin's error message without its HTML and
+// stack trace (Jellyfin's plugin appends "<pre>" + the exception).
+func prMessageText(msg string) string {
+	if i := strings.Index(msg, "<pre>"); i >= 0 {
+		msg = msg[:i]
+	}
+	msg = strings.NewReplacer("</br>", " ", "<br>", " ", "<br/>", " ").Replace(msg)
+	return truncateText(strings.Join(strings.Fields(msg), " "), 200)
 }
 
 // isPRQueryError reports whether the plugin's message describes a failure
