@@ -115,7 +115,18 @@ docker run -d --name waywatch-agent --restart unless-stopped \
 - For a probe-only agent, none of the mounts or `--pid host` are needed:
   `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent`.
 
+- To try it against a Waywatch without TLS (a local test only), add
+  `-e WAYWATCH_AGENT_ALLOW_HTTP=true`; the agent refuses `http://` otherwise.
+
 Build the image yourself with `make docker-agent` (`Dockerfile.agent`).
+
+CI runs this command on Linux (job `agent-smoke`, `scripts/agent-smoke.sh`;
+the token comes from `--env-file`, and `WAYWATCH_AGENT_ALLOW_HTTP` is set
+because the test server has no TLS): it enrolls the agent container through an
+enrollment token, waits until host CPU, memory, disk, network, uptime and
+container metrics and a TCP probe result reach Waywatch, and restarts the
+container to check that the saved credential is reused. See
+[development.md](development.md#agent-container-smoke-test).
 
 ### Windows
 
