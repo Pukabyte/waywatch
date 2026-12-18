@@ -605,7 +605,7 @@ func TestCapabilities(t *testing.T) {
 	if caps[providers.CapTranscodeDetails].Note != "" || caps[providers.CapSessions].Note != "" {
 		t.Errorf("unexpected version notes on 4.10: %+v", caps[providers.CapTranscodeDetails])
 	}
-	if !strings.Contains(caps[providers.CapRealtimeEvents].Note, "unverified") {
+	if !strings.Contains(caps[providers.CapRealtimeEvents].Note, "4.10.3") || !strings.Contains(caps[providers.CapRealtimeEvents].Note, "polling remains the fallback") {
 		t.Errorf("realtime note = %q", caps[providers.CapRealtimeEvents].Note)
 	}
 	if !strings.Contains(caps[providers.CapHWAccelInfo].Note, "Premiere") {

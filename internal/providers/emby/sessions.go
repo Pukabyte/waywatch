@@ -210,8 +210,10 @@ type streams struct {
 
 // selectStreams picks the streams in play. PlayState.MediaSource (4.9+) is
 // the most reliable; otherwise the matching NowPlayingItem.MediaSources entry,
-// otherwise NowPlayingItem.MediaStreams. Whether /Sessions includes streams
-// on 4.8 is UNVERIFIED: when none are present, the source codecs stay empty.
+// otherwise NowPlayingItem.MediaStreams. Emby 4.10.3 sent no
+// PlayState.MediaSource and filled NowPlayingItem.MediaStreams. Whether 4.8
+// includes streams is UNVERIFIED: when none are present, the source codecs
+// stay empty.
 func selectStreams(s *sessionInfo) streams {
 	it := s.NowPlayingItem
 	st := streams{container: it.Container, bitrate: it.Bitrate, width: it.Width, height: it.Height}

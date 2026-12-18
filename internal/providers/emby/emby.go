@@ -140,8 +140,8 @@ func (p *Provider) systemInfo(ctx context.Context) (systemInfo, error) {
 // four-part 4.x-or-later version.
 //
 // The 4.10.2.0 spec labels /System/Info/Public "Requires authentication as
-// user" while the 3.5 source serves it anonymously (UNVERIFIED for 4.x). A
-// 401/403 therefore returns (zero, false, nil) so the user can pick the
+// user", but Emby 4.10.3 served /emby/System/Info/Public anonymously. A
+// 401/403 (possible on other versions) therefore returns (zero, false, nil) so the user can pick the
 // platform manually; transport failures are returned as errors.
 func Identify(ctx context.Context, client *http.Client, baseURL string) (providers.ServerInfo, bool, error) {
 	base := normalizeBase(baseURL)

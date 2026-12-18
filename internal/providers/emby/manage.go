@@ -110,8 +110,8 @@ func (p *Provider) SetUserDisabled(ctx context.Context, userID string, disabled 
 
 // Devices implements providers.DeviceLister via GET /Devices (admin). Only
 // identification fields are decoded, so no token can leak. The device ID is
-// ReportedDeviceId (the client-reported ID, which should equal the session
-// DeviceId; equivalence UNVERIFIED), falling back to Emby's own Id. Waywatch's
+// ReportedDeviceId (the client-reported ID; equal to the session DeviceId on
+// Emby 4.10.3), falling back to Emby's own Id. Waywatch's
 // own device is omitted.
 func (p *Provider) Devices(ctx context.Context) ([]providers.Device, error) {
 	var res deviceQuery
@@ -138,9 +138,9 @@ func (p *Provider) Devices(ctx context.Context) ([]providers.Device, error) {
 // Libraries implements providers.LibraryLister via
 // GET /Library/VirtualFolders/Query (the bare form is not in the 4.x specs).
 // ItemCount is the number of non-folder items under the library from
-// /Items?ParentId=..&Recursive=true&IsFolder=false&Limit=1. That ItemId is
-// the right ParentId is UNVERIFIED, so a failed count leaves ItemCount nil
-// rather than failing the listing.
+// /Items?ParentId=..&Recursive=true&IsFolder=false&Limit=1 (ItemId as
+// ParentId gave the right counts on Emby 4.10.3). A failed count leaves
+// ItemCount nil rather than failing the listing.
 func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
 	var res virtualFolderQuery
 	if err := p.client.Do(ctx, http.MethodGet, "/Library/VirtualFolders/Query", nil, nil, &res); err != nil {
@@ -192,8 +192,8 @@ func libraryKind(collectionType string) string {
 
 // RecentlyAdded implements providers.RecentlyAddedLister via
 // GET /Items sorted by DateCreated. /Users/{id}/Items/Latest needs a user
-// context that an API key does not have; whether /Items without UserId works
-// for every API key is UNVERIFIED (the error is returned as-is if not).
+// context that an API key does not have. /Items without UserId worked with a
+// dashboard API key on Emby 4.10.3; an error is returned as-is.
 func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.MediaItem, error) {
 	if limit <= 0 {
 		limit = 20

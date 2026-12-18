@@ -26,9 +26,10 @@ const wsOp = "websocket"
 //
 //   - "Sessions" -> EventSessionsChanged carrying the mapped session list.
 //     The first one also emits EventConnected (once). EventConnected is
-//     deliberately deferred until Emby proves the subscription works, because
-//     SessionsStart on 4.x and WebSocket access with an API key are
-//     UNVERIFIED; until then the tracker keeps polling.
+//     deliberately deferred until Emby proves the subscription works; until
+//     then the tracker keeps polling. Emby 4.10.3 accepted an API key and
+//     SessionsStart, but an idle server pushes nothing, so the first event
+//     can come late.
 //   - "ServerRestarting" / "ServerShuttingDown" -> the matching events.
 //   - "LibraryChanged" -> EventLibraryChanged.
 //
@@ -167,7 +168,7 @@ func (p *Provider) dialError(ctx context.Context, resp *http.Response, err error
 		if e := httpx.CheckStatus(wsOp+" connect", resp); e != nil {
 			var pe *providers.Error
 			if errors.As(e, &pe) && pe.Kind == providers.ErrUnauthorized {
-				pe.Hint = "Emby refused the WebSocket. WebSocket access with a dashboard API key is unverified on Emby 4.x; Waywatch keeps polling sessions instead."
+				pe.Hint = "Emby refused the WebSocket. Emby 4.10.3 accepts a dashboard API key here, so check the key and any reverse proxy's WebSocket support; Waywatch keeps polling sessions instead."
 			}
 			return p.redact(e)
 		}
