@@ -40,6 +40,41 @@ Anything we could not tie to a primary source is marked **UNVERIFIED**. Forum po
 >
 > Other Emby versions remain unchecked.
 
+> [!note] Checked again against Emby 4.10.3.0 on 2026-12-18
+> A second run ([live-verification.md](live-verification.md#second-run-2026-12-18))
+> settled more items:
+>
+> - **Library listing.** `/Items` with an API key and no user ID honoured
+>   `Fields=MediaSources`, and every listed file had `Size` and `Bitrate`
+>   both at the top level and in its media source. Null fields were omitted.
+>   `Limit=0` returned `TotalRecordCount` with an empty `Items` list.
+> - **Bare endpoints.** `GET /Users` (a bare array) and
+>   `GET /Library/VirtualFolders` both still answered with an API key.
+>   Waywatch keeps using `/Users/Query` and `/Library/VirtualFolders/Query`.
+> - **Policies.** A **partial** body to `POST /Users/{Id}/Policy` resets
+>   every field it leaves out: posting only `IsDisabled` cleared
+>   `BlockedTags`, turned `EnableContentDownloading` back on and removed
+>   `AuthenticationProviderId`. The full-object pattern is required, not
+>   just safe. The answer was 204 with no body. Emby fills in
+>   `AuthenticationProviderId` only at the account's first sign-in.
+> - **Disabled accounts.** A disabled account's sign-in was refused with
+>   403, and an access token issued before it was disabled was refused with
+>   401.
+> - **Images** were served without any credentials.
+> - **`/Plugins`** is an array of `{Name, Version, ConfigurationFileName,
+>   Description, Id, ImageTag}`. `/Features` listed only
+>   `notifications` and `notifications.webhooknotifications`.
+> - **`HardwareAccelerationRequiresPremiere`** was `true` on a server
+>   without Emby Premiere. What it means is still not documented.
+> - **Activity log types** are dotted lower-case names on 4.10, not the 3.5
+>   names: `user.authenticated`, `user.created`, `user.deleted`,
+>   `user.passwordchanged`, `user.policyupdated`, `plugins.plugininstalled`
+>   and `plugins.pluginupdated` were seen. `UserId` was the user's short
+>   internal number (`"2"`), not the user `Id`. Playback entries were not
+>   produced in this run.
+> - **Binding.** Emby listened on every interface (`::` for HTTP, UDP 7359
+>   and 1900) even with `LocalNetworkAddresses` set to `127.0.0.1`.
+
 | Source | Ref / date |
 |---|---|
 | MediaBrowser/Emby.SDK `master` | `45e7301` (2026-10-20), `Version.txt` = "4.10.2.0 Release" |
@@ -479,7 +514,7 @@ The response is `{ "Items": UserDto[], "TotalRecordCount": int32 }`.
 
 - It existed in 3.5 (`MediaBrowser.Api/UserService.cs`: `[Route("/Users", "GET")] [Authenticated] class GetUsers : IReturn<UserDto[]>`).
 - A 2020 forum post says `../emby/Users?api_key=...` returns all users ([forum topic 88697](https://emby.media/community/topic/88697-search-user-api/), forum source).
-- Whether it still works on 4.8+ is **UNVERIFIED**. **Use `/Users/Query`.**
+- It still answered on 4.10.3.0 (checked 2026-12-18); it is not in the 4.x specs, so **use `/Users/Query`.**
 
 Other user endpoints:
 
@@ -524,7 +559,7 @@ Other user endpoints:
 
 [postUsersByIdPolicy](https://dev.emby.media/reference/RestAPI/UserService/postUsersByIdPolicy.html)
 
-The required JSON body is a **full `UserPolicy`**. To change one flag, GET the user, modify `Policy`, and POST the whole object back, because a partial body would reset other fields. That partial bodies reset fields is **UNVERIFIED**; the full-object pattern is the safe choice. The response is 200 with no body.
+The required JSON body is a **full `UserPolicy`**. To change one flag, GET the user, modify `Policy`, and POST the whole object back, because a partial body would reset other fields. On Emby 4.10.3.0 a partial body did reset the fields it left out (verified 2026-12-18, see the note at the top), so the full-object pattern is required. The response was 204 with no body.
 
 ---
 
@@ -586,9 +621,9 @@ Related endpoints:
 | `RefreshProgress` | double |
 | `RefreshStatus` | string |
 
-The ID to pass as `ParentId` to `/Items` is **UNVERIFIED**: probably `ItemId`/`Id`, but confirm against a live server.
+The ID to pass as `ParentId` to `/Items` is the library's `ItemId` (verified on 4.10.3.0).
 
-`ItemCounts`: `MovieCount, SeriesCount, EpisodeCount, GameCount, ArtistCount, ProgramCount, GameSystemCount, TrailerCount, SongCount, AlbumCount, MusicVideoCount, BoxSetCount, BookCount, ItemCount` (all int32). `/Items/Counts` takes **no `ParentId`**, so per-library counts need `/Items?ParentId=...&Recursive=true&IncludeItemTypes=...&Limit=0` and the `TotalRecordCount` from the result. That `Limit=0` returns only the count is **UNVERIFIED**; `Limit=1` is safe.
+`ItemCounts`: `MovieCount, SeriesCount, EpisodeCount, GameCount, ArtistCount, ProgramCount, GameSystemCount, TrailerCount, SongCount, AlbumCount, MusicVideoCount, BoxSetCount, BookCount, ItemCount` (all int32). `/Items/Counts` takes **no `ParentId`**, so per-library counts need `/Items?ParentId=...&Recursive=true&IncludeItemTypes=...&Limit=0` and the `TotalRecordCount` from the result. `Limit=0` returned only the count on 4.10.3.0 (2026-12-18); Waywatch uses `Limit=1`, which works everywhere.
 
 Key `/Items` parameters (verbatim names):
 
@@ -624,7 +659,7 @@ GET /emby/Users/{Id}/Images/{Type}[/{Index}]
 - Take tags from `ImageTags["Primary"]`, `BackdropImageTags[i]`, `SeriesPrimaryImageTag` (use it with `SeriesId`), `ParentThumbImageTag` (with `ParentThumbItemId`), and `ParentBackdropImageTags` (with `ParentBackdropItemId`).
 - Passing `tag` gets strong cache headers (docs).
 - An image that does not exist returns 404 (docs).
-- Image endpoints are labelled "Requires authentication as user". Waywatch should **proxy** images server-side with its token rather than put `api_key` in browser URLs. Whether 4.x serves images without auth is **UNVERIFIED**.
+- Image endpoints are labelled "Requires authentication as user". Waywatch should **proxy** images server-side with its token rather than put `api_key` in browser URLs. Emby 4.10.3.0 served images without any credentials (2026-12-18); Waywatch still proxies them with its key.
 
 ---
 
@@ -653,7 +688,7 @@ The 4.10 spec has no `HasUserId` filter; Jellyfin has one. The response is `{Ite
 | `Date` | date-time |
 | `Severity` | `Info, Debug, Warn, Error, Fatal` |
 
-The `Type` values seen in the 3.5 source (`ActivityLogEntryPoint.cs`) are `AuthenticationSucceeded, AuthenticationFailed, SessionStarted, SessionEnded, VideoPlayback, VideoPlaybackStopped, AudioPlayback, AudioPlaybackStopped, UserCreated, UserDeleted, UserPasswordChanged, UserPolicyUpdated, UserLockedOut, ServerConfigurationUpdated, NamedConfigurationUpdated, SubtitlesDownloaded, SubtitleDownloadFailure, PluginInstalled, PluginUninstalled, PluginUpdateInstalled, ApplicationUpdateInstalled, InstallationFailed, TaskFailed, CameraImageUploaded`. Whether 4.x uses the same set is **UNVERIFIED**, so treat `Type` as an open string. Activity-log playback entries give a coarse fallback history source when the Playback Reporting plugin is absent.
+The `Type` values seen in the 3.5 source (`ActivityLogEntryPoint.cs`) are `AuthenticationSucceeded, AuthenticationFailed, SessionStarted, SessionEnded, VideoPlayback, VideoPlaybackStopped, AudioPlayback, AudioPlaybackStopped, UserCreated, UserDeleted, UserPasswordChanged, UserPolicyUpdated, UserLockedOut, ServerConfigurationUpdated, NamedConfigurationUpdated, SubtitlesDownloaded, SubtitleDownloadFailure, PluginInstalled, PluginUninstalled, PluginUpdateInstalled, ApplicationUpdateInstalled, InstallationFailed, TaskFailed, CameraImageUploaded`. Emby 4.10.3.0 uses different, dotted names (for example `user.authenticated`, `user.policyupdated`, `plugins.pluginupdated`; see the note at the top), so treat `Type` as an open string. Activity-log playback entries give a coarse fallback history source when the Playback Reporting plugin is absent.
 
 ---
 
@@ -829,13 +864,17 @@ Files are in `internal/providers/emby/testdata/`. **All are synthesized from the
 
 ## 17. Not verified (summary)
 
-- That a dashboard API key passes admin-only endpoints, and that it can open a WebSocket.
-- That `/System/Info/Public` is unauthenticated on 4.x (the spec says user auth; the 3.5 source says none).
-- That bare `GET /Users` and `GET /Library/VirtualFolders` still work on 4.8+. Neither appears in any 4.x spec.
-- The `VideoRange` value set; the `DeviceType`, `Protocol`, `SubProtocol` and `*HwAccel` value sets; the units and scale of `Bitrate`, `CompletionPercentage` and `Framerate`.
-- Whether `NowPlayingItem` in `/Sessions` carries `MediaStreams` on 4.8.
-- `SessionsStart` and `ActivityLogEntryStart` on 4.x (`ScheduledTasksInfoStart` is verified by the current Kodi add-on), any admin requirement for them, and whether the server sends pings or enforces an idle timeout.
-- Activity-log `Type` names on 4.x (the list is from the 3.5 source).
-- Any API to read Premiere status, and the exact meaning of `HardwareAccelerationRequiresPremiere`.
-- Whether the catalog build of Playback Reporting matches its GitHub `develop` source; the `/Plugins` response shape.
-- Null-versus-omitted serialisation.
+Settled by the live runs on Emby 4.10.3.0 (2026-12-17 and 2026-12-18, see
+the notes at the top): API-key access to admin endpoints and the WebSocket,
+unauthenticated `/System/Info/Public`, the bare `/Users` and
+`/Library/VirtualFolders` endpoints, `MediaStreams` in `NowPlayingItem`,
+`SessionsStart` with an API key, the units of `Bitrate` and
+`CompletionPercentage`, the 4.10 activity-log `Type` names, the `/Plugins`
+shape, omitted nulls and partial policy bodies. Still not verified:
+
+- Any of this on Emby 4.8 or 4.9.
+- The `VideoRange` value set; the `DeviceType`, `Protocol`, `SubProtocol` and `*HwAccel` value sets; the meaning of `Framerate` beyond following the encoder.
+- `ActivityLogEntryStart` on 4.x, any admin requirement for the WebSocket messages, and whether the server sends pings or enforces an idle timeout.
+- Activity-log playback entry types on 4.10 (no play was made in the run that read the log).
+- Any API to read Premiere status, and the exact meaning of `HardwareAccelerationRequiresPremiere` (it was `true` on a server without Premiere).
+- Whether the catalog build of Playback Reporting matches its GitHub `develop` source.

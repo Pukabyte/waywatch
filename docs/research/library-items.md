@@ -6,6 +6,14 @@ read from the published API description named in each section. No live
 server was queried. Anything that a published description does not settle
 is marked **UNVERIFIED**.
 
+> [!note] Checked live on 2026-12-18
+> The Jellyfin and Emby listings were run against Jellyfin 12.4.0, Jellyfin
+> 10.11.11 and Emby 4.10.3.0 with a small generated library (movies, an
+> episodic show and a music track); see
+> [live-verification.md](live-verification.md#second-run-2026-12-18). Two
+> Jellyfin details found there are described below. Silo and Plex are still
+> unverified.
+
 The adapters list each library page by page and map every item to
 `providers.LibraryItem`: id, type, title, series or album, season and
 episode numbers, year, the server's "added" date, run time, container,
@@ -44,7 +52,9 @@ used here. Background: [jellyfin-api.md](jellyfin-api.md) §9.2 and §9.4.
   `DateCreated`, `MediaStreams`, `MediaSources`, `Genres`, `People`,
   `ProviderIds`, `LocationType`.
   - `MediaSourceInfo` has `Size` (int64), `Bitrate` (int32), `Container`
-    and `MediaStreams`. An item with several versions has several media
+    and `MediaStreams`. The container is taken from the first media source:
+    for an MP4, Jellyfin 12.4 and 10.11 report the item's own `Container`
+    as ffprobe's list `mov,mp4,m4a,3gp,3g2,mj2` and the source's as `mp4`. An item with several versions has several media
     sources; Waywatch adds their sizes and takes format details from the
     first.
   - `BaseItemPerson.Type` is a `PersonKind`; only `Actor` entries are kept
@@ -54,6 +64,10 @@ used here. Background: [jellyfin-api.md](jellyfin-api.md) §9.2 and §9.4.
 - **Paging:** offset paging over a changing library can skip or repeat
   items (§9.4). Waywatch de-duplicates by id and only marks an item removed
   after it was missing from two complete passes in a row.
+
+**Totals.** `TotalRecordCount` is read from the first page only. With
+`enableTotalRecordCount=false`, Jellyfin 12.4.0 still sends it, set to the
+number of items on that page; 10.11.11 sends the full count on every page.
 
 **UNVERIFIED:** how long a page of 200 items with media sources takes on a
 very large library, and whether `TotalRecordCount` stays exact while the
@@ -68,8 +82,7 @@ MediaBrowser/Emby.SDK, `Resources/OpenApi/openapi_v3.json`
 Background: [emby-api.md](emby-api.md) §9.
 
 - **Libraries:** `GET /emby/Library/VirtualFolders/Query`; the library id is
-  `ItemId` (or `Id`). Using it as `ParentId` is **UNVERIFIED** (emby-api.md
-  §9).
+  `ItemId` (or `Id`). It works as `ParentId` (Emby 4.10.3.0).
 - **Items:** `GET /emby/Items` with `ParentId`, `Recursive=true`,
   `IncludeItemTypes`, `Fields=DateCreated,Genres,MediaSources,MediaStreams,People,ProviderIds`,
   `SortBy=DateCreated,SortName`, `SortOrder=Ascending`, `StartIndex`, `Limit`,
@@ -77,17 +90,18 @@ Background: [emby-api.md](emby-api.md) §9.
   - The spec has no `EnableTotalRecordCount` and no `ExcludeLocationTypes`
     parameter, so virtual items are dropped after reading
     (`LocationType` = `Virtual`).
-  - The documented `Fields` list does not name `MediaSources`
-    (**UNVERIFIED** that it is honoured); `BaseItemDto` also has top-level
-    `Size`, `Bitrate` and `Container`, which are used when no media source
-    is returned.
+  - The documented `Fields` list does not name `MediaSources`, but Emby
+    4.10.3.0 honoured it. `BaseItemDto` also has top-level `Size`, `Bitrate`
+    and `Container`, which are used when no media source is returned; 4.10.3
+    filled in both.
 - **Response:** `QueryResult_BaseItemDto` `{Items, TotalRecordCount}`.
   `MediaSourceInfo` has `Size`, `Bitrate`, `Container`; `BaseItemPerson.Type`
   is a `PersonType` (`Actor`, …); `ProviderIds` is a string map.
 
-**UNVERIFIED:** whether an API key (without a user id) may call `/Items`
-across all libraries (the same question as for recently added), and
-whether sizes are filled in for every item.
+An API key without a user id may call `/Items` (Emby 4.10.3.0), and every
+file in the test library had a size. **UNVERIFIED:** sizes for items whose
+files Emby has not probed (for example a library scanned without media
+analysis), and Emby 4.8 or 4.9.
 
 ## Silo
 

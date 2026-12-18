@@ -178,13 +178,26 @@ func (s *Service) savePage(ctx context.Context, serverID int64, st *SyncState, l
 			}
 			seen++
 		}
+		// A server may repeat the total on every page (Jellyfin 10.11 does),
+		// so the server's total moves by the change in this library's total
+		// rather than adding the reported total again.
+		var delta *int64
+		if total != nil {
+			var prev sql.NullInt64
+			if err := tx.QueryRowContext(ctx, `SELECT items_total FROM library_sync_libraries WHERE server_id=? AND library_remote_id=?`,
+				serverID, lib.ID).Scan(&prev); err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			d := *total - prev.Int64
+			delta = &d
+		}
 		if _, err := tx.ExecContext(ctx, `UPDATE library_sync_libraries SET cursor=?, done=?, items_seen=items_seen+?,
 			items_total=COALESCE(?,items_total) WHERE server_id=? AND library_remote_id=?`,
 			next, done, seen, total, serverID, lib.ID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE library_sync SET items_seen=items_seen+?, items_total=CASE WHEN ? IS NULL THEN items_total
-			ELSE COALESCE(items_total,0)+? END, last_attempt_at=? WHERE server_id=?`, seen, total, total, now, serverID)
+			ELSE COALESCE(items_total,0)+? END, last_attempt_at=? WHERE server_id=?`, seen, delta, delta, now, serverID)
 		return err
 	})
 }

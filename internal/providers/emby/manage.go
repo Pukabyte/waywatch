@@ -73,9 +73,9 @@ func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
 }
 
 // SetUserDisabled implements providers.UserManager. POST /Users/{Id}/Policy
-// takes a full UserPolicy, and whether a partial body resets other fields is
-// UNVERIFIED, so the current policy is read and posted back whole with only
-// IsDisabled changed. Unknown policy fields are preserved byte for byte.
+// takes a full UserPolicy, and on Emby 4.10.3 a partial body resets every
+// field it leaves out, so the current policy is read and posted back whole
+// with only IsDisabled changed. Unknown policy fields are preserved byte for byte.
 // Administrators are never disabled, and nothing is written when the account
 // is already in the requested state. Endpoint: Emby REST API reference,
 // UserService postUsersByIdPolicy (docs/research/emby-api.md).

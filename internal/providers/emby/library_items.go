@@ -22,12 +22,11 @@ import (
 // Sources and open questions: docs/research/emby-api.md section 9 and
 // docs/research/library-items.md.
 //
-// UNVERIFIED against a live server:
-//   - that the library ItemId is the right ParentId (see Libraries);
-//   - that /Items works without a UserId for a dashboard API key;
-//   - that MediaSources (not in the documented Fields list) is returned, and
-//     that the top-level Size and Bitrate are filled without it. The adapter
-//     reads either and leaves the size unknown when neither is present.
+// Checked against Emby 4.10.3.0 (docs/research/live-verification.md): the
+// library ItemId works as ParentId, /Items answers a dashboard API key
+// without a UserId, and MediaSources (not in the documented Fields list) is
+// returned alongside the top-level Size and Bitrate. The adapter reads
+// either and leaves the size unknown when neither is present.
 
 // embyListTypes is what a library listing contains, by CollectionType
 // (lower case). Libraries without an entry (boxsets, playlists, live TV)

@@ -175,7 +175,13 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 	if err := p.c.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
 		return providers.LibraryItemsPage{}, err
 	}
-	page := providers.LibraryItemsPage{Items: make([]providers.LibraryItem, 0, len(res.Items)), Total: res.TotalRecordCount}
+	page := providers.LibraryItemsPage{Items: make([]providers.LibraryItem, 0, len(res.Items))}
+	if cur.offset == 0 {
+		// Only the first page asks for the total. With
+		// enableTotalRecordCount=false, Jellyfin 12.4 reports the number of
+		// items on the page instead (10.11 still reports the full count).
+		page.Total = res.TotalRecordCount
+	}
 	for i := range res.Items {
 		if it, ok := mapLibraryItem(&res.Items[i]); ok {
 			page.Items = append(page.Items, it)
@@ -226,7 +232,7 @@ func mapLibraryItem(d *libItemDTO) (providers.LibraryItem, bool) {
 		Type:        mapLibraryItemType(d.Type),
 		Title:       d.Name,
 		AddedAt:     d.DateCreated.Time,
-		Container:   d.Container,
+		Container:   containerName(d.Container, ""),
 		Genres:      cleanStrings(d.Genres, 50),
 		ProviderIDs: providerIDs(d.ProviderIDs),
 	}
@@ -250,7 +256,10 @@ func mapLibraryItem(d *libItemDTO) (providers.LibraryItem, bool) {
 		if len(src.MediaStreams) > 0 {
 			streams = src.MediaStreams
 		}
-		if it.Container == "" {
+		// Prefer the source's container: for an MP4, Jellyfin 12.4 reports
+		// the item's Container as ffprobe's list "mov,mp4,m4a,3gp,3g2,mj2"
+		// while the media source says "mp4".
+		if src.Container != "" {
 			it.Container = src.Container
 		}
 		if src.Bitrate != nil && *src.Bitrate > 0 {

@@ -1,8 +1,10 @@
 # Live verification of the server adapters
 
-**Date:** 2026-12-17, extended 2026-12-18.
+**Date:** 2026-12-17, with a second run on 2026-12-18.
 **Result:** the Jellyfin and Emby adapters were run against real servers for
-the first time. Four bugs were found and fixed. On 2026-12-18 an official Plex
+the first time. Four bugs were found and fixed. The second run covered
+library tracking and account enable/disable, added Jellyfin 10.11.11, and
+fixed three more bugs ([Second run](#second-run-2026-12-18)). An official Plex
 Media Server build and Tautulli were run as well, but an unclaimed Plex server
 refuses every API call that monitoring needs, so only detection and error
 handling could be checked. Silo has no build that could run here. See
@@ -220,10 +222,163 @@ with host names, server IDs and addresses scrubbed.
   - Direct stream (remux).
   - Episodes, series and live TV.
   - Long sessions.
-- **Other versions and hosts.** Jellyfin 10.11 and Emby 4.8 or 4.9, and
-  Linux, macOS or Docker hosts.
-- **Unused or unimplemented features.** User enable and disable, activity
-  logs, and scheduled tasks beyond listing them.
+- **Other versions and hosts.** Emby 4.8 or 4.9, and Linux, macOS or Docker
+  hosts. Jellyfin 10.11.11 was covered by the second run for the read paths,
+  library items, enable/disable and the event stream, but not for transcode
+  details with full-length clips.
+- **Unused or unimplemented features.** Activity logs, and scheduled tasks
+  beyond listing them. (User enable and disable was verified in the
+  [second run](#second-run-2026-12-18).)
+
+## Second run (2026-12-18)
+
+The second run checked the features that had only been tested against
+fixtures: library tracking with the **New media added** notification, and
+enabling and disabling accounts on the server. It also added Jellyfin
+10.11.11, the oldest Jellyfin release Waywatch supports.
+
+### Servers
+
+| Component | Version | Source | Integrity |
+|---|---|---|---|
+| Jellyfin | 12.4.0 | `jellyfin_12.4-amd64.zip`, repo.jellyfin.org `files/server/windows/stable/v12.4/amd64` | MD5 `d390761b996d08b7bc24e5201c61b72b` matches the MD5 published on the repository page; SHA-256 `d62b5b30390213680fd1fae5484082ae27b2a778cfd40a473ad7b1e4147d75a6`, the same file as the first run |
+| Jellyfin | 10.11.11 | `jellyfin_10.11.11-amd64.zip`, repo.jellyfin.org `files/server/windows/stable/v10.11.11/amd64` | MD5 `e4e95b8cf496001551b5c8daf50414d9` matches the published MD5; SHA-256 `3b5d3e904415ac6bd2c0ee9fe93235b4145d41c4c85ae782d244ac9767f77374` |
+| Emby Server | 4.10.3.0 | `embyserver-win-x64-4.10.3.0.7z`, MediaBrowser/Emby.Releases | SHA-256 `ad7fc42629c9c1d6958f0d42f10ad827b2065b84214ca83b7e52c774e9c3af83`, matches the release digest |
+| Waywatch | this branch | `go build ./cmd/waywatch`, API only (no UI build) | — |
+
+The repository page publishes MD5 sums, not SHA-256. No plugins were
+installed.
+
+**Binding.** Both Jellyfin servers were configured before their first start
+(`network.xml`: `LocalNetworkAddresses` `127.0.0.1`, auto-discovery and UPnP
+off) and listened only on 127.0.0.1, with no UDP sockets. Emby was
+configured the same way (`system.xml`: `LocalNetworkAddresses` `127.0.0.1`,
+UPnP and remote access off) but still listened on `::` for HTTP and on UDP
+7359 and 1900. On its first start Emby also asked for administrator rights
+to run a script that adds Windows Firewall rules for its ports; that request
+was cancelled and the server stopped. With `IsPortAuthorized` set to `true`
+in `system.xml`, Emby starts without asking. Windows still created two
+inbound **block** rules for `embyserver.exe` when Emby first listened.
+
+### Test library
+
+Generated with ffmpeg 9.1, about 2.9 MB in total:
+
+- `movies/Test Pattern (2024)/Test Pattern (2024).mp4`: 8 s, H.264 640×360,
+  AAC stereo.
+- `movies/Ten Bit Sky (2023)/Ten Bit Sky (2023).mkv`: 8 s, HEVC Main 10
+  640×360 with HDR10 signalling, AAC stereo and AC-3 5.1 tracks.
+- `shows/Tiny Show/Season 01/Tiny Show S01E01.mkv` and `S01E02.mkv`: 5 s
+  each, H.264 320×240, AAC.
+- `music/Test Artist/Test Album/01 - Tone.mp3`: 8 s.
+
+Later a movie (`Late Arrival (2025)`) and a third episode were added, and
+the movie was removed again.
+
+### How it was tested
+
+- `livecheck setup` created the accounts, the API key and a movie, a music
+  and (new) a TV library on each server.
+- `livecheck check` now includes `library_items`. It lists every library
+  through the adapter two items per page, so the cursor is used, and checks
+  each item's id, title, added date, size, container, run time and codecs,
+  and each episode's series and numbers.
+- `livecheck manage` (new) disables and re-enables the `viewer` account
+  through the adapter. Around each step it reads the user's policy with the
+  API key and compares every field, and it signs in as the user. It first
+  sets non-default policy values (blocked tags, a session limit, a remote
+  bitrate limit, no downloads, no remote access, a lockout threshold) so
+  that a reset would show. It also checks that an administrator is refused.
+- A Waywatch binary ran on 127.0.0.1 with all three servers, a webhook
+  channel to a local receiver and a **New media added** rule. Library syncs
+  were started with `POST /api/v1/library/sync/{id}/run`. Accounts were
+  disabled and enabled with `POST /api/v1/users/{id}/disable` and `/enable`,
+  as the admin and as an `operator` account.
+
+### What was verified
+
+| Area | Jellyfin 12.4.0 | Jellyfin 10.11.11 | Emby 4.10.3.0 |
+|---|---|---|---|
+| Library items: movies, series and episodes, tracks | Yes | Yes | Yes |
+| Size, container, codecs, resolution, HDR10, audio codecs, run time | Yes (after the container fix) | Yes (after the container fix) | Yes |
+| Year | Yes | Yes | Not reported by Emby without online metadata |
+| Paging with the cursor; totals | Yes (after the total fix) | Yes (after the total fix) | Yes |
+| Baseline, then additions announced in one webhook message | Yes | Yes | Yes |
+| Removal recorded after two complete syncs | Yes | Yes | Yes |
+| Disable: sign-in refused, existing tokens refused | 403, 401 | 403, 401 | 403, 401 |
+| Policy round trip: only `IsDisabled` changes | Yes (42 fields) | Yes (42 fields) | Yes (46 fields) |
+| Enable: sign-in works again, policy identical | Yes | Yes | Yes |
+| Administrator refused, nothing written | Yes | Yes | Yes |
+| Users list shows the server's disabled state | Yes | Yes | Yes |
+| Read paths (`check`), wrong key, server down | Yes | Yes | Yes |
+| Event stream with an API key | Yes | Yes, including `Sessions` pushes during playback | Opens; idle Emby pushes nothing |
+
+Through Waywatch, on every server:
+
+- The first sync was the baseline (nothing announced). After the two files
+  were added and each server rescanned, one sync recorded two additions and
+  sent one `new_media` webhook per server, for example "2 new items on Emby
+  4.10.3 … 1 movies, 1 episodes of 1 series".
+- After the movie was deleted and each server rescanned, the first sync
+  recorded nothing and the second recorded the removal.
+- The Libraries overview showed the right counts, storage, containers,
+  codecs and HDR10.
+- `POST /api/v1/users/{id}/disable` without `confirm: true` answered 400, an
+  `operator` account got 403, and an administrator got 409 with "Administrator
+  accounts are never disabled from Waywatch." With confirmation the account
+  was disabled on the server, shown as disabled in Waywatch and recorded as
+  `media_user.disabled` in the audit log; enabling reversed it.
+- Neither API key nor any password appeared in Waywatch's logs, and the logs
+  had no warnings or errors.
+
+Other findings:
+
+- `GET /health` answered `200 Healthy` on both Jellyfin versions; Emby has no
+  such endpoint (404).
+- `Playing/Stop` and `Message` for an unknown session answered 404 on all
+  three servers.
+- Jellyfin rejects a partial policy (400, the provider ids are required).
+  Emby accepts one and resets every field it leaves out. Waywatch always
+  posts the full policy it read.
+- Emby fills in `AuthenticationProviderId` at an account's first sign-in,
+  so the field can change between two reads of a new account's policy.
+- More Emby answers are recorded in
+  [emby-api.md](emby-api.md): the bare
+  `/Users` and `/Library/VirtualFolders` still work, `Limit=0` returns only
+  the count, images are served without credentials, and activity-log types
+  use dotted names such as `user.policyupdated`.
+- `livecheck scenario` on Jellyfin 10.11.11 passed everything except two
+  checks that expect the first run's 40-second 1080p and 4K clips; the
+  8-second 640×360 clips used here are smaller by design. Sessions, pause,
+  messages, stop, the event stream and device listing all passed.
+
+### Bugs found and fixed
+
+1. **Jellyfin library container list.** The library listing reported an
+   MP4's container as `mov,mp4,m4a,3gp,3g2,mj2` (the item-level
+   `Container`), so the Formats tab showed a demuxer list. The container now
+   comes from the media source, which says `mp4`.
+2. **Jellyfin library totals.** The adapter passed on `TotalRecordCount`
+   from every page. Jellyfin 12.4 answers `enableTotalRecordCount=false`
+   with the page's own item count, and 10.11 repeats the full count, so the
+   sync's item total was wrong. The adapter now reports the total from the
+   first page only, and the sync counts a repeated total once.
+3. **Year shown twice.** Without online metadata Jellyfin names a movie
+   after its folder, "Late Arrival (2025)", and still reports the year, so
+   the notification and the report said "Late Arrival (2025) (2025)". The
+   year is no longer added when the title already ends with it.
+
+Each fix has a unit test. `internal/providers/{jellyfin,emby}/testdata/live_library_items.json`
+are `/Items` answers captured from these servers, with paths moved under
+`/media`.
+
+### Not verified in this run
+
+- Very large libraries and page timings.
+- Emby 4.8 and 4.9; Jellyfin 10.11 transcode details with long clips.
+- Disabling an account while it is streaming (only the revocation of its
+  tokens was checked).
+- The Libraries pages in the browser; only the API was used.
 
 ## Plex, Tautulli and Silo (2026-12-18)
 
@@ -402,10 +557,15 @@ With a disposable plex.tv account, a claimed test server could be checked:
 2. Run `livecheck setup` (see [development.md](../development.md#checking-against-a-real-server))
    to configure it.
 3. Point a test build of Waywatch at it.
-4. Run `livecheck check` and `livecheck scenario`.
+4. Run `livecheck check`, `livecheck scenario` and `livecheck manage`.
 
-Do not run `setup` or `scenario` against a server people use: they create
-accounts, libraries and playback.
+Do not run `setup`, `scenario` or `manage` against a server people use: they
+create accounts, libraries and playback, and `manage` changes an account's
+policy.
+
+To keep Emby from asking for administrator rights on its first start, create
+`config/system.xml` in its data directory beforehand with
+`<IsPortAuthorized>true</IsPortAuthorized>` and the ports you want.
 
 ## Infrastructure alerts on a real Windows host
 

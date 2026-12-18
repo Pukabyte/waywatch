@@ -151,3 +151,29 @@ func TestLiveImportHistory(t *testing.T) {
 		t.Errorf("transcode row = %+v %+v", tc, tc.Transcode)
 	}
 }
+
+// live_library_items.json is GET /Items for the Movies library of the test
+// server (Emby 4.10.3.0, 2026-12-18), with paths moved under /media. It
+// shows that MediaSources is honoured in Fields and that /Items answers a
+// dashboard API key without a user id.
+func TestLiveLibraryItems(t *testing.T) {
+	f := newFake(t)
+	f.json("GET", "/Library/VirtualFolders/Query", []byte(`{"Items":[{"Name":"Movies","CollectionType":"movies","ItemId":"3","Id":"3"}],"TotalRecordCount":1}`))
+	f.json("GET", "/Items", fixture(t, "live_library_items.json"))
+	page, err := f.provider(t, testKey).LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3", Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Total == nil || *page.Total != 2 || page.Next != "" {
+		t.Fatalf("items = %d, total = %v, next = %q", len(page.Items), page.Total, page.Next)
+	}
+	hdr, mp4 := page.Items[0], page.Items[1]
+	if hdr.ID != "11" || hdr.Container != "mkv" || hdr.VideoCodec != "hevc" || hdr.HDR != "HDR10" || hdr.Width != 640 ||
+		hdr.SizeBytes == nil || *hdr.SizeBytes != 1099650 || hdr.RuntimeMS != 8021 || !reflect.DeepEqual(hdr.AudioCodecs, []string{"aac", "ac3"}) {
+		t.Errorf("hdr item: %+v", hdr)
+	}
+	// Without online metadata Emby 4.10.3 reported no ProductionYear.
+	if mp4.ID != "12" || mp4.Container != "mp4" || mp4.HDR != "SDR" || mp4.SizeBytes == nil || *mp4.SizeBytes != 885434 || mp4.Year != nil {
+		t.Errorf("mp4 item: %+v", mp4)
+	}
+}

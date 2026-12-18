@@ -96,7 +96,12 @@ func runSetup(args []string) error {
 	}); err != nil {
 		return err
 	}
-	for _, lib := range []struct{ name, ctype, dir string }{{"Movies", "movies", "movies"}, {"Music", "music", "music"}} {
+	for _, lib := range []struct{ name, ctype, dir string }{{"Movies", "movies", "movies"}, {"Music", "music", "music"}, {"Shows", "tvshows", "shows"}} {
+		if lib.ctype == "tvshows" {
+			if _, err := os.Stat(filepath.Join(media, lib.dir)); err != nil {
+				continue // the shows folder is optional
+			}
+		}
 		if err := step("library_"+lib.ctype, func() (string, error) {
 			return c.ensureLibrary(ctx, lib.name, lib.ctype, filepath.Join(media, lib.dir))
 		}); err != nil {
@@ -276,16 +281,19 @@ func (c *mbClient) ensureLibrary(ctx context.Context, name, ctype, dir string) (
 			return "exists", nil
 		}
 	}
-	itemType := map[string]string{"movies": "Movie", "music": "Audio"}[ctype]
-	typeOpts := map[string]any{"Type": itemType, "MetadataFetchers": []string{}}
-	if ctype == "movies" {
-		// Local frame extraction only, so the artwork check has an image.
-		typeOpts["ImageFetchers"] = localImageFetchers[c.kind]
+	var typeOpts []map[string]any
+	for _, itemType := range libraryItemTypes[ctype] {
+		o := map[string]any{"Type": itemType, "MetadataFetchers": []string{}}
+		if ctype == "movies" {
+			// Local frame extraction only, so the artwork check has an image.
+			o["ImageFetchers"] = localImageFetchers[c.kind]
+		}
+		typeOpts = append(typeOpts, o)
 	}
 	opts := map[string]any{
 		"EnableRealtimeMonitor": false,
 		"MetadataSavers":        []string{},
-		"TypeOptions":           []map[string]any{typeOpts},
+		"TypeOptions":           typeOpts,
 	}
 	if c.kind == "emby" {
 		body := map[string]any{"Name": name, "CollectionType": ctype, "Paths": []string{dir}, "RefreshLibrary": true, "LibraryOptions": opts}
@@ -299,6 +307,14 @@ func (c *mbClient) ensureLibrary(ctx context.Context, name, ctype, dir string) (
 		}
 	}
 	return "created " + name + " (" + ctype + ")", nil
+}
+
+// libraryItemTypes are the item types of each library kind whose internet
+// metadata fetchers are switched off.
+var libraryItemTypes = map[string][]string{
+	"movies":  {"Movie"},
+	"music":   {"Audio"},
+	"tvshows": {"Series", "Season", "Episode"},
 }
 
 // localImageFetchers are the image providers that read the media file

@@ -9,7 +9,7 @@ Researched 2026-12-14 for Waywatch's Jellyfin provider (live sessions, history, 
 - The **GitHub releases API** for jellyfin/jellyfin, including the v12.0 release notes.
 - **jellyfin-plugin-playbackreporting** at commit `814e507` (2026-09-07, plugin version 19), plus the official plugin manifest at <https://repo.jellyfin.org/files/plugin/manifest.json>.
 
-Anything I could not confirm against a source is marked **UNVERIFIED**. Anything I worked out by reading code but did not run against a live server is marked **(inferred from source)**. No live Jellyfin server was queried for this research. A later run against Jellyfin 12.4.0 is recorded in [live-verification.md](live-verification.md). It found that the `Container` of an MP4 is ffprobe's comma-separated demuxer list, and that the Playback Reporting plugin can answer "database is locked" right after a play stops.
+Anything I could not confirm against a source is marked **UNVERIFIED**. Anything I worked out by reading code but did not run against a live server is marked **(inferred from source)**. No live Jellyfin server was queried for this research. A later run against Jellyfin 12.4.0 is recorded in [live-verification.md](live-verification.md). It found that the `Container` of an MP4 is ffprobe's comma-separated demuxer list, and that the Playback Reporting plugin can answer "database is locked" right after a play stops. A second run on 2026-12-18 covered library listing and account enable/disable on 12.4.0 and 10.11.11 (section 14).
 
 ---
 
@@ -602,7 +602,7 @@ User avatar: `GET /UserImage?userId=<id>&tag=<PrimaryImageTag>` (anonymous, 10.1
 | `sortBy` | `DateCreated,SortName` | `ItemSortBy` values: `Default, AiredEpisodeOrder, Album, AlbumArtist, Artist, DateCreated, OfficialRating, DatePlayed, PremiereDate, StartDate, SortName, Name, Random, Runtime, CommunityRating, ProductionYear, PlayCount, CriticRating, IsFolder, IsUnplayed, IsPlayed, SeriesSortName, VideoBitRate, AirTime, Studio, IsFavoriteOrLiked, DateLastContentAdded, SeriesDatePlayed, ParentIndexNumber, IndexNumber` |
 | `sortOrder` | `Ascending` | `Ascending` / `Descending` |
 | `startIndex`, `limit` | `0`, `200` | No server-side maximum found in `ItemsController`. Keep pages ≤ 500. |
-| `enableTotalRecordCount` | `true` | Set `false` on later pages to save a COUNT query |
+| `enableTotalRecordCount` | `true` | Set `false` on later pages to save a COUNT query. With `false`, Jellyfin 12.4.0 still sends `TotalRecordCount`, set to the number of items on the page; 10.11.11 sends the full count either way (live, 2026-12-18). Read the total from the first page only |
 | `enableImages`, `imageTypeLimit`, `enableImageTypes`, `enableUserData` | | Trim the payload |
 
 Paging gotchas:
@@ -815,9 +815,24 @@ FROM PlaybackActivity WHERE rowid > {lastRowId} ORDER BY rowid LIMIT 1000
 
 ## 14. Not verified
 
+Checked live on Jellyfin 12.4.0 and 10.11.11 on 2026-12-18
+([live-verification.md](live-verification.md#second-run-2026-12-18)):
+
+- `GET /health` answered `200` with the plain-text body `Healthy`.
+- `Playing/Stop` and `Message` for an unknown session answered `404`.
+- An API key's WebSocket received `Sessions` pushes after `SessionsStart`
+  on 10.11.11.
+- A partial body to `POST /Users/{id}/Policy` (only `IsDisabled`) was
+  rejected with `400` because `AuthenticationProviderId` and
+  `PasswordResetProviderId` are required. A disabled user's sign-in was
+  refused with `403`, and tokens issued before were refused with `401`.
+- For an MP4, the item-level `Container` in `/Items` is the demuxer list
+  `mov,mp4,m4a,3gp,3g2,mj2`; the media source's `Container` is `mp4`.
+
+Still not verified:
+
 - Emby's current `PublicSystemInfo` shape. Only Emby's 4.1.1.0 OpenAPI document was checked.
-- Exact `/health` status codes and body. These are ASP.NET Core defaults; not tested live.
-- The HTTP status for a session-control call against an unknown session (404 inferred from `ResourceNotFoundException`).
+- `/health` while the server is starting up or unhealthy.
 - That `DirectStream` (remux) sessions always carry `TranscodingInfo`.
 - That the WS `Sessions` push does not blank `HardwareAccelerationType` for non-admins (irrelevant with an API key).
 - That 10.10.x API-key `SessionsStart` fails at runtime. This is inferred from a null dereference in the v10.10.7 source.

@@ -144,31 +144,39 @@ go run ./scripts/livecheck setup -provider jellyfin -url http://127.0.0.1:8096 \
     -media /path/to/clips -key-out key.txt -install-playback-reporting
 go run ./scripts/livecheck check -provider jellyfin -url http://127.0.0.1:8096 -key-file key.txt
 go run ./scripts/livecheck scenario -provider jellyfin -url http://127.0.0.1:8096 -key-file key.txt
+go run ./scripts/livecheck manage -provider jellyfin -url http://127.0.0.1:8096 -key-file key.txt
 ```
 
 - **`check`** is read-only. It tries identity, capabilities, users, devices,
-  libraries, recently added, artwork, scheduled tasks, sessions, the event
-  stream and the history import. It also tries a wrong key and an unreachable
-  port.
+  libraries, library items (two per page, so paging is used), recently added,
+  artwork, scheduled tasks, sessions, the event stream and the history
+  import. It also tries a wrong key and an unreachable port.
 - **`setup`** prepares a fresh server through its API: wizard, an
-  administrator, an ordinary user, an API key, a movie and a music library,
-  and a scan.
+  administrator, an ordinary user, an API key, a movie and a music library
+  (and a TV library when `-media` has a `shows/` folder), and a scan.
 - **`scenario`** signs in as the ordinary user and plays clips as an API
   client. It covers direct play, a forced low-bitrate HLS transcode, pause,
   a message and a stop. It checks what the adapter reports. Add `-hold 35s`
   to keep each play running long enough for a Waywatch instance pointed at
   the same server to record it in history.
 
-`setup` and `scenario` create accounts, libraries and playback. Run them only
-against a disposable server with its own data directory, never against one
-people use. The API key comes from `-key-file` or the `WAYWATCH_LIVECHECK_KEY`
-environment variable, and passwords come from environment variables. Secrets
+- **`manage`** disables and re-enables the ordinary user through the
+  adapter. It checks that the user cannot sign in while disabled, that every
+  other policy field is unchanged afterwards, and that an administrator is
+  refused. It first sets a few non-default policy values on the user.
+
+`setup`, `scenario` and `manage` create accounts, libraries and playback or
+change an account. Run them only against a disposable server with its own
+data directory, never against one people use. The API key comes from
+`-key-file` or the `WAYWATCH_LIVECHECK_KEY` environment variable, and
+passwords come from environment variables. Secrets
 are never taken as arguments or printed.
 
 `-media` needs `movies/` and `music/` folders. `movies/` must hold an H.264
 video and an HEVC video. The HEVC video should be 4K, 10-bit and HDR10, with
 a second, 5.1 audio track. `music/` must hold an MP3 in artist and album
-folders. Generate the clips with ffmpeg (for example `testsrc2` and `sine`
+folders. An optional `shows/` folder holds episodes as
+`shows/<Series>/Season 01/<Series> S01E01.mkv`. Generate the clips with ffmpeg (for example `testsrc2` and `sine`
 sources, 40 seconds each); never use real media.
 
 ## End-to-end tests

@@ -152,3 +152,31 @@ func TestLiveImportHistory(t *testing.T) {
 		t.Errorf("audio row = %+v", got[2].Item)
 	}
 }
+
+// live_library_items.json is GET /Items for the Movies library of the test
+// server (Jellyfin 12.4.0, 2026-12-18), with paths moved under /media.
+func TestLiveLibraryItems(t *testing.T) {
+	fs := newFakeServer(t)
+	fs.json("GET /Library/VirtualFolders", `[{"Name":"Movies","CollectionType":"movies","ItemId":"f137a2dd21bbc1b99aa5c0f6bf02a805"}]`)
+	fs.fixture("GET /Items", "live_library_items.json")
+	p := newTestProvider(t, fs, testKey)
+	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "f137a2dd21bbc1b99aa5c0f6bf02a805", Limit: 200})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 2 || page.Total == nil || *page.Total != 2 {
+		t.Fatalf("items = %d, total = %v", len(page.Items), page.Total)
+	}
+	mp4, hdr := page.Items[0], page.Items[1]
+	// The item's Container is ffprobe's demuxer list for an MP4; the media
+	// source names the container.
+	if mp4.Container != "mp4" || mp4.VideoCodec != "h264" || mp4.Width != 640 || mp4.Height != 360 || mp4.HDR != "SDR" ||
+		mp4.SizeBytes == nil || *mp4.SizeBytes != 885434 || mp4.RuntimeMS != 8000 || mp4.Year == nil || *mp4.Year != 2024 ||
+		!reflect.DeepEqual(mp4.AudioCodecs, []string{"aac"}) {
+		t.Errorf("mp4 item: %+v", mp4)
+	}
+	if hdr.Container != "mkv" || hdr.VideoCodec != "hevc" || hdr.HDR != "HDR10" || hdr.SizeBytes == nil || *hdr.SizeBytes != 1099650 ||
+		!reflect.DeepEqual(hdr.AudioCodecs, []string{"aac", "ac3"}) {
+		t.Errorf("hdr item: %+v", hdr)
+	}
+}

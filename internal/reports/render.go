@@ -338,11 +338,7 @@ func (d *Data) viewSection(s Section) (viewSection, bool) {
 			if len(sv.Movies) > 0 {
 				t := viewTable{Caption: prefix + "Movies", Head: head("Title", ">Added")}
 				for _, it := range sv.Movies {
-					title := it.Title
-					if it.Year != nil {
-						title += fmt.Sprintf(" (%d)", *it.Year)
-					}
-					t.Rows = append(t.Rows, []viewCell{txt(title), num(it.AddedAt.In(loc).Format("2 Jan"))})
+					t.Rows = append(t.Rows, []viewCell{txt(movieTitle(it.Title, it.Year)), num(it.AddedAt.In(loc).Format("2 Jan"))})
 				}
 				vs.Tables = append(vs.Tables, t)
 			}
@@ -642,4 +638,18 @@ func RenderSummary(d *Data) (lead, text string, fields []notify.MessageField) {
 		text += "\n\n" + d.Branding.Footer
 	}
 	return lead, text, fields
+}
+
+// movieTitle appends " (year)" unless the title already ends with it:
+// without online metadata, Jellyfin titles a movie after its folder, for
+// example "Late Arrival (2025)", and still reports the year.
+func movieTitle(title string, year *int) string {
+	if year == nil {
+		return title
+	}
+	suffix := fmt.Sprintf("(%d)", *year)
+	if strings.HasSuffix(strings.TrimSpace(title), suffix) {
+		return title
+	}
+	return title + " " + suffix
 }

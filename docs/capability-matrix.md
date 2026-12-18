@@ -13,9 +13,11 @@ report.
 > The Jellyfin and Emby adapters were verified against **Jellyfin 12.4.0** and
 > **Emby 4.10.3.0** on Windows with a local test library. The run covered
 > sessions, transcodes, commands, events and the Playback Reporting import.
+> A second run on 2026-12-18 added **Jellyfin 10.11.11** and covered library
+> items, the new-media notification and user enable/disable on all three.
 > See [research/live-verification.md](research/live-verification.md) for what
-> was and was not covered. Other versions and setups (hardware transcoding,
-> reverse proxies, remote clients) are untested.
+> was and was not covered. Other versions and setups (Emby 4.8 and 4.9,
+> hardware transcoding, reverse proxies, remote clients) are untested.
 >
 > The **Plex** and **Silo** adapters have not been tested against a working
 > live server. They are built from the published API documentation (and, for
@@ -49,7 +51,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No (managed on plex.tv) | No: no documented endpoint |
 | Server device registry | Not yet | Not yet | No documented endpoint | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
-| Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library; sizes and API-key access unverified) | Yes (section listings; HDR and external ids only when Plex includes them, unverified) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
+| Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library) | Yes (section listings; HDR and external ids only when Plex includes them, unverified) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
 | Scheduled tasks | Not yet | Not yet | Not yet | Not yet |
 | History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Yes (views only; full history from Tautulli; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
 | Server activity log | Not yet | Not yet | No | Not yet |

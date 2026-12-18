@@ -31,6 +31,8 @@ type fakeLister struct {
 	calls     int
 	limits    []int
 	noLibs    bool
+	// totalEveryPage repeats Total on every page, as Jellyfin 10.11 does.
+	totalEveryPage bool
 }
 
 func (f *fakeLister) Kind() providers.Kind { return providers.KindJellyfin }
@@ -68,7 +70,7 @@ func (f *fakeLister) LibraryItems(_ context.Context, req providers.LibraryItemsR
 	if end < len(all) {
 		page.Next = strconv.Itoa(end)
 	}
-	if off == 0 {
+	if off == 0 || f.totalEveryPage {
 		n := int64(len(all))
 		page.Total = &n
 	}
@@ -298,6 +300,27 @@ func TestLaterPassesRecordAdditionsRemovalsAndDigest(t *testing.T) {
 	}
 }
 
+// A total repeated on every page of a library is counted once: the server's
+// items_total is the sum of each library's latest total.
+func TestItemsTotalCountsARepeatedTotalOnce(t *testing.T) {
+	h := newHarness(t)
+	h.fake.totalEveryPage = true
+	var movies []providers.LibraryItem
+	for i := range 5 {
+		movies = append(movies, movie(fmt.Sprintf("m%d", i), fmt.Sprintf("Movie %d", i), 2000+i, 10))
+	}
+	h.fake.set("movies", movies...)
+	h.fake.set("shows", episode("e1", "s1", "Pilot", 1, 1), episode("e2", "s1", "Two", 1, 2), episode("e3", "s1", "Three", 1, 3))
+	h.run()
+	st := h.state()
+	if st.LastCompleteAt == nil || st.ItemsSeen != 8 {
+		t.Fatalf("state: %+v", st)
+	}
+	if st.ItemsTotal == nil || *st.ItemsTotal != 8 {
+		t.Fatalf("items_total = %v, want 8", st.ItemsTotal)
+	}
+}
+
 func TestPassResumesAfterAnErrorWithoutLosingPosition(t *testing.T) {
 	h := newHarness(t)
 	var items []providers.LibraryItem
@@ -463,5 +486,20 @@ func TestRetentionPrunesOnlyRemovedItems(t *testing.T) {
 	// The removal event keeps its text after its item is pruned.
 	if n := h.count(`SELECT COUNT(*) FROM library_item_events WHERE kind='removed' AND item_id IS NULL AND title='Beta'`); n != 1 {
 		t.Fatal("removal event lost")
+	}
+}
+
+func TestAddedItemLabelDoesNotRepeatTheYear(t *testing.T) {
+	y := int64(2025)
+	for _, tc := range []struct {
+		title, want string
+	}{
+		{"Late Arrival", "Late Arrival (2025)"},
+		{"Late Arrival (2025)", "Late Arrival (2025)"}, // Jellyfin without online metadata
+		{"Late Arrival (2024)", "Late Arrival (2024) (2025)"},
+	} {
+		if got := (AddedItem{Type: "movie", Title: tc.title, Year: &y}).Label(); got != tc.want {
+			t.Errorf("Label(%q) = %q, want %q", tc.title, got, tc.want)
+		}
 	}
 }

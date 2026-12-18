@@ -99,10 +99,26 @@ is ever disabled automatically. History in Waywatch is kept.
 Waywatch never disables an administrator account on any server. Where the
 action is not possible, the card says why instead of showing a button.
 
-> [!warning] Unverified
-> Enabling and disabling are implemented from the published API documentation
-> and tested against schema-derived fixtures and the test-only fake Jellyfin
-> server. They have not been verified against live Jellyfin or Emby servers.
+> [!note] Verification
+> Enabling and disabling were verified on 2026-12-18 against **Jellyfin
+> 12.4.0**, **Jellyfin 10.11.11** and **Emby 4.10.3.0**, through a running
+> Waywatch and directly through the adapters. On each server:
+>
+> - a disabled account's sign-in was refused (403), and access tokens it
+>   already had stopped working (401); after enabling, it could sign in
+>   again;
+> - the user's policy was compared field by field before and after (42
+>   fields on Jellyfin, 46 on Emby, including non-default values such as
+>   blocked tags, a session limit and a bitrate limit): only `IsDisabled`
+>   changed, and after enabling the policy was identical to the original;
+> - an administrator was refused, a request without `confirm: true` was
+>   refused, and an account without `users.manage` got 403;
+> - both changes were in the audit log.
+>
+> The full-policy round trip is needed: Emby 4.10.3 resets every field a
+> partial policy leaves out, and Jellyfin rejects a partial policy. See
+> [research/live-verification.md](research/live-verification.md#second-run-2026-12-18).
+> Other versions (Emby 4.8 and 4.9) are not verified.
 
 The status shown is the one the server last reported; Waywatch refreshes the
 account list from each server every six hours and when the server reconnects.

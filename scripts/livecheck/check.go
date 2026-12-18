@@ -215,6 +215,12 @@ func readChecks(ctx context.Context, rep *Report, o *checkOpts, p providers.Prov
 		})
 	}
 
+	if ll, ok := p.(providers.LibraryLister); ok {
+		if il, ok := p.(providers.LibraryItemLister); ok {
+			libraryItemsCheck(ctx, rep, ll, il)
+		}
+	}
+
 	var recent []providers.MediaItem
 	if rl, ok := p.(providers.RecentlyAddedLister); ok {
 		rep.Run("recently_added", func() (Status, string, any) {
@@ -239,29 +245,33 @@ func readChecks(ctx context.Context, rep *Report, o *checkOpts, p providers.Prov
 
 	if imf, ok := p.(providers.ImageFetcher); ok {
 		rep.Run("images", func() (Status, string, any) {
-			id := ""
+			// Items without artwork (for example an episode of a series
+			// with no image) answer not found; try the next item.
+			tried := 0
 			for _, it := range recent {
-				if it.ImageItemID != "" {
-					id = it.ImageItemID
-					break
+				if it.ImageItemID == "" {
+					continue
 				}
+				tried++
+				body, ct, err := imf.Image(ctx, it.ImageItemID, "primary", 300)
+				var pe *providers.Error
+				if errors.As(err, &pe) && pe.Kind == providers.ErrNotFound {
+					continue
+				}
+				if err != nil {
+					return Fail, errText(err), nil
+				}
+				n, err := io.Copy(io.Discard, body)
+				body.Close()
+				if err != nil {
+					return Fail, err.Error(), nil
+				}
+				if n == 0 {
+					return Fail, "empty image body", nil
+				}
+				return Pass, fmt.Sprintf("%s, %d bytes (%s)", ct, n, it.Title), nil
 			}
-			if id == "" {
-				return Skip, "no recently added item has artwork", nil
-			}
-			body, ct, err := imf.Image(ctx, id, "primary", 300)
-			if err != nil {
-				return Fail, errText(err), nil
-			}
-			defer body.Close()
-			n, err := io.Copy(io.Discard, body)
-			if err != nil {
-				return Fail, err.Error(), nil
-			}
-			if n == 0 {
-				return Fail, "empty image body", nil
-			}
-			return Pass, fmt.Sprintf("%s, %d bytes", ct, n), nil
+			return Skip, fmt.Sprintf("no recently added item has artwork (%d tried)", tried), nil
 		})
 	}
 

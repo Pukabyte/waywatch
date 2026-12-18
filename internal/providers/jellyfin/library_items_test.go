@@ -107,15 +107,22 @@ func TestLibraryItemsPagesWithCursor(t *testing.T) {
 		var s, l int
 		fmt.Sscan(start, &s)
 		fmt.Sscan(limit, &l)
-		items := ""
+		items, n := "", 0
 		for i := s; i < min(s+l, total); i++ {
 			if items != "" {
 				items += ","
 			}
 			items += fmt.Sprintf(`{"Id":"%032x","Name":"Movie %d","Type":"Movie"}`, i+1, i)
+			n++
+		}
+		// Jellyfin 12.4 answers enableTotalRecordCount=false with the
+		// number of items on the page (seen live on 2026-12-18).
+		count := total
+		if r.URL.Query().Get("enableTotalRecordCount") == "false" {
+			count = n
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d,"StartIndex":%d}`, items, total, s)
+		fmt.Fprintf(w, `{"Items":[%s],"TotalRecordCount":%d,"StartIndex":%d}`, items, count, s)
 	})
 	p := newTestProvider(t, fs, testKey)
 	var got []string
@@ -127,6 +134,13 @@ func TestLibraryItemsPagesWithCursor(t *testing.T) {
 		}
 		for _, it := range page.Items {
 			got = append(got, it.Title)
+		}
+		// Only the first page carries the total of the whole listing.
+		if cursor == "" && (page.Total == nil || *page.Total != total) {
+			t.Fatalf("first page total = %v", page.Total)
+		}
+		if cursor != "" && page.Total != nil {
+			t.Fatalf("later page total = %d, want none", *page.Total)
 		}
 		if page.Next == "" {
 			break

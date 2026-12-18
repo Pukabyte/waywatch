@@ -14,6 +14,10 @@
 //	          its own WebSocket) and asserts what the adapter reports while it
 //	          plays: state, play method, codecs, resolution, pauses, transcode
 //	          decisions, and delivery of the stop and message commands.
+//	manage    disables and re-enables an ordinary account of a TEST server
+//	          through the adapter and checks on the server that it cannot
+//	          sign in while disabled and that the rest of its policy is
+//	          unchanged.
 //	setup     prepares a fresh TEST server through its documented API: startup
 //	          wizard, an administrator and an ordinary user, an API key and a
 //	          library pointing at a folder of test clips.
@@ -61,6 +65,8 @@ func main() {
 		err = runCheck(args, true)
 	case "setup":
 		err = runSetup(args)
+	case "manage":
+		err = runManage(args)
 	case "-h", "-help", "--help", "help":
 		usage()
 		return
@@ -76,7 +82,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: livecheck check|scenario|setup -provider jellyfin|emby|... -url URL [flags]")
+	fmt.Fprintln(os.Stderr, "usage: livecheck check|scenario|manage|setup -provider jellyfin|emby|... -url URL [flags]")
 	fmt.Fprintln(os.Stderr, "run 'livecheck <subcommand> -h' for the flags of a subcommand")
 }
 

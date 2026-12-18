@@ -11,12 +11,19 @@ disappeared. It uses that record for:
 Waywatch only reads. It never changes, converts, moves or deletes anything on
 a media server, and none of its suggestions are applied automatically.
 
-> [!warning] Unverified
-> The item listings are built from the published API descriptions of each
-> server ([research/library-items.md](research/library-items.md)) and tested
-> against synthesized fixtures and the end-to-end test fixture. They have not
-> been run against live servers yet. Sizes, page timings on very large
-> libraries and Emby's handling of API keys on `/Items` are unverified.
+> [!note] Verification
+> The Jellyfin and Emby listings were verified on 2026-12-18 against
+> **Jellyfin 12.4.0**, **Jellyfin 10.11.11** and **Emby 4.10.3.0** with a
+> small generated library: movies, an episodic show and a music track. A
+> running Waywatch recorded the baseline, announced two added items per
+> server through **New media added** and recorded a removed movie after two
+> syncs. See
+> [research/live-verification.md](research/live-verification.md#second-run-2026-12-18).
+> Page timings on very large libraries are unverified. The **Plex** and
+> **Silo** listings have not been run against live servers; they are built
+> from the published API descriptions
+> ([research/library-items.md](research/library-items.md)) and tested
+> against fixtures.
 
 ## Which servers
 
@@ -26,7 +33,7 @@ A server needs the **Library items** capability (see the
 | Server | How items are listed | Notes |
 |---|---|---|
 | Jellyfin | `GET /Items` per library, 200 items per page at most | Box sets, playlists and live TV are not listed |
-| Emby | `GET /emby/Items` per library | Whether file sizes are always reported is unverified |
+| Emby | `GET /emby/Items` per library | Works with an API key (4.10.3.0). Emby reports no year for a movie it has no metadata for |
 | Silo | `GET /api/v2/admin/catalog/items` with a cursor | Needs `admin:monitor:read`. No run time or video width. Without an unscoped key, every library is read as one listing. |
 | Plex | `GET /library/sections/{id}/all` per library, paged with `X-Plex-Container-Start`/`Size` | Movies; shows then episodes; tracks. Photo libraries are not listed. HDR only when Plex includes the video stream in the listing; IMDb/TMDb/TVDb ids only when it includes `Guid` (unverified). |
 

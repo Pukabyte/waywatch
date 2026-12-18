@@ -3,6 +3,7 @@ package library
 import (
 	"context"
 	"fmt"
+	"strings"
 )
 
 // MaxDigestItems bounds the items listed in one digest; Count still counts
@@ -43,9 +44,20 @@ func (a AddedItem) Label() string {
 	case a.Type == "episode" && a.SeriesTitle != "":
 		return a.SeriesTitle + " - " + a.Title
 	case a.Year != nil:
-		return fmt.Sprintf("%s (%d)", a.Title, *a.Year)
+		return withYear(a.Title, *a.Year)
 	}
 	return a.Title
+}
+
+// withYear appends " (year)" unless the title already ends with it: without
+// online metadata, Jellyfin 12.4 titles a movie after its folder, for
+// example "Late Arrival (2025)", and still reports the year.
+func withYear(title string, year int64) string {
+	suffix := fmt.Sprintf("(%d)", year)
+	if strings.HasSuffix(strings.TrimSpace(title), suffix) {
+		return title
+	}
+	return title + " " + suffix
 }
 
 // fillDigest reads the additions recorded since the pass started. Series
