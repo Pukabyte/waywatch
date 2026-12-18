@@ -1,0 +1,14 @@
+-- Allow Plex Media Server as a provider.
+--
+-- servers.provider carries CHECK (provider IN ('emby','jellyfin','silo'))
+-- from 0001. SQLite cannot alter a CHECK constraint in place, so the table is
+-- rebuilt with SQLite's documented 12-step procedure
+-- (https://www.sqlite.org/lang_altertable.html#otheralter), implemented in Go
+-- because the new definition is derived from the table's current one (so
+-- columns added by earlier migrations are kept): foreign keys off, then in
+-- one transaction create servers_new from the current definition with 'plex'
+-- added, copy every row, drop servers, rename servers_new, recreate the
+-- table's indexes, triggers and dependent views, run foreign_key_check, and
+-- commit; foreign keys on again.
+--
+-- waywatch:procedure servers_allow_plex
