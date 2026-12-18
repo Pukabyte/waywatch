@@ -11,6 +11,9 @@ import { seedShowcase, stopShowcase, type Showcase } from '../support/plays.ts';
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
 async function seriousViolations(page: Page, include?: string): Promise<string[]> {
+	// Colour checks during an opening transition see half-faded text; wait for
+	// finite animations (spinners and skeletons repeat forever).
+	await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
 	let builder = new AxeBuilder({ page }).withTags(WCAG);
 	if (include) builder = builder.include(include);
 	const { violations } = await builder.analyze();

@@ -114,12 +114,28 @@ func TestRollupsMatchPlays(t *testing.T) {
 	}
 	defer db.Close()
 	now := time.Date(2026, 6, 1, 12, 34, 0, 0, time.UTC)
-	res, err := benchdata.Generate(ctx, db, benchdata.Spec{Servers: 4, UsersPerServer: 20, Plays: 6000, ActivePlays: 20, Days: 420, Now: now, Seed: 7})
+	plays := 6000
+	if raceEnabled || testing.Short() {
+		// The race detector makes every query many times slower; a smaller
+		// history and a sample of the filters keep the run within CI limits
+		// while still covering every zone and kind of range.
+		plays = 1500
+	}
+	res, err := benchdata.Generate(ctx, db, benchdata.Spec{Servers: 4, UsersPerServer: 20, Plays: plays, ActivePlays: 20, Days: 420, Now: now, Seed: 7})
 	if err != nil {
 		t.Fatal(err)
 	}
 	rolled, direct := New(db), &Service{db: db, direct: true}
 	filters := rollupFilters(now, res.ServerIDs)
+	if raceEnabled || testing.Short() {
+		var sample []Filter
+		for i, f := range filters {
+			if i%3 == 0 {
+				sample = append(sample, f)
+			}
+		}
+		filters = sample
+	}
 
 	var dirty, months, dayRows, monthRows int
 	db.R.QueryRow(`SELECT COUNT(*) FROM play_rollup_dirty WHERE grain=1`).Scan(&dirty)
