@@ -33,8 +33,60 @@ make lint                # go vet, gofmt check, svelte-check
 cd frontend && pnpm test --run && pnpm check && pnpm build
 ```
 
-CI also vets the agent for Windows and macOS
-(`GOOS=windows go vet ./cmd/waywatch-agent ./internal/agent/...`).
+CI (`.github/workflows/ci.yml`) runs on Linux: gofmt, vet, the tests with the
+race detector, a benchmark smoke run, the agent built for every release
+platform, govulncheck, the frontend checks, the browser tests, a secret scan,
+the multi-arch images and the agent container smoke test (below). The
+`cross` job runs `go vet ./...` and `go test -count=1 ./...` on Windows and
+macOS runners (no race detector: it needs cgo), builds the agent there and
+runs `waywatch-agent check` on the runner. The Forgejo copy of the workflow
+is identical apart from the `cross` job, which it leaves out because Forgejo
+runners usually offer only Linux.
+
+Tests must pass on all three systems: build paths with `filepath`, do not
+assume LF line endings in checked-out files (Windows runners convert text
+files to CRLF; `testdata/` is excluded from that conversion by
+`.gitattributes`), check Unix permission bits only where they exist, and do
+not depend on the machine's time zone.
+
+The OpenAPI document's parameter types and schemas are generated from the
+handlers: after changing a route or a handler's request or response type, run
+`go generate ./internal/api` (a test fails while `internal/api/openapi_gen.json`
+is out of date).
+
+### Agent container smoke test
+
+`scripts/agent-smoke.sh` (CI job `agent-smoke`) builds nothing itself; give
+it a server and an agent image (default `waywatch:smoke`,
+`waywatch-agent:smoke`). It starts Waywatch as in `compose.yml`, completes
+first-run setup through the API, creates an enrollment token and a TCP probe
+check against the server container, and starts the agent image with the
+Docker command from [agent.md](agent.md#docker). It passes when the agent is
+online with the host's name, CPU, memory, disk, network and uptime values and
+supported container metrics, and the probe check has a successful result from
+it; then it restarts the agent and checks again, which proves the credential
+in the `/config` volume is reused. It finally prints both images'
+uncompressed sizes (linux/amd64) into the log and the job summary.
+
+On any Linux host with Docker and Go:
+
+```sh
+make docker VERSION=smoke && make docker-agent VERSION=smoke
+bash scripts/agent-smoke.sh waywatch:smoke waywatch-agent:smoke
+```
+
+The API-driving part is `scripts/agentsmoke` (`prepare` and `verify`); it
+works against any instance, for example a local binary and a natively
+running agent:
+
+```sh
+go run ./scripts/agentsmoke prepare -server http://127.0.0.1:8181 -probe-target 192.168.1.10:8181
+WAYWATCH_AGENT_SERVER=http://127.0.0.1:8181 WAYWATCH_AGENT_ALLOW_HTTP=true \
+  WAYWATCH_AGENT_TOKEN=$(cut -d= -f2 agentsmoke-token.env) waywatch-agent run --config ./agent.json
+go run ./scripts/agentsmoke verify -server http://127.0.0.1:8181
+```
+
+`prepare` needs an instance where first-run setup has not happened yet.
 
 Adapter tests run against fixtures in `internal/providers/*/testdata/`. Those
 fixtures are **synthesized from published API schemas**, not captured from live
@@ -105,6 +157,20 @@ After the first release, check the visibility of both packages under the
 GitHub profile → Packages → `waywatch` / `waywatch-agent` → Package settings,
 and make them public if they are not, so `docker pull` works without signing
 in.
+
+### Release dry run
+
+`.github/workflows/release-dry-run.yml` builds everything the release builds
+without publishing anything: run it from the Actions tab (Run workflow) before
+tagging; it also runs on pull requests that change the Makefile, the
+Dockerfiles, `go.mod` or the release workflows. It runs the tests, `make
+release` (all binaries, `SHA256SUMS`, license and notices) with the version
+`v0.0.0-dryrun.<run number>`, verifies the checksums and that every archive
+exists, builds both multi-arch images as OCI archives, and writes the file
+sizes, the image sizes per platform (`scripts/imagesize`) and whether
+`THIRD_PARTY_NOTICES.md` is current into the job summary. The archives are
+kept as a workflow artifact for 3 days. Its token is read-only: it cannot
+push images, create tags or create releases.
 
 Locally, `make release VERSION=v0.1.0` produces the same archives in `dist/`,
 and `make docker` / `make docker-agent` build single-platform images. `make notices` regenerates

@@ -1,7 +1,12 @@
 # Continuous integration. .github/workflows/ci.yml and .forgejo/workflows/ci.yml
-# are identical (Forgejo Actions accepts this syntax). If your Forgejo runner
-# uses a different label than ubuntu-latest, change runs-on there. The image job
-# needs access to a Docker daemon. No paid services needed.
+# are identical (Forgejo Actions accepts this syntax) except for one job: the
+# Forgejo copy has no "cross" job, because Forgejo runners usually offer only
+# Linux; a job asking for windows-latest or macos-latest would wait forever.
+# If your Forgejo runner uses a different label than ubuntu-latest, change
+# runs-on there. The image and agent-smoke jobs need access to a Docker daemon;
+# agent-smoke also needs the job to run on the Docker host itself (it uses
+# --network host and --pid host), not inside a job container. No paid
+# services needed.
 name: ci
 on:
   push:
@@ -41,6 +46,34 @@ jobs:
           done
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  # Windows and macOS: vet, the full test suite (without the race detector,
+  # which needs cgo) and the agent for that system, run once on the runner.
+  cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: vet
+        run: go vet ./...
+      - name: test
+        run: go test -count=1 ./...
+      - name: build agent
+        run: |
+          ext=; [ "$RUNNER_OS" = Windows ] && ext=.exe
+          CGO_ENABLED=0 go build -trimpath -o "waywatch-agent$ext" ./cmd/waywatch-agent
+          "./waywatch-agent$ext" version
+          # What the agent can measure on this runner (contacts no server).
+          "./waywatch-agent$ext" check
 
   frontend:
     runs-on: ubuntu-latest
@@ -130,19 +163,59 @@ jobs:
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       # The Dockerfile cross-compiles on the build platform, so no emulation
-      # (QEMU) is needed for the arm64 image.
+      # (QEMU) is needed for the arm64 image. Both images are exported as OCI
+      # archives (never pushed) so their sizes can be reported.
       - uses: docker/setup-buildx-action@v4
       - name: build multi-arch image (no push)
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: false
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/waywatch.oci.tar
       - name: build multi-arch agent image (no push)
         uses: docker/build-push-action@v7
         with:
           context: .
           file: Dockerfile.agent
           platforms: linux/amd64,linux/arm64
-          push: false
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/waywatch-agent.oci.tar
+      - name: image sizes
+        run: |
+          go run ./scripts/imagesize "waywatch=$RUNNER_TEMP/waywatch.oci.tar" "waywatch-agent=$RUNNER_TEMP/waywatch-agent.oci.tar" | tee sizes.md
+          { echo "### Image sizes (compressed, as pulled)"; echo; cat sizes.md; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
+  # The agent image on Linux, end to end: Waywatch and the agent as
+  # containers, the agent started with the flags from docs/agent.md; host
+  # metrics and a probe result must reach the server. See scripts/agent-smoke.sh.
+  agent-smoke:
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+      - name: build server image (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          provenance: false
+          tags: waywatch:smoke
+      - name: build agent image (linux/amd64)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.agent
+          load: true
+          provenance: false
+          tags: waywatch-agent:smoke
+      - name: smoke test
+        run: bash scripts/agent-smoke.sh waywatch:smoke waywatch-agent:smoke

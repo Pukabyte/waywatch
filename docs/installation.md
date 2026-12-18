@@ -122,6 +122,22 @@ the container is killed for running out of memory (`docker inspect` shows
 its own. Bound outbound requests with
 `WAYWATCH_MAX_CONCURRENT_POLLS` if many servers are monitored.
 
+### Image size
+
+Both images are a single static binary on `gcr.io/distroless/static-debian12`.
+Their sizes are measured by CI, not estimated here:
+
+- the `image` job of every CI run (and the release dry run) prints the
+  **compressed size per platform** (what `docker pull` downloads) in its log
+  and job summary, computed by `scripts/imagesize` from the built image;
+- the `agent-smoke` job prints the **uncompressed size** of the linux/amd64
+  server and agent images (`docker image inspect -f '{{.Size}}'`).
+
+To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
+shows the uncompressed size, and
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:latest`
+lists the compressed layer sizes per platform.
+
 ### Time zone
 
 `TZ` sets the time zone of log timestamps. Statistics and reports use the

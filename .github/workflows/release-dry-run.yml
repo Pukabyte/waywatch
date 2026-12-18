@@ -1,0 +1,115 @@
+# Release dry run: everything release.yml builds, without publishing.
+# Runs on demand (Actions → release-dry-run → Run workflow) and on pull
+# requests that change the release inputs. It builds the release archives
+# with `make release` (all binaries, SHA256SUMS, license and notices) and
+# both multi-arch images (linux/amd64, linux/arm64), checks the checksums,
+# and reports file and image sizes in the job summary. It never logs in to a
+# registry, pushes an image, creates a tag or creates a release: the token is
+# read-only. Keep the build steps in step with release.yml.
+name: release-dry-run
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .github/workflows/release-dry-run.yml
+      - Makefile
+      - Dockerfile
+      - Dockerfile.agent
+      - go.mod
+      - go.sum
+      - scripts/third-party-notices.sh
+      - scripts/imagesize/**
+
+permissions:
+  contents: read
+
+jobs:
+  binaries:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: v0.0.0-dryrun.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: test
+        run: |
+          go test -count=1 ./...
+          cd frontend && pnpm install --frozen-lockfile && pnpm test --run
+      - name: build release archives
+        run: make release VERSION="$VERSION"
+      - name: check archives
+        run: |
+          cd dist
+          sha256sum -c SHA256SUMS
+          for p in linux-amd64 linux-arm64 windows-amd64.exe darwin-amd64 darwin-arm64; do
+            for b in waywatch waywatch-agent; do
+              test -s "$b-$VERSION-$p" || { echo "missing $b-$VERSION-$p" >&2; exit 1; }
+            done
+          done
+          ./"waywatch-$VERSION-linux-amd64" version
+          ./"waywatch-agent-$VERSION-linux-amd64" version
+      - name: summary
+        run: |
+          {
+            echo "### Release archives ($VERSION, not published)"
+            echo
+            echo "| File | Size |"
+            echo "|---|---:|"
+            for f in dist/*; do
+              printf '| %s | %s bytes |\n' "$(basename "$f")" "$(stat -c %s "$f")"
+            done
+            echo
+            if git diff --quiet THIRD_PARTY_NOTICES.md; then
+              echo "THIRD_PARTY_NOTICES.md is up to date."
+            else
+              echo "**THIRD_PARTY_NOTICES.md changed when regenerated; commit the new version before releasing.**"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run
+          path: dist/
+          retention-days: 3
+
+  images:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: v0.0.0-dryrun.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-buildx-action@v4
+      - name: build multi-arch image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ env.VERSION }}
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/waywatch.oci.tar
+      - name: build multi-arch agent image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: Dockerfile.agent
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ env.VERSION }}
+          provenance: false
+          outputs: type=oci,dest=${{ runner.temp }}/waywatch-agent.oci.tar
+      - name: image sizes
+        run: |
+          go run ./scripts/imagesize "waywatch=$RUNNER_TEMP/waywatch.oci.tar" "waywatch-agent=$RUNNER_TEMP/waywatch-agent.oci.tar" | tee sizes.md
+          { echo "### Images ($VERSION, not pushed): compressed size as pulled"; echo; cat sizes.md; } >> "$GITHUB_STEP_SUMMARY"

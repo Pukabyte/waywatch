@@ -3,7 +3,7 @@
 Everything the web interface does goes through the same REST API under
 `/api/v1`, so anything you can do in the UI you can script.
 
-- [OpenAPI document](#openapi-document)
+- [OpenAPI document](#openapi-document) and the [API reference](#api-reference-in-the-web-interface)
 - [Authentication](#authentication)
 - [Permissions](#permissions)
 - [Requests](#requests)
@@ -21,13 +21,51 @@ endpoint, generated from the same route table that serves them, so it is
 always complete for the running version. It needs a signed-in session or any
 valid API token.
 
-Each operation lists its tag, summary, the permissions it needs (in the
-description and as `x-permissions`) and its path parameters. Query
-parameters and request and response bodies are described in the summaries
-and in the feature pages ([privacy](privacy.md#api), [incidents](incidents.md#api),
-[imports](imports.md#api), [agent](agent.md#api)), not as schemas. There is
-no interactive API browser in the web interface; load the document into a
-tool of your choice.
+Each operation lists:
+
+- its tag, summary and who may call it: `x-access` is `public`, `account`
+  (any signed-in account), `permissions` (all of `x-permissions`),
+  `any-permission` (one of `x-permissions-any`) or `agent` (the monitoring
+  agent's own credential). `x-global: true` marks operations refused to
+  accounts limited to specific servers. The description repeats this in words;
+- path parameters with their type, and query parameters;
+- the request body schema and the response schemas per status code, with
+  shared types under `components.schemas` (named after their Go package and
+  type, for example `servers.Server`).
+
+Parameter types and schemas are derived from the handlers' source code by
+`internal/api/openapigen` (`go generate ./internal/api` writes
+`internal/api/openapi_gen.json`; a test fails when it is out of date, and
+another checks that every route appears with its permissions). What cannot be
+derived is left out rather than guessed: the meaning and allowed values of a
+parameter are in the operation summary and the feature pages ([privacy](privacy.md#api),
+[incidents](incidents.md#api), [imports](imports.md#api), [agent](agent.md#api)),
+and a few bodies read without a Go type (the dashboard layout, history import
+uploads) are listed without a schema.
+
+### API reference in the web interface
+
+**Settings → About → API reference** (`/api-docs`) shows the same document in
+the interface: endpoints grouped by tag with their permissions, parameters
+and schemas. By default it lists only what your account can use (your
+permissions and server scope); a switch shows the rest, marked as not
+available. It is built into Waywatch, loads nothing from other sites and works
+under the normal Content Security Policy.
+
+- **Try it** sends `GET` requests with your browser session.
+- Other methods are disabled until you turn on **Allow requests that change
+  data**, and each one then asks for confirmation. They are sent with your
+  session cookie and the `X-CSRF-Token` header, exactly like the interface
+  itself, so they can change or delete data.
+- Credentials are never put into a URL: values that look like a Waywatch
+  token, and parameters named like secrets, are refused.
+- Responses are shown with secrets hidden (tokens, passwords, keys and
+  anything that looks like a Waywatch credential). Create API tokens under
+  Settings → API tokens, where the token is shown once.
+- Agent endpoints are listed but cannot be tried: they need an agent
+  credential.
+
+To use the document with another tool, download it:
 
 ```sh
 curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/openapi.json

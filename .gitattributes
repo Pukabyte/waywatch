@@ -1,0 +1,3 @@
+# Test fixtures are real Linux /proc files and upstream API responses: keep
+# them byte for byte, also on Windows checkouts with core.autocrlf=true.
+**/testdata/** -text

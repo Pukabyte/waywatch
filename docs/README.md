@@ -38,7 +38,8 @@
 ## Building on Waywatch
 
 - [REST API](api.md): authentication, permissions, paging, errors, live
-  events
+  events, the OpenAPI document and the
+  [API reference in the web interface](api.md#api-reference-in-the-web-interface)
 - [Architecture](architecture.md)
 - [Performance](performance.md): measured results, benchmarks and the load
   test tool

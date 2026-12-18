@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import type { Health } from '../../types.ts';
@@ -42,7 +43,8 @@
 					{/if}
 				</dd>
 				<dt>API</dt>
-				<dd>
+				<dd class="space-y-1">
+					<a class="link block" href={resolve('/(app)/api-docs')}>API reference</a>
 					<a class="link inline-flex items-center gap-1" href="/api/v1/openapi.json" target="_blank" rel="noopener">
 						OpenAPI document <Icon name="external" size={12} /><span class="sr-only">(opens in a new tab)</span>
 					</a>

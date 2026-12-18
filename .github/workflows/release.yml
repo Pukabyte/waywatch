@@ -8,6 +8,8 @@
 #   part of the release archives (make release).
 # Tags containing a hyphen (v0.2.0-beta.1) are published as pre-releases and
 # do not move the image's "latest" tag.
+# release-dry-run.yml builds the same archives and images without publishing
+# anything; run it before tagging. Keep the build steps of both in step.
 name: release
 on:
   push:

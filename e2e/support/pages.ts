@@ -45,7 +45,8 @@ export const STATIC_PAGES: AppPage[] = [
 	{ path: '/settings?tab=enforcement', heading: 'Settings' },
 	{ path: '/settings?tab=status-page', heading: 'Settings' },
 	{ path: '/settings?tab=appearance', heading: 'Settings' },
-	{ path: '/settings?tab=about', heading: 'Settings' }
+	{ path: '/settings?tab=about', heading: 'Settings' },
+	{ path: '/api-docs', heading: 'API reference' }
 ];
 
 /** Pages whose address depends on seeded data. */
