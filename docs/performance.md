@@ -48,7 +48,7 @@ repeatable. Defaults (`benchdata.DefaultSpec`):
 | Plays | Play events | Users | Devices | Database size | Generation time |
 |---:|---:|---:|---:|---:|---:|
 | 100,000 | 399,915 | 1,000 | 1,771 | 77.9 MiB before migration 0014, 86.4 MiB with its first three indexes | 6 to 56 s (machine noise) |
-| 1,000,000 | 4,000,402 | 1,000 | 1,771 | 717.7 MiB before migration 0014, 818.8 MiB with it | about 1 minute |
+| 1,000,000 | 4,000,402 | 1,000 | 1,771 | 717.7 MiB before migration 0014, 818.8 MiB with it, 1,069.2 MiB with migration 0020 | about 1 minute (about 7 minutes with migration 0020, most of it building the rollups and search index) |
 
 A 5 million play dataset was **not measured**; the generator supports it.
 
@@ -56,7 +56,7 @@ Datasets are cached between runs in `WAYWATCH_BENCH_CACHE` (default
 `waywatch-bench` under the system temp directory). The cache file name
 includes a hash of the migrations, so a dataset generated before a schema
 change is not reused. Delete the directory when done; the 1M dataset takes
-800 MiB.
+about 1.1 GB.
 
 ## Reproducing
 
@@ -132,6 +132,12 @@ and none changes what a metric means (see [metric definitions](metrics.md)).
 | User list | Play count and watched time were computed for every user before sorting and paging, by reading each user's plays row by row | The page of users is chosen first; covering partial index per user (`plays_ended_user`) |
 | Idle memory | A 64 MiB Argon2 hash ran at startup (the dummy hash that hides whether a username exists) and stayed in memory | The dummy hash has the same parameters but a random key, so no hash runs at startup; it costs the same to verify |
 | Memory after a sign-in | Each Argon2 hash (64 MiB) stayed in memory until the next garbage collection, minutes later in a quiet process | The work area is returned to the operating system after each hash |
+| Long-range statistics and monthly reports | Summary, time series, breakdowns and top lists read every finished play in the range | Pre-aggregated play rollups by UTC hour, day and month (see [play rollups](#play-rollups)) |
+| History filtered by method, type or outcome | The count and the page read every play of the table | Partial indexes per filter on finished plays; the count reads only the index |
+| History text search | `LIKE '%…%'` on four columns of every play | Trigram full-text index narrows the candidates; the `LIKE` condition still decides (see [history search](#history-search)) |
+| Top lists | The number of users per listed title read every play of that title | Covering partial indexes per title and per series (`plays_ended_item`, `plays_ended_series`) |
+| Peak concurrency | Overlap search read whole play rows | The end-time index also holds the start time and server (`plays_end_cover`) |
+| Diagnostics overview | Three event counts per play, and the server availability count read whole play rows | One event lookup per play through a partial index of the counted kinds (`play_events_flags`); index of offline ends (`plays_server_offline`) |
 
 The indexes are in `migrations/0014_performance_indexes.sql`. Write cost:
 `plays_end` is updated on each poll of an active play (the play row is
@@ -207,12 +213,86 @@ query used the existing `plays_user_started` index either way). Rows close
 to 1.00 are unchanged within noise: those queries were not changed, or
 their remaining cost is elsewhere (see known limits).
 
+### 1 million plays, migration 0020
+
+"Before" is commit 5002cab, "after" adds migration 0020 (play rollups,
+history search and the indexes above), with the rollups and search index up
+to date. Same dataset and method: median of 5 runs of 3 iterations each.
+The machine was shared with other heavy work during these runs, so timings
+are noisier than above (spreads up to 30%, a few short benchmarks more);
+differences under about 20% are noise.
+
+| Benchmark | Before | After | After / before |
+|---|---:|---:|---:|
+| `Summary/30d` | 41.6 ms | 23.2 ms | 0.56 |
+| `Summary/365d` | 434 ms | 53.4 ms | 0.12 |
+| `Summary/all` | 1.00 s | 107 ms | 0.11 |
+| `Timeseries/30d-day` | 27.9 ms | 2.80 ms | 0.10 |
+| `Timeseries/365d-day` | 302 ms | 23.8 ms | 0.08 |
+| `Timeseries/365d-week` | 313 ms | 25.1 ms | 0.08 |
+| `Timeseries/7d-hour` | 5.26 ms | 1.35 ms | 0.26 |
+| `Breakdown/user/30d` | 66.7 ms | 76.8 ms | 1.15 |
+| `Breakdown/user/365d` | 856 ms | 80.2 ms | 0.09 |
+| `Breakdown/client/30d` | 65.8 ms | 2.58 ms | 0.04 |
+| `Breakdown/client/365d` | 795 ms | 3.09 ms | < 0.01 |
+| `Breakdown/device/30d` | 66.9 ms | 72.2 ms | 1.08 |
+| `Breakdown/device/365d` | 874 ms | 86.3 ms | 0.10 |
+| `Breakdown/method/30d` | 31.0 ms | 1.45 ms | 0.05 |
+| `Breakdown/method/365d` | 377 ms | 1.37 ms | < 0.01 |
+| `Breakdown/server/30d` | 32.6 ms | 3.28 ms | 0.10 |
+| `Breakdown/server/365d` | 403 ms | 29.6 ms | 0.07 |
+| `Breakdown/video_codec/30d` | 65.9 ms | 2.29 ms | 0.03 |
+| `Breakdown/video_codec/365d` | 757 ms | 2.07 ms | < 0.01 |
+| `Breakdown/hour_of_day/30d` | 88.4 ms | 4.79 ms | 0.05 |
+| `Breakdown/hour_of_day/365d` | 960 ms | 40.4 ms | 0.04 |
+| `Breakdown/transcode_reason/30d` | 79.5 ms | 2.87 ms | 0.04 |
+| `Breakdown/transcode_reason/365d` | 909 ms | 2.85 ms | < 0.01 |
+| `Breakdown/stream_resolution/30d` | 74.3 ms | 2.49 ms | 0.03 |
+| `Breakdown/stream_resolution/365d` | 792 ms | 2.21 ms | < 0.01 |
+| `Top/movie/30d` | 51.1 ms | 45.0 ms | 0.88 |
+| `Top/movie/365d` | 543 ms | 84.7 ms | 0.16 |
+| `Top/show/30d` | 64.4 ms | 64.9 ms | 1.01 |
+| `Top/show/365d` | 807 ms | 86.9 ms | 0.11 |
+| `Top/episode/30d` | 74.5 ms | 79.2 ms | 1.06 |
+| `Top/episode/365d` | 869 ms | 175 ms | 0.20 |
+| `Top/track/30d` | 61.4 ms | 59.9 ms | 0.98 |
+| `Top/track/365d` | 698 ms | 131 ms | 0.19 |
+| `Concurrency/7d-hour` | 18.4 ms | 4.56 ms | 0.25 |
+| `Concurrency/30d-day` | 77.8 ms | 18.7 ms | 0.24 |
+| `Concurrency/365d-day` | 809 ms | 231 ms | 0.29 |
+| `HistoryList/default` | 32.8 ms | 37.6 ms | 1.15 |
+| `HistoryList/page-100` | 41.0 ms | 45.9 ms | 1.12 |
+| `HistoryList/server` | 21.9 ms | 22.9 ms | 1.05 |
+| `HistoryList/user` | 1.63 ms | 2.11 ms | 1.29 |
+| `HistoryList/last-30d` | 1.44 ms | 1.52 ms | 1.06 |
+| `HistoryList/provider` | 30.9 ms | 35.8 ms | 1.16 |
+| `HistoryList/method` | 720 ms | 24.6 ms | 0.03 |
+| `HistoryList/search` | 1.09 s | 95.3 ms | 0.09 |
+| `HistoryList/sort-watched` | 36.3 ms | 39.5 ms | 1.09 |
+| `HistoryList/include-active` | 37.4 ms | 37.9 ms | 1.01 |
+| `StatsEndpoints/summary` | 39.6 ms | 22.6 ms | 0.57 |
+| `StatsEndpoints/timeseries` | 28.3 ms | 2.87 ms | 0.10 |
+| `StatsEndpoints/breakdown-user` | 67.0 ms | 74.3 ms | 1.11 |
+| `StatsEndpoints/top-movie` | 48.5 ms | 45.4 ms | 0.94 |
+| `StatsEndpoints/concurrency` | 77.7 ms | 18.9 ms | 0.24 |
+| `Overview/1d` | 25.3 ms | 16.2 ms | 0.64 |
+| `Overview/7d` | 204 ms | 129 ms | 0.63 |
+| `Overview/30d` | 486 ms | 273 ms | 0.56 |
+| `Build/weekly` | 234 ms | 141 ms | 0.60 |
+| `Build/monthly` | 974 ms | 85.1 ms | 0.09 |
+
+Rows near 1.00 are unchanged within noise. The 30-day user and device
+breakdowns and 30-day top lists are read from the plays as before: those
+dimensions are kept per month only, and a 30-day range contains no whole
+month. Write-path measurements are under
+[migration 0020: size and write cost](#migration-0020-size-and-write-cost).
+
 The remaining slow queries at 1M plays are listed under
 [known limits](#known-limits).
 
 ### 100,000 plays (after)
 
-Median of 5 runs (`-benchtime` 1 s; retention and import 1 iteration each).
+Measured before migration 0020 (not re-measured since). Median of 5 runs (`-benchtime` 1 s; retention and import 1 iteration each).
 
 | Benchmark | Median | Spread |
 |---|---:|---:|
@@ -301,6 +381,118 @@ Median of 5 runs (`-benchtime` 1 s; retention and import 1 iteration each).
 
 `PrunePlays` deleted 22,329 plays per run; `Commit` imported 20,000 rows.
 
+## Play rollups
+
+Migration `0020_play_rollups_search.sql` and `internal/rollups` add three
+tables derived from finished plays:
+
+- `play_rollup_hours`: per UTC hour and server, the totals the summary and
+  time series need (plays, watched, paused, estimated bytes, plays per
+  method, completed, abandoned);
+- `play_rollups`: per dimension (user, client, device, method, media type,
+  video codec, outcome, source and stream resolution, transcode reason,
+  show, and one per media type for top titles), per UTC day or UTC month and
+  server, the plays and watched time per value;
+- `play_rollup_dirty`: UTC days (and months) whose rows are out of date.
+
+**Kept exact by marking, not by updating counters.** Triggers on `plays`
+mark the UTC day of every finished play that is inserted, deleted or changed
+(and the old day when a play moves). This covers every path that changes
+finished plays (a live play ending, imports and their rollback, deleting
+plays, privacy deletion, forgetting a user, removing a device or server,
+retention pruning) without changes to those paths. A worker
+(`rollups.Worker`, every minute) recomputes marked days from the plays,
+then rebuilds complete months whose days are all clean; the current month
+is always served from day rows. Statistics never read a marked day or month
+from the rollups: those parts of the range, the partial days at either end
+of the range and, for zones whose offset is not a whole hour, the hours that
+straddle a local bucket, are read from the plays directly. Results are
+therefore the same as reading the plays directly at any time, whether or not
+the worker has run; only the speed depends on it.
+
+**Time zones.** Statistics bucket by the viewer's time zone. Hour rows are
+in UTC, so any local day, week or month that starts on a whole UTC hour is a
+sum of hour rows; for zones with 30 or 45 minute offsets (for example
+Asia/Kathmandu) the hour rows that cross a bucket boundary are read from the
+plays instead. Day and month rows are only used for whole UTC days and
+months inside the range, and only where the bucket does not matter (totals
+and breakdowns), so the result does not depend on the zone.
+
+**Space.** User, device, show and per-title rows are kept per month only
+(they have many values and day rows tripled the size); ranges of whole days
+outside whole months read those dimensions from the plays. The rollups are
+derived data bounded by the plays: retention pruning of plays removes their
+rows at the next refresh, so they have no retention policy of their own.
+
+**Equivalence.** `internal/analytics/rollup_equivalence_test.go` compares
+every statistic (summary, time series at each interval, every breakdown, top
+lists, server and scope filters) computed with rollups against the direct
+query, in UTC, America/New_York and Asia/Kathmandu, after random edits
+(deletions, inserts, moved start times, method, outcome, watched time and
+title changes, plays ending and reopening, forgotten users, removed devices,
+plays moved between servers), after a partial refresh and after a full one,
+and after a server is removed. `internal/rollups/rollups_test.go` checks
+that each of these changes marks the right days.
+
+**Upgrading.** The migration marks every day with finished plays; until the
+worker has worked through them, statistics read the plays directly (as fast
+as before the migration). On a copy of the 1M play dataset (818.8 MiB) the
+migration took 31.7 s (building the search index and indexes) and grew the
+file to 1,001.1 MiB; the first refresh recomputed 1,096 days and 36 months
+in 15.3 s, in short transactions, and the file was then 1,048.8 MiB. After
+20,000 more finished plays were added, the next refresh took 229 ms.
+
+## History search
+
+History text search (`q`) still matches a substring of the title, series
+title, user name or device name with SQLite `LIKE` (case-insensitive for
+ASCII letters only). A trigram full-text index (`plays_search`, SQLite FTS5,
+contentless, without positions) finds the plays that contain every
+three-character piece of the search text; the `LIKE` condition is then
+checked on those candidates, so results and their order are exactly those
+of the scan. Text shorter than three characters is searched by scan, as
+before.
+
+New and changed plays are queued (`plays_search_queue`) rather than written
+into the index one by one: FTS5 writes an index segment per statement, which
+made imports 1.8 times slower when every imported play was indexed directly.
+The worker indexes the queue in batches of 2,000 plays (10,000 queued plays
+took 90 to 160 ms at 1M plays); searches also check every queued play, so a
+play is found as soon as it is written.
+`internal/api/search_equivalence_test.go` compares search results with a
+plain `LIKE` scan for text with mixed case, accents, `%`, `_` and quotes,
+with filters, sorting and paging, after random renames, inserts and
+deletions, both while the changes are queued and once they are indexed.
+
+## Migration 0020: size and write cost
+
+On the 1M play dataset the database grows from 818.8 to 1,069.2 MiB (+31%),
+measured with `dbstat` on a freshly generated dataset:
+
+| Structure | Size |
+|---|---:|
+| Play rollups (`play_rollups`, `play_rollup_hours`) | 47.6 MiB |
+| Search index (`plays_search`) | 39.6 MiB |
+| Top list indexes (`plays_ended_item`, `plays_ended_series`) | 59.5 MiB |
+| Method, type and outcome indexes | 79.7 MiB |
+| `plays_end_cover` (replaces `plays_end`, 16.4 MiB) | 25.7 MiB |
+| `play_events_flags` | 13.5 MiB |
+| `plays_server_offline` | 1.1 MiB |
+
+Write paths, measured interleaved (before, after, before, ...) five times
+on the 1M play dataset; median:
+
+| Benchmark | Before | After | |
+|---|---:|---:|---|
+| `Commit` (import of 20,000 rows) | 3.41 s | 4.95 s | +77 µs per row: the new indexes, the queue and day marks |
+| `PollPersist/sessions=10` | 1.58 ms | 1.73 ms | |
+| `PollPersist/sessions=100` | 10.6 ms | 13.1 ms | +26 µs per session; `plays_end_cover` is wider and is updated by every poll |
+| `PollPersist/sessions=500` | 78.9 ms | 53.1 ms | too noisy to compare: before ranged from 45 to 409 ms, after from 52 to 93 ms |
+
+An earlier version that indexed every imported play directly took 7.0 s
+for the same import; the search queue removed most of that. A live play ending marks one
+day and queues nothing new (its text is already queued or indexed).
+
 ## Load tests
 
 Both runs used the binary built with `go build -trimpath -ldflags "-s -w"`
@@ -381,7 +573,7 @@ context. Pass means it met the target on this machine.
 | Container image under 100 MB | **Unknown** | Not measured: Docker was not available on this machine. The Windows binary is 19.2 MB without UI assets; the built UI is 1.7 MB |
 | Startup under 5 s | **Pass** | 480 to 697 ms (empty database), 218 to 516 ms (1M plays, already migrated) |
 | Live dashboard updates within 2 s of event receipt | **Pass** | From a poll observing a change to an SSE client receiving it: p95 3.1 ms (small), p95 60 ms and max 301 ms (500 streams). For polled servers an event is only received at the next poll (default every 10 s); that interval is not included |
-| Standard API responses under 200 ms for common indexed queries | **Pass** at 100k plays; **partial** at 1M | At 100k, history pages (other than the method filter at 83 ms and text search at 131 ms) and 30-day statistics take under 12 ms. At 1M, single requests for history pages, the user list and 30-day statistics take 1.4 to 114 ms; under the 500 stream saturation test their p95 was 82 to 230 ms (two endpoints above 200 ms). Year-long statistics, method/type/outcome filters and text search exceed 200 ms at 1M (see known limits) |
+| Standard API responses under 200 ms for common indexed queries | **Pass** at 100k plays; **partial** at 1M | At 100k, history pages (other than the method filter at 83 ms and text search at 131 ms) and 30-day statistics take under 12 ms (measured before migration 0020). At 1M with migration 0020, single requests for history pages (including method/type/outcome filters and text search), the user list, 30-day, year-long and all-time statistics take 1.4 to 175 ms. Under the 500 stream saturation test (measured before migration 0020) their p95 was 82 to 230 ms (two endpoints above 200 ms). Year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) still exceed 200 ms at 1M (see known limits) |
 | Zero external runtime dependencies | **Pass** | One binary with embedded SQLite; the load tests ran it with nothing else but the test fixture |
 
 Larger installations (50+ servers, 500+ streams, thousands of users,
@@ -390,24 +582,27 @@ millions of plays) were exercised by the large load test above: 50 servers,
 
 ## Known limits
 
-- **Year-long and all-time statistics** read every finished play in the
-  range. At 1M plays a 365-day summary, breakdown or top list takes about
-  0.3 to 0.9 s and an all-time summary about 1 s. Statistics are computed
-  from the plays on each request; pre-aggregated play rollups would remove
-  this, and Waywatch does not have them yet.
-- **History filters on method, media type or outcome, and text search**
-  (`q`) count every matching play by reading the table: about 0.7 s and 1.1 s
-  at 1M plays. Text search uses `LIKE '%…%'`, which no index can serve.
+- **Year-long peak concurrency** reads the start and end of every play that
+  overlaps the range (from an index) and sweeps them in order: 231 ms at 1M
+  plays. Peaks cannot be added up from rollups, because plays overlap day
+  boundaries.
 - **Diagnostics overview** for 30 days reads every play of the period with
-  per-play event lookups: 0.5 s at 1M plays (4,115 plays in 30 days at 100k).
-- **Monthly reports** take about 1 s at 1M plays; they are built in the
-  background, so nobody waits on them interactively.
+  one event lookup each: 273 ms at 1M plays (486 ms before migration 0020).
+- **30-day user and device breakdowns and top lists** read the plays of the
+  range (45 to 80 ms at 1M plays); those dimensions are kept per month only,
+  to keep the rollups small. Year-long top episodes (175 ms) and tracks
+  (131 ms) count users per listed title from the plays.
+- **Statistics right after an upgrade or a large import** read the plays
+  directly until the rollup worker (every minute) has caught up; that took
+  15 s for the whole 1M play history.
 - **History export** of 30 days (41,087 plays at 1M) takes 0.3 s (CSV)
   to 0.4 s (JSON).
 - **Retention pruning** of 22,329 plays took about 3.6 s at 100k plays,
   dominated by disk writes (WAL checkpoints). It deletes in batches of 1,000
   with a pause between them, so other writes are not held up for long.
-- **Import commit** runs at about 130 µs per row (20,000 rows in 2.6 s).
+- **Import commit** runs at about 250 µs per row at 1M plays (20,000 rows in
+  4.95 s; 3.41 s before migration 0020).
 - **`/metrics` cold scrape** reads every play (0.6 s at 1M); results are
   cached between scrapes.
+- The load tests were not run again after migration 0020.
 - Only Windows was measured. Linux (and containers) were not.

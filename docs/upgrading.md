@@ -53,7 +53,11 @@ Waywatch applies any new database migrations before it starts serving:
   transaction; a migration that fails is rolled back and Waywatch stops with
   `migration NNNN_name.sql: <error>`, leaving the database as it was before
   that migration.
-- Migrations can take a while on a large database. The health check reports
+- Migrations can take a while on a large database: for example, migration
+  0020 (play rollups and the history search index) took about 32 s on a
+  database with 1 million plays, and statistics are then filled in by a
+  background job over the next minutes (see
+  [performance](performance.md#play-rollups)). The health check reports
   unhealthy until the server is listening; the container's 10-second start
   period may not cover a long migration, so a restart policy that kills
   unhealthy containers can interrupt it. Plain `restart: unless-stopped` does
