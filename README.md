@@ -119,7 +119,7 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
 | Plex adapter (sessions, stop with Plex Pass, libraries, artwork, realtime, view history; [docs/research/plex-api.md](docs/research/plex-api.md)) | Implemented from Plex's official API reference against synthesized fixtures; **not yet tested against a live server** |
 | People, labels and groups; enabling and disabling accounts on Jellyfin and Emby ([docs/users.md](docs/users.md)) | Implemented, tested; account enable/disable **not yet verified against live servers** |
-| Library item tracking and analytics, "new media added" notifications ([docs/library.md](docs/library.md)) | Implemented for Jellyfin, Emby and Silo, tested against synthesized fixtures and the e2e test server; **live behaviour unverified**; Plex not yet |
+| Library item tracking and analytics, "new media added" notifications ([docs/library.md](docs/library.md)) | Implemented for Jellyfin, Emby, Plex and Silo, tested against synthesized fixtures and the e2e test server; **live behaviour unverified** |
 | CDN and origin comparison, `cdn_degraded` alerts ([docs/cdn.md](docs/cdn.md)) | Implemented, tested with local fixtures; **not verified against live CDNs** |
 | Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested, and covered by the end-to-end suite |
 | Customizable overview dashboard (per-account layouts, administrator default; [docs/dashboard.md](docs/dashboard.md)) | Implemented, tested |
