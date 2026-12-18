@@ -102,8 +102,9 @@ restricted to some servers see only those servers' plays.
 
 Endpoints are configured per server: a label, a kind (public address, CDN,
 origin, reverse proxy, other), a URL and an optional **test file path** on the
-same host. Tests run only when someone presses *Run test*. Nothing is
-scheduled, and Waywatch never picks or downloads media on its own. The
+same host. A single endpoint test runs only when someone presses *Run test*;
+only [endpoint groups](cdn.md) can be scheduled, and that is off by default.
+Waywatch never picks or downloads media on its own. The
 throughput test fetches only the test path you configure. Host a static
 file for it, for example a 16 MB file of random bytes.
 
@@ -127,8 +128,11 @@ A run measures, in order:
    Front Door and Bunny.
 5. **Range requests**: whether the test file answers `Range: bytes=0-0`
    with `206`. Without range support, players cannot seek.
-6. **Repeat request**: two identical 64 KiB requests. The note explains
-   that a faster second response may come from a cache.
+6. **Repeat request**: two identical 64 KiB requests. Their cache headers
+   are classified (hit, revalidated, miss, not cacheable) and compared into a
+   verdict. Caching is only reported when a documented cache header (or a
+   positive `Age`) says so; a faster second response alone is not. See
+   [cdn.md](cdn.md#cache-headers).
 7. **Throughput**: one connection, then several in parallel. The two
    transfers share the byte budget (half each), and each gets half the time
    limit. The parallel transfer uses separate connections. If the file is
@@ -175,6 +179,13 @@ Every result is labelled **observed from the Waywatch host**. It is not
 what viewers experience: their network, location and path to the server
 differ.
 
+Each result also counts the requests it sent and how many failed (transport
+error or HTTP 4xx/5xx).
+
+To test a server's CDN, origin and proxy addresses side by side, keep the
+history and be alerted when the CDN path degrades, put them in an
+**endpoint group**: see [CDN and origin comparisons](cdn.md).
+
 The newest **50 results per endpoint** are kept. The result list shows when
 each test ran, whether it passed, and the single-connection throughput.
 Creating, editing, deleting and running endpoints is written to the audit
@@ -187,9 +198,10 @@ log.
 | `diag_play_samples` | 180 days after the play was last sampled | One row per sampled play. Deleted with its play. |
 | `diag_endpoint_results` | 90 days, and at most the newest 50 per endpoint | Deleted with the endpoint. The 50-result cap applies after every run. |
 | `diag_endpoints` | Until deleted | At most 20 per server. Deleted with the server. |
+| `diag_comparisons` | 90 days, and at most the newest 500 per group | Endpoint group comparisons, with their per-endpoint points. Deleted with the group. See [cdn.md](cdn.md#history-and-trends). |
 
-The two periods are retention policies (**Transcoder samples** and
-**Endpoint test results**): change them under Settings → Privacy & data
+The three periods are retention policies (**Transcoder samples**,
+**Endpoint test results** and **Endpoint comparisons**): change them under Settings → Privacy & data
 retention. The daily retention job prunes them; see
 [privacy.md](privacy.md#retention).
 
@@ -205,3 +217,5 @@ retention. The daily retention job prunes them; see
 | DELETE | `/api/v1/diagnostics/endpoints/{id}?confirm=true` | `diagnostics.run` |
 | POST | `/api/v1/diagnostics/endpoints/{id}/run` | `diagnostics.run` |
 | GET | `/api/v1/diagnostics/endpoints/{id}/results` | `diagnostics.run` |
+
+Endpoint group and comparison routes are listed in [cdn.md](cdn.md#api).

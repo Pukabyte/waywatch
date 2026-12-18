@@ -543,6 +543,36 @@
 								</div>
 							{/if}
 						</div>
+						{#if conds.has('cdn_metric')}
+							<div class="grid gap-4 sm:grid-cols-2">
+								<div>
+									<label class="label" for="{uid}-cdnm">Measurement</label>
+									<select id="{uid}-cdnm" class="select" bind:value={form.cdnMetric}>
+										<option value="throughput">Single-connection throughput</option>
+										<option value="ttfb">Time to first byte</option>
+									</select>
+									<p class="help">From endpoint group comparisons, measured from the Waywatch host, not from viewers.</p>
+								</div>
+								<div>
+									<label class="label" for="{uid}-cdnr">Consecutive comparisons</label>
+									<input id="{uid}-cdnr" class="input num" inputmode="numeric" bind:value={form.consecutiveRuns} placeholder="3" aria-invalid={errors.consecutive_runs ? 'true' : undefined} />
+									<p class="help">How many comparisons in a row must show it (1 to 20). A comparison that could not measure never counts.</p>
+									{@render err('consecutive_runs')}
+								</div>
+								<div>
+									<label class="label" for="{uid}-cdnl">{form.cdnMetric === 'ttfb' ? 'First byte above (ms)' : 'Throughput below (Mbit/s)'}</label>
+									<input id="{uid}-cdnl" class="input num" inputmode="decimal" bind:value={form.cdnLimit} placeholder="off" aria-invalid={errors.cdn_limit ? 'true' : undefined} />
+									<p class="help">Absolute limit. Blank turns it off.</p>
+									{@render err('cdn_limit')}
+								</div>
+								<div>
+									<label class="label" for="{uid}-cdnp">Worse than the origin by more than (%)</label>
+									<input id="{uid}-cdnp" class="input num" inputmode="decimal" bind:value={form.cdnSlowerPercent} placeholder="off" aria-invalid={errors.cdn_slower_percent ? 'true' : undefined} />
+									<p class="help">Compared with the group's origin endpoint in the same comparison. Blank turns it off.</p>
+									{@render err('cdn_slower_percent')}
+								</div>
+							</div>
+						{/if}
 						{#if conds.has('gpu_metrics')}
 							{@render chipGroup('GPU measurements', GPU_METRICS.map((m) => m.id), form.gpuMetrics, (v) => (form.gpuMetrics = v), (v) => GPU_METRICS.find((m) => m.id === v)?.label ?? v, 'None checked means any measurement the agent reports. Hosts or GPUs that do not report a measurement never match it.')}
 						{/if}

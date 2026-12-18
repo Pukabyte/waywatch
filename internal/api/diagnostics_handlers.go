@@ -11,7 +11,7 @@ import (
 )
 
 func (s *Server) diagnosticsRoutes() []route {
-	return []route{
+	return append([]route{
 		{"GET", "/api/v1/diagnostics/overview", "Diagnostics", "Playback findings for a range (from, to in Unix ms, at most 90 days; server_id). Each finding carries evidence and a confidence class", false, P(auth.PermDiagnosticsRun, auth.PermHistoryView), s.diagOverview},
 		{"GET", "/api/v1/diagnostics/plays/{id}", "Diagnostics", "Findings and a correlated timeline (play events, Waywatch's polls, incidents, maintenance) for one play", false, P(auth.PermDiagnosticsRun, auth.PermHistoryView), s.diagPlay},
 		{"GET", "/api/v1/diagnostics/limits", "Diagnostics", "Default and maximum limits for endpoint tests", false, P(auth.PermDiagnosticsRun), s.diagLimits},
@@ -21,7 +21,7 @@ func (s *Server) diagnosticsRoutes() []route {
 		{"DELETE", "/api/v1/diagnostics/endpoints/{id}", "Diagnostics", "Delete a test endpoint and its results (?confirm=true)", false, P(auth.PermDiagnosticsRun), s.diagDeleteEndpoint},
 		{"POST", "/api/v1/diagnostics/endpoints/{id}/run", "Diagnostics", "Run a bounded test now (DNS, TCP, TLS, TTFB, headers, range, throughput) from the Waywatch host", false, P(auth.PermDiagnosticsRun), s.diagRunEndpoint},
 		{"GET", "/api/v1/diagnostics/endpoints/{id}/results", "Diagnostics", "Stored results for an endpoint, newest first (limit)", false, P(auth.PermDiagnosticsRun), s.diagEndpointResults},
-	}
+	}, s.comparisonRoutes()...)
 }
 
 var errDiagnosticsOff = &apiError{Status: http.StatusServiceUnavailable, Code: "unavailable", Message: "Diagnostics are not running."}

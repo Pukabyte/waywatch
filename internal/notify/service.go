@@ -17,6 +17,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/alertstate"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/security"
@@ -60,7 +61,7 @@ func (s *Service) inMaintenance(ev *Event, at time.Time) bool {
 	if s.opts.Maintenance == nil || ev.ServerID == 0 || ev.Test || ev.Sample {
 		return false
 	}
-	if ev.Trigger != TrigServerOffline && ev.Trigger != TrigServerRestored && !isInfraTrigger(ev.Trigger) {
+	if ev.Trigger != TrigServerOffline && ev.Trigger != TrigServerRestored && !isInfraTrigger(ev.Trigger) && !isCDNTrigger(ev.Trigger) {
 		return false
 	}
 	return s.opts.Maintenance.InMaintenance(ev.ServerID, at)
@@ -137,7 +138,8 @@ type engineState struct {
 	escalations  map[escKey]*pendingEscalation
 	meta         map[int64]serverMeta
 	infra        infraState
-	polled       map[int64]bool // a poll result arrived since the start
+	polled       map[int64]bool       // a poll result arrived since the start
+	cdn          map[string]*cdnState // CDN degradation episodes (cdn.go)
 }
 
 type escKey struct{ rule, server int64 }
@@ -243,7 +245,8 @@ func (s *Service) Start(ctx context.Context) error {
 		switch e.Topic {
 		case events.TopicPlayStarted, events.TopicPlayStopped, events.TopicServerStatus, events.TopicSessions,
 			events.TopicUserNew, events.TopicDeviceNew, events.TopicServerTLS, events.TopicServerChange,
-			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicProbeResult:
+			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicProbeResult,
+			events.TopicCDNComparison:
 			return true
 		}
 		return false
@@ -371,6 +374,7 @@ func (s *Service) sweep() {
 		clear(s.st.above)
 	}
 	s.sweepInfra()
+	s.sweepCDN()
 }
 
 // ---------------------------------------------------------------- event intake
@@ -458,6 +462,10 @@ func (s *Service) handleHub(ctx context.Context, e events.Event) {
 	case events.TopicProbeResult:
 		if r, ok := e.Data.(infra.ProbeResultEvent); ok {
 			s.probeResult(r)
+		}
+	case events.TopicCDNComparison:
+		if g, ok := e.Data.(diagnostics.ComparisonEvent); ok {
+			s.cdnComparison(ctx, g, at)
 		}
 	case events.TopicServerChange:
 		delete(s.st.meta, e.ServerID)

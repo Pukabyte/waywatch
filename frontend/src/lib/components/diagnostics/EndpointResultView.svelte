@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { formatBytes, formatDate, formatDateTime } from '../../format.ts';
+	import { cacheVerdict } from '../../compare.ts';
 	import { formatMbps, formatMs, STOPPED_BY } from '../../ops.ts';
 	import type { EndpointResult, Transfer } from '../../ops-types.ts';
 	import Notice from '../Notice.svelte';
@@ -119,9 +120,10 @@
 				{#if r.cache.first && r.cache.second}
 					First byte <span class="num">{formatMs(r.cache.first.ttfb_ms)}</span> then <span class="num">{formatMs(r.cache.second.ttfb_ms)}</span>
 					{#if r.cache.first.cache_status || r.cache.second.cache_status}
-						<span class="text-subtle">· cache {r.cache.first.cache_status || '—'} → {r.cache.second.cache_status || '—'}</span>
+						<span class="text-subtle">· cache {r.cache.first.cache_status || '—'} → {r.cache.second.cache_status || '—'}{r.cache.first.cache_header ? ` (${r.cache.first.cache_header})` : ''}</span>
 					{/if}
 				{/if}
+				{#if r.cache.verdict}<span class="block text-xs text-muted">{cacheVerdict(r.cache.verdict).label}: {cacheVerdict(r.cache.verdict).description}</span>{/if}
 				<span class="block text-xs text-subtle">{r.cache.note}</span>
 			</dd>
 		{/if}

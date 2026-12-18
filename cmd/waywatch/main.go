@@ -119,6 +119,8 @@ func run() error {
 	infraSvc := infra.New(db, hub, log)
 	ruleEngine.UseInfra(infraSvc) // host metrics and probe status for infrastructure rules
 	notifier.UseInfra(infraSvc)   // agent and probe states changed while stopped
+	diagSvc.UseProbes(infraSvc)   // regional rows in endpoint comparisons
+	ruleEngine.UseCDN(diagSvc)    // endpoint comparisons for the cdn_degraded condition
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {

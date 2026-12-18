@@ -105,7 +105,20 @@ type Result struct {
 	Throughput   *ThroughputResult `json:"throughput,omitempty"`
 	Limits       Limits            `json:"limits"`
 	BytesTotal   int64             `json:"bytes_total"`
-	Errors       []string          `json:"errors"`
+	// Requests counts the HTTP requests the run sent; FailedRequests those
+	// that failed (transport error or HTTP 4xx/5xx). A transfer stopped by
+	// its own time limit is not a failure.
+	Requests       int      `json:"requests"`
+	FailedRequests int      `json:"failed_requests"`
+	Errors         []string `json:"errors"`
+}
+
+// count records the outcome of one HTTP request.
+func (r *Result) count(failed bool) {
+	r.Requests++
+	if failed {
+		r.FailedRequests++
+	}
 }
 
 // DNSResult is the name resolution step.
@@ -168,19 +181,23 @@ type CDNInfo struct {
 
 // RangeResult reports byte-range support of the test file.
 type RangeResult struct {
-	Supported    bool   `json:"supported"`
-	Status       int    `json:"status"`
-	AcceptRanges string `json:"accept_ranges,omitempty"`
-	ContentRange string `json:"content_range,omitempty"`
-	TotalBytes   *int64 `json:"total_bytes,omitempty"`
-	Error        string `json:"error,omitempty"`
+	Supported    bool    `json:"supported"`
+	Status       int     `json:"status"`
+	TTFBMS       float64 `json:"ttfb_ms"` // the range request's time to first byte (reused connection when possible)
+	AcceptRanges string  `json:"accept_ranges,omitempty"`
+	ContentRange string  `json:"content_range,omitempty"`
+	TotalBytes   *int64  `json:"total_bytes,omitempty"`
+	Error        string  `json:"error,omitempty"`
 }
 
 // CacheResult compares two identical small requests.
 type CacheResult struct {
 	First  *Probe `json:"first"`
 	Second *Probe `json:"second"`
-	Note   string `json:"note"`
+	// Verdict summarizes what the cache headers say about the repeat; see
+	// CacheVerdict. It never claims caching without a header saying so.
+	Verdict string `json:"verdict"`
+	Note    string `json:"note"`
 }
 
 // Probe is one small request.
@@ -188,8 +205,14 @@ type Probe struct {
 	Status      int     `json:"status"`
 	TTFBMS      float64 `json:"ttfb_ms"`
 	CacheStatus string  `json:"cache_status,omitempty"`
-	Age         string  `json:"age,omitempty"`
-	Error       string  `json:"error,omitempty"`
+	// CacheHeader names the header CacheStatus was read from.
+	CacheHeader string `json:"cache_header,omitempty"`
+	// CacheClass is CacheStatus classified (hit, revalidated, miss,
+	// uncacheable, other), or "hit" from a positive Age header; empty
+	// when no documented header said anything.
+	CacheClass string `json:"cache_class,omitempty"`
+	Age        string `json:"age,omitempty"`
+	Error      string `json:"error,omitempty"`
 }
 
 // ThroughputResult compares one connection with several.
@@ -236,7 +259,10 @@ func pickHeaders(h http.Header) map[string]string {
 	return out
 }
 
-var cfPOP = regexp.MustCompile(`-([A-Z]{3})$`)
+var (
+	cfPOP     = regexp.MustCompile(`-([A-Z]{3})$`)
+	fastlyPOP = regexp.MustCompile(`^cache-[a-z0-9]+-([A-Z]{3,4})$`)
+)
 
 // DetectCDN names a CDN only when a response header identifies one.
 func DetectCDN(h map[string]string) *CDNInfo {
@@ -265,6 +291,12 @@ func DetectCDN(h map[string]string) *CDNInfo {
 		c.Provider = "Fastly"
 		if h["x-served-by"] != "" {
 			note("x-served-by")
+			// cache-{datacenter}{nodeid}-{DATACENTER}; with shielding the
+			// shield comes first and the edge POP last.
+			parts := strings.Split(h["x-served-by"], ",")
+			if m := fastlyPOP.FindStringSubmatch(strings.TrimSpace(parts[len(parts)-1])); m != nil {
+				c.POP = m[1]
+			}
 		} else {
 			note("x-fastly-request-id")
 		}
@@ -300,13 +332,121 @@ func DetectCDN(h map[string]string) *CDNInfo {
 	return c
 }
 
-func cacheStatus(h http.Header) string {
-	for _, k := range []string{"cf-cache-status", "x-cache", "x-cache-status", "x-proxy-cache", "cdn-cache", "akamai-cache-status", "x-bunny-cache"} {
+// cacheHeaders are read, in this order, for a response's cache status.
+var cacheHeaders = []string{"cf-cache-status", "x-cache", "x-cache-status", "x-proxy-cache", "cdn-cache", "akamai-cache-status", "x-bunny-cache"}
+
+func cacheStatus(h http.Header) (value, header string) {
+	for _, k := range cacheHeaders {
 		if v := h.Get(k); v != "" {
-			return v
+			return truncateStr(v, 100), k
 		}
 	}
-	return ""
+	return "", ""
+}
+
+// Cache classes.
+const (
+	CacheHit         = "hit"         // served from a cache
+	CacheRevalidated = "revalidated" // served from a cache after the origin confirmed it
+	CacheMiss        = "miss"        // the cache fetched it from the origin
+	CacheUncacheable = "uncacheable" // the cache passed it through without caching
+	CacheOther       = "other"       // a value Waywatch does not classify
+)
+
+// cacheTokens maps documented cache status values to classes:
+//
+//   - Cloudflare CF-Cache-Status: HIT, MISS, EXPIRED, STALE, BYPASS,
+//     REVALIDATED, UPDATING, DYNAMIC, NONE/UNKNOWN;
+//   - Azure Front Door X-Cache: TCP_HIT, TCP_REMOTE_HIT, TCP_MISS,
+//     PRIVATE_NOSTORE, CONFIG_NOCACHE;
+//   - Akamai X-Cache (debug pragma): TCP_HIT, TCP_MEM_HIT, TCP_IMS_HIT,
+//     TCP_MISS, TCP_REFRESH_HIT, TCP_REFRESH_MISS; Akamai "Return Cache
+//     Status": Hit, Miss, RefreshHit, HitStale, NotCacheable;
+//   - Fastly X-Cache: HIT, MISS; Bunny CDN-Cache: HIT, MISS, BYPASS;
+//   - nginx $upstream_cache_status (often exposed as X-Cache-Status): HIT,
+//     MISS, BYPASS, EXPIRED, STALE, UPDATING, REVALIDATED;
+//   - CloudFront X-Cache "Hit from cloudfront" style values.
+//
+// Sources are listed in docs/research/cdn-headers.md.
+var cacheTokens = map[string]string{
+	"HIT": CacheHit, "STALE": CacheHit, "UPDATING": CacheHit, "HITSTALE": CacheHit,
+	"TCP_HIT": CacheHit, "TCP_REMOTE_HIT": CacheHit, "TCP_MEM_HIT": CacheHit, "TCP_IMS_HIT": CacheHit,
+	"REVALIDATED": CacheRevalidated, "REFRESHHIT": CacheRevalidated, "TCP_REFRESH_HIT": CacheRevalidated,
+	"MISS": CacheMiss, "EXPIRED": CacheMiss, "TCP_MISS": CacheMiss, "TCP_REFRESH_MISS": CacheMiss,
+	"BYPASS": CacheUncacheable, "DYNAMIC": CacheUncacheable, "NONE": CacheUncacheable, "UNKNOWN": CacheUncacheable,
+	"NOTCACHEABLE": CacheUncacheable, "PRIVATE_NOSTORE": CacheUncacheable, "CONFIG_NOCACHE": CacheUncacheable,
+}
+
+// ClassifyCache classifies a cache status header value. A comma-separated
+// list (several caches, for example with shielding) only gets a class when
+// every entry has the same one, because the order of entries is not
+// documented for every CDN. Empty input returns "".
+func ClassifyCache(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	class := ""
+	for _, part := range strings.Split(v, ",") {
+		word := strings.ToUpper(strings.TrimSpace(part))
+		if i := strings.IndexByte(word, ' '); i > 0 { // "Hit from cloudfront", "Miss from child"
+			word = word[:i]
+		}
+		c, ok := cacheTokens[word]
+		if !ok {
+			return CacheOther
+		}
+		if class != "" && class != c {
+			return CacheOther
+		}
+		class = c
+	}
+	return class
+}
+
+// probeCache fills a probe's cache fields from the response headers. Age
+// is only used when no status header is present: RFC 9111 §5.1 says its
+// presence implies the response was not generated or validated by the
+// origin for this request. An Age of 0 is not taken as evidence.
+func probeCache(p *Probe, h http.Header) {
+	p.CacheStatus, p.CacheHeader = cacheStatus(h)
+	p.Age = truncateStr(h.Get("Age"), 20)
+	p.CacheClass = ClassifyCache(p.CacheStatus)
+	if p.CacheStatus == "" {
+		if n, err := strconv.ParseInt(strings.TrimSpace(p.Age), 10, 64); err == nil && n > 0 {
+			p.CacheClass, p.CacheHeader = CacheHit, "age"
+		}
+	}
+}
+
+// Cache verdicts for two identical requests.
+const (
+	VerdictCachedOnRepeat = "cached_on_repeat" // the first was not served from cache, the repeat was
+	VerdictCached         = "cached"           // both were served from cache
+	VerdictNotCached      = "not_cached"       // both were reported as a miss or as not cacheable
+	VerdictNoHeaders      = "no_cache_headers" // no documented header said anything
+	VerdictInconclusive   = "inconclusive"     // headers disagree, an error, or values Waywatch does not classify
+)
+
+// CacheVerdict compares the cache classes of a request and its repeat.
+func CacheVerdict(first, second *Probe) string {
+	if first == nil || second == nil || first.Error != "" || second.Error != "" {
+		return VerdictInconclusive
+	}
+	a, b := first.CacheClass, second.CacheClass
+	served := func(c string) bool { return c == CacheHit || c == CacheRevalidated }
+	notServed := func(c string) bool { return c == CacheMiss || c == CacheUncacheable }
+	switch {
+	case a == "" && b == "":
+		return VerdictNoHeaders
+	case served(a) && served(b):
+		return VerdictCached
+	case notServed(a) && served(b):
+		return VerdictCachedOnRepeat
+	case notServed(a) && notServed(b):
+		return VerdictNotCached
+	}
+	return VerdictInconclusive
 }
 
 // ---------------------------------------------------------------- runner
@@ -513,6 +653,7 @@ func (r *Runner) probe(ctx context.Context, res *Result, t Target, policy securi
 	}
 	begin := time.Now()
 	resp, err := client(tr).Do(req)
+	res.count(err != nil || resp.StatusCode >= 400)
 	if res.Connect.Address != "" {
 		res.Connect.Error, res.Connect.Blocked = "", false
 	}
@@ -634,14 +775,15 @@ func (r *Runner) rangeAndCache(ctx context.Context, res *Result, u string, polic
 	defer tr.CloseIdleConnections()
 	c := client(tr)
 	res.Range = &RangeResult{}
-	resp, _, n, err := r.smallGet(ctx, c, u, "bytes=0-0", 64<<10)
+	resp, ttfb, n, err := r.smallGet(ctx, c, u, "bytes=0-0", 64<<10)
 	res.BytesTotal += n
+	res.count(err != nil || resp.StatusCode >= 400)
 	if err != nil {
 		res.Range.Error = errText(err)
 		res.Errors = append(res.Errors, "test file request failed")
 		return
 	}
-	res.Range.Status = resp.StatusCode
+	res.Range.Status, res.Range.TTFBMS = resp.StatusCode, ttfb
 	res.Range.AcceptRanges = resp.Header.Get("Accept-Ranges")
 	res.Range.ContentRange = resp.Header.Get("Content-Range")
 	res.Range.Supported = resp.StatusCode == http.StatusPartialContent && res.Range.ContentRange != ""
@@ -665,10 +807,12 @@ func (r *Runner) rangeAndCache(ctx context.Context, res *Result, u string, polic
 		p := &Probe{}
 		resp, ttfb, n, err := r.smallGet(ctx, c, u, "bytes=0-65535", 64<<10)
 		res.BytesTotal += n
+		res.count(err != nil || resp.StatusCode >= 400)
 		if err != nil {
 			p.Error = errText(err)
 		} else {
-			p.Status, p.TTFBMS, p.CacheStatus, p.Age = resp.StatusCode, ttfb, cacheStatus(resp.Header), resp.Header.Get("Age")
+			p.Status, p.TTFBMS = resp.StatusCode, ttfb
+			probeCache(p, resp.Header)
 		}
 		if i == 0 {
 			res.Cache.First = p
@@ -676,6 +820,7 @@ func (r *Runner) rangeAndCache(ctx context.Context, res *Result, u string, polic
 			res.Cache.Second = p
 		}
 	}
+	res.Cache.Verdict = CacheVerdict(res.Cache.First, res.Cache.Second)
 }
 
 // ---------------------------------------------------------------- throughput
@@ -801,6 +946,7 @@ func (r *Runner) throughput(ctx context.Context, res *Result, u string, t Target
 		cancel()
 		tr.CloseIdleConnections()
 		single.Bytes, single.StoppedBy, single.Error = n, stop, errText(err)
+		res.count(stop == "error")
 		if wholeFile && n == budget {
 			single.StoppedBy = "complete"
 		}
@@ -844,6 +990,7 @@ func (r *Runner) throughput(ctx context.Context, res *Result, u string, t Target
 			defer mu.Unlock()
 			par.Bytes += n
 			stops[stop]++
+			res.count(stop == "error")
 			if err != nil && par.Error == "" {
 				par.Error = errText(err)
 			}

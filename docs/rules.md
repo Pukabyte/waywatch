@@ -73,6 +73,7 @@ as proof of account sharing, and no condition claims to detect sharing.
 | Host memory utilization (`host_memory`) | Agent | An agent reports memory in use at or above *max percent* (default 90). | notify only | None |
 | GPU utilization (`host_gpu`) | Agent + GPU + measurement | A GPU's utilization, video encoder, video decoder or engine busy time is at or above *max percent* (default 90). *Measurement* picks one, or any. | notify only | None |
 | Low disk space (`disk_space`) | Agent + mount point | A mount point is at least *max used percent* full (default 90; 0 turns it off) or has less than *min free GiB* free (0 turns it off). At least one limit is required. *Mounts* limits it to mount points as the agent reports them. | notify only | None |
+| CDN slower than expected (`cdn_degraded`) | Endpoint group + CDN endpoint | An endpoint of kind CDN in an [endpoint group](cdn.md) is worse than *absolute limit* (throughput below Mbit/s, or first byte above ms; 0 turns it off) or worse than the group's origin endpoint in the same comparison by more than *worse than the origin by* % (default 25; 0 turns it off), in *consecutive comparisons* in a row (default 3). Measured from the Waywatch host, not from viewers. Groups without a recent comparison are skipped. | notify only | None |
 | Monitoring probe failures (`probe_failures`) | Probe check | A [probe check](agent.md#probes) is failing: *scope* `any` matches `partial` (some locations fail, a regional problem) and `down` (every reporting location fails); `all` matches `down` only. At least *min failing locations* must fail (default 1). | notify only | None |
 | High temperature (`host_temperature`) | Agent + sensor | A temperature sensor or GPU is at or above *max °C* (default 85). *Sensors* picks host sensors, GPUs or both; *only these sensors* limits it to labels as the agent reports them. | notify only | None |
 | High swap usage (`host_swap`) | Agent | Swap (Windows: paging file) in use is at or above *max percent* (default 90). | notify only | None |
@@ -126,6 +127,12 @@ events for slow subscribers and does not publish the state found at startup.
   evaluation (every 15 s and on each session snapshot) for the hold time.
 - Test now evaluates the stored state (the newest sample of every agent and
   the current status of every check). Replay is not available.
+- **`cdn_degraded`** reads the recent comparisons of every endpoint group,
+  kept from the internal `cdn.comparison` event and reloaded from the
+  database at most every 5 minutes while such a rule is enabled. Groups whose
+  newest comparison is older than three schedule intervals (one day without
+  a schedule) are skipped. Test now evaluates the comparisons of the last two
+  days. Details: [cdn.md](cdn.md#degradation).
 
 ### Filters and exceptions
 

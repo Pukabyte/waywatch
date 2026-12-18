@@ -248,7 +248,9 @@ one minute:
 | Agent requests | 120 per agent |
 | Failed agent authentication | 30 per client address |
 
-Each diagnostics endpoint test can run at most once every 30 seconds. A
+Each diagnostics endpoint test can run at most once every 30 seconds, and
+each endpoint group can be compared manually at most once a minute (that
+`429` carries `Retry-After`). A
 limited request gets `429 rate_limited` with a `Retry-After` header in
 seconds (the diagnostics cooldown answers `429` without one). No
 `X-RateLimit-*` headers are sent. The client address is taken from

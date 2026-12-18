@@ -26,6 +26,8 @@
 - [Automated rules](rules.md)
 - [Scheduled reports](reports.md)
 - [Diagnostics](diagnostics.md)
+- [CDN and origin comparisons](cdn.md): endpoint groups, cache headers,
+  history and CDN degradation alerts
 - [Incidents, uptime and the public status page](incidents.md)
 - [Monitoring agent and remote probes](agent.md)
 - [Prometheus metrics](prometheus.md) and the
@@ -50,7 +52,8 @@
 Background research the adapters and importers are built on:
 [Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
 [Silo API](research/silo-api.md), [import formats](research/import-formats.md),
-[integrations](research/integrations.md), [competitors](research/competitors.md).
+[integrations](research/integrations.md), [competitors](research/competitors.md),
+[CDN and cache headers](research/cdn-headers.md).
 
 ## Project
 

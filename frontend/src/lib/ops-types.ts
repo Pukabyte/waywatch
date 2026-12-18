@@ -206,6 +206,10 @@ export interface CacheProbe {
 	status: number;
 	ttfb_ms: number;
 	cache_status?: string;
+	/** Header the cache status was read from ("age" when only Age said it). */
+	cache_header?: string;
+	/** hit, revalidated, miss, uncacheable, other; empty when no header said anything. */
+	cache_class?: string;
 	age?: string;
 	error?: string;
 }
@@ -252,10 +256,12 @@ export interface EndpointResult {
 		total_bytes?: number;
 		error?: string;
 	};
-	cache?: { first: CacheProbe | null; second: CacheProbe | null; note: string };
+	cache?: { first: CacheProbe | null; second: CacheProbe | null; verdict?: string; note: string };
 	throughput?: { single?: Transfer; parallel?: Transfer; note: string };
 	limits: EndpointLimits;
 	bytes_total: number;
+	requests?: number;
+	failed_requests?: number;
 	errors: string[] | null;
 }
 

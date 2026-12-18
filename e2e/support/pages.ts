@@ -22,6 +22,7 @@ export const STATIC_PAGES: AppPage[] = [
 	{ path: '/reports', heading: 'Reports' },
 	{ path: '/diagnostics?tab=playback', heading: 'Diagnostics' },
 	{ path: '/diagnostics?tab=endpoints', heading: 'Diagnostics' },
+	{ path: '/diagnostics?tab=compare', heading: 'Diagnostics' },
 	{ path: '/incidents?tab=incidents', heading: 'Incidents' },
 	{ path: '/incidents?tab=uptime', heading: 'Incidents' },
 	{ path: '/incidents?tab=maintenance', heading: 'Incidents' },

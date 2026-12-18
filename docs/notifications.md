@@ -40,8 +40,9 @@ unavailable, with the reason, in
    `quiet_hours`.
    **Maintenance windows** (see [incidents.md](incidents.md)) suppress
    `server.offline` and `server.restored` for the servers they cover, including
-   escalations, and the infrastructure triggers of agents and probe checks
-   linked to those servers. These are logged as `suppressed` with reason
+   escalations, the infrastructure triggers of agents and probe checks
+   linked to those servers, and the CDN triggers of their endpoint groups.
+   These are logged as `suppressed` with reason
    `maintenance`.
 6. Deliveries go into a bounded queue. A pool of workers sends them.
 
@@ -72,6 +73,7 @@ killed.
 | `agent_offline`, `agent_online` | agent |
 | `probe_failure` | probe check + status (`partial` and `down` cool down separately) |
 | `probe_recovered` | probe check |
+| `cdn_degraded`, `cdn_recovered` | endpoint group + CDN endpoint |
 
 ### Delivery guarantees and limits
 
@@ -151,6 +153,8 @@ dedup key.
 
 `container_state` (container stopped, restarting or unhealthy) is listed as
 unavailable: see [Infrastructure alerts](#infrastructure-alerts).
+| `cdn_degraded` | An endpoint of kind CDN in an [endpoint group](cdn.md) was beyond `cdn_limit`, or worse than the group's origin in the same comparison by more than `cdn_slower_percent`, in `consecutive_runs` comparisons in a row (default 3), spanning at least `hold_minutes`. Fires once per episode. Measured from the Waywatch host, not from viewers. | 1 h | `cdn_metric`, `cdn_limit`, `cdn_slower_percent`, `consecutive_runs`, `hold_minutes` |
+| `cdn_recovered` | A CDN endpoint the rule saw degraded is within the same conditions again in the newest comparison | 5 min | as `cdn_degraded` |
 
 Notes:
 
@@ -204,6 +208,13 @@ Notes:
   `hold_minutes`, the check must still be failing when the hold ends, counted
   from its first failure. A check whose results went stale (`unknown`) keeps
   its state but does not notify; a disabled check clears it.
+- **CDN degradation** is evaluated after every stored comparison of an
+  endpoint group, manual or scheduled; see [cdn.md](cdn.md#degradation) for
+  the evaluation and its confidence. A comparison that could not measure
+  never counts as degraded and never ends an episode. Alerts carry the
+  group's server, so server-limited rules match them and the server's
+  maintenance windows suppress them; an episode suppressed by maintenance
+  notifies after the window if it still holds.
 - About once a minute, and at start, Waywatch compares agent and probe
   states with what it last stored. Changes found that way, including ones
   that happened while Waywatch was stopped, notify like live ones; agents and
@@ -299,6 +310,10 @@ are not media servers. Waywatch routes their alerts like this:
 | `containers` | string[] | Only these container ids; an id prefix matches |
 | `threshold_mib` | number | 1–16 777 216 MiB, required for `container_memory` |
 | `hysteresis` | number | Re-arm margin in the threshold's unit (%, °C, Mbit/s, errors per minute, MiB) for `high_cpu`, `high_memory`, `high_gpu` and the infrastructure alerts. After a notification the reading must fall below threshold minus hysteresis to re-arm. Must be smaller than the threshold; 0 re-arms below the threshold. |
+| `cdn_metric` | string | `throughput` (single-connection, default) or `ttfb` (time to first byte) |
+| `cdn_limit` | number | 0–100 000. Throughput below this many Mbit/s, or first byte above this many ms; 0 turns it off |
+| `cdn_slower_percent` | number | 0–1000. Worse than the group's origin endpoint in the same comparison by more than this; 0 turns it off. `cdn_limit` or `cdn_slower_percent` is required |
+| `consecutive_runs` | int | 1–20 comparisons in a row, default 3 |
 
 Unknown agent and check ids are rejected. The trigger list response includes
 `agents` and `checks` (id, name, location or kind, linked server) for accounts
@@ -403,11 +418,18 @@ Additional fields per trigger:
 | `network_errors` | agent fields + `.Interface .Direction .DirectionName .Errors .ErrorsPerMinute .ThresholdPerMinute .HeldFor` |
 | `container_cpu` | agent fields + `.Container .Percent .ThresholdPercent .HeldFor` |
 | `container_memory` | agent fields + `.Container .Used .UsedMiB .ThresholdMiB .HeldFor` |
+| `cdn_degraded` | CDN fields + `.Limit .SlowerPercent .Runs .Reason .Confidence .DegradedFor` |
+| `cdn_recovered` | CDN fields + `.DegradedFor` |
 
 Agent fields are `.Agent .AgentID .Location`; check fields are `.Check
 .CheckID .Kind .KindName .Target`. Sizes use binary units (`48.0 GiB`). Values
 the agent did not report are empty strings, never `0`. `.ServerName` is empty
 for agents and checks that are not linked to a media server.
+
+CDN fields are `.Group .GroupID .Endpoint .EndpointID .Origin .Metric
+.MetricName .Value .OriginValue .ObservedFrom`. `.Value` and `.OriginValue`
+are formatted (`12.4 Mbit/s`, `180 ms`) and empty when not measured;
+`.Confidence` is `likely` or `suspected`.
 
 `.Sessions` is a list whose items have `.User .Title .Client .Device .Method
 .State .Mbps`. IP addresses are never part of notification data.
@@ -670,11 +692,11 @@ cannot change them.
 
 | Spec item | Status |
 |---|---|
-| CDN performance degradation | Not offered. Needs CDN monitoring. |
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
 | New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
 | Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
 | Container stopped, restarting or unhealthy | Listed as unavailable. The agent reads container CPU and memory from cgroup files and does not use the Docker or Podman API, so it cannot see container state or health. |
+| CDN degradation episode state | Whether an ongoing CDN degradation episode already notified is kept in memory, so after a restart an ongoing episode notifies once more and a recovery during the downtime is not announced. |
 
 ## Unverified
 
