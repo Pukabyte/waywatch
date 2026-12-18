@@ -1,0 +1,79 @@
+{
+  "Items": [
+    {
+      "Name": "Example Feature",
+      "ServerId": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "Id": "51234",
+      "DateCreated": "2025-10-12T20:41:07.0000000Z",
+      "Container": "mkv",
+      "Size": 9663676416,
+      "Bitrate": 12800000,
+      "Width": 3840,
+      "Height": 2160,
+      "ProductionYear": 2018,
+      "RunTimeTicks": 60300000000,
+      "Type": "Movie",
+      "MediaType": "Video",
+      "LocationType": "FileSystem",
+      "Genres": ["Science Fiction"],
+      "ProviderIds": { "Imdb": "tt0000003", "Tmdb": "100003" },
+      "People": [
+        { "Name": "Sample Lead", "Id": "61001", "Role": "Captain", "Type": "Actor" },
+        { "Name": "Sample Writer", "Id": "61002", "Type": "Writer" }
+      ],
+      "MediaStreams": [
+        { "Codec": "hevc", "VideoRange": "HDR 10", "ExtendedVideoType": "Hdr10", "Width": 3840, "Height": 2160, "Type": "Video", "Index": 0, "IsDefault": true },
+        { "Codec": "eac3", "Channels": 6, "Type": "Audio", "Index": 1, "IsDefault": true },
+        { "Codec": "EAC3", "Channels": 2, "Type": "Audio", "Index": 2, "IsDefault": false }
+      ]
+    },
+    {
+      "Name": "Example Series",
+      "Id": "52000",
+      "DateCreated": "2025-10-13T08:00:00.0000000Z",
+      "ProductionYear": 2020,
+      "Type": "Series",
+      "IsFolder": true,
+      "LocationType": "FileSystem",
+      "Genres": ["Documentary"],
+      "ProviderIds": { "Tvdb": "300002" },
+      "People": []
+    },
+    {
+      "Name": "Missing Episode",
+      "Id": "52002",
+      "Type": "Episode",
+      "LocationType": "Virtual",
+      "SeriesName": "Example Series",
+      "SeriesId": "52000"
+    },
+    {
+      "Name": "Opening",
+      "Id": "52001",
+      "DateCreated": "2025-10-13T08:01:00.0000000Z",
+      "Container": "mp4",
+      "RunTimeTicks": 26400000000,
+      "IndexNumber": 1,
+      "ParentIndexNumber": 2,
+      "Type": "Episode",
+      "LocationType": "FileSystem",
+      "SeriesName": "Example Series",
+      "SeriesId": "52000",
+      "ProviderIds": {},
+      "MediaSources": [
+        {
+          "Id": "a7c1e3f5b7d9e1f3a5c7e9b1d3f5a7c9",
+          "Container": "mp4",
+          "Size": 1073741824,
+          "Bitrate": 3250000,
+          "RunTimeTicks": 26400000000,
+          "MediaStreams": [
+            { "Codec": "h264", "VideoRange": "SDR", "ExtendedVideoType": "None", "Width": 1280, "Height": 720, "Type": "Video", "Index": 0, "IsDefault": true },
+            { "Codec": "aac", "Channels": 2, "Type": "Audio", "Index": 1, "IsDefault": true }
+          ]
+        }
+      ]
+    }
+  ],
+  "TotalRecordCount": 4
+}

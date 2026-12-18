@@ -69,3 +69,29 @@ export async function commands(key: string): Promise<FakeCommands> {
 export function nearlyFinished(spec: SessionSpec): SessionSpec {
 	return { position_pct: 95, ...spec };
 }
+
+/** Mirrors LibraryItemSpec in e2e/fakejellyfin/library.go. */
+export interface LibraryItemSpec {
+	kind?: 'movie' | 'episode';
+	title: string;
+	series?: string;
+	season?: number;
+	episode?: number;
+	year?: number;
+	/** File size in MiB; 0 or absent = not reported. */
+	size_mb?: number;
+	resolution?: '4k' | '1080p';
+	genres?: string[];
+	actors?: string[];
+	imdb?: string;
+}
+
+/** Replaces the library items of fake server `key`. */
+export async function setLibrary(key: string, items: LibraryItemSpec[]): Promise<void> {
+	const res = await control(`${key}/library`, {
+		method: 'PUT',
+		headers: { 'Content-Type': 'application/json' },
+		body: JSON.stringify(items)
+	});
+	if (res.status !== 204) throw new Error(`fixture control: HTTP ${res.status} ${await res.text()}`);
+}

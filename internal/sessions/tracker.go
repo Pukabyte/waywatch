@@ -139,6 +139,19 @@ func (t *Tracker) Provider(serverID int64) (providers.Provider, error) {
 	return w.prov, nil
 }
 
+// Acquire takes one of the slots that bound simultaneous provider requests
+// across all servers (max concurrent polls), for background jobs such as
+// library sync that call providers outside the workers. It blocks until a
+// slot is free or ctx ends; release must be called once when ok is true.
+func (t *Tracker) Acquire(ctx context.Context) (release func(), ok bool) {
+	select {
+	case t.sem <- struct{}{}:
+		return func() { <-t.sem }, true
+	case <-ctx.Done():
+		return nil, false
+	}
+}
+
 func (t *Tracker) startWorker(id int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

@@ -62,6 +62,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | People, labels and groups | `people`, `labels`, `media_user_labels`, `media_users.person_id` | Names and notes an administrator gave to linked people, which accounts are linked, and the labels and groups assigned to accounts. Created only by administrators; nothing is linked automatically ([users.md](users.md)) |
 | Devices | `devices` | Client devices: name, client, version, last user. No IP addresses |
 | Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
+| Library items | `library_items`, `library_item_tags`, `library_item_events`, `library_sync`, `library_sync_libraries` | Each library item's title, type, format, size, genres, cast and external ids, when it was added and removed, and the sync state. Media metadata only: nothing about viewers, and no file paths. See [library.md](library.md) |
 | Reachability | `server_checks` | One row per poll of each server: success and latency |
 | Notifications | `notification_deliveries`, `notifications_inapp` | Delivery log and inbox. Message text can include user names and titles |
 | Browser push | `push_subscriptions`, `settings` | Per account, each browser that turned on notifications: a label such as "Firefox on Linux", the push service host, and, encrypted, its push address and keys. The instance's VAPID key pair, with the private key encrypted |
@@ -126,6 +127,8 @@ page with its group.
 | IP addresses | Forever | ≥ 1 day | Addresses on finished plays, audit log entries and sign-in sessions are blanked; the rows stay |
 | Server reachability checks | 90 days | ≥ 1 day | Deleted. The uptime summary looks back at most 90 days |
 | Library size snapshots | Forever | ≥ 1 day | Deleted |
+| Library additions and removals | Forever | ≥ 1 day | Change entries are deleted; tracked items stay |
+| Removed library items | 365 days | ≥ 1 day | Items removed from their server longer ago than the period are deleted with their genres and cast. Present items are never touched. A pruned item that comes back is announced as new again |
 | Audit log | Forever | ≥ 30 days | Deleted |
 | Notification delivery log | 30 days | 1–30 days | Deleted. The notification engine also prunes it hourly to 30 days and 10 000 entries |
 | In-app notifications | 90 days | 1–90 days | Deleted. The notification engine also prunes it hourly to 90 days and 2 000 notifications |

@@ -1874,6 +1874,376 @@
         }
       }
     },
+    "GET /api/v1/library/changes": {
+      "handler": "libraryChanges",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "before",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "items": {
+              "$ref": "#/components/schemas/library.Change"
+            },
+            "type": "array"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/duplicates": {
+      "handler": "libraryDuplicates",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.DuplicateResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/items": {
+      "handler": "libraryItems",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "library_id",
+          "type": "string"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "q",
+          "type": "string"
+        },
+        {
+          "name": "removed",
+          "type": "string"
+        },
+        {
+          "name": "sort",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/library.Item"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/overview": {
+      "handler": "libraryOverview",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "months",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.Overview"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/popular": {
+      "handler": "libraryPopular",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.PopularResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/recommendations": {
+      "handler": "libraryRecommendations",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "min_plays",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.RecommendationResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/status": {
+      "handler": "libraryStatus",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "interval_ms": {
+                "type": "integer"
+              },
+              "servers": {
+                "items": {
+                  "$ref": "#/components/schemas/library.ServerStatus"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/transcoding": {
+      "handler": "libraryTranscoding",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.TranscodeResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/watch": {
+      "handler": "libraryWatch",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "min_age_days",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.WatchResult"
+          }
+        }
+      }
+    },
     "GET /api/v1/maintenance": {
       "handler": "listMaintenance",
       "query": [
@@ -3542,6 +3912,34 @@
         }
       }
     },
+    "PATCH /api/v1/library/sync/{id}": {
+      "handler": "librarySetSync",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.ServerStatus"
+          }
+        }
+      }
+    },
     "PATCH /api/v1/maintenance/{id}": {
       "handler": "updateMaintenance",
       "path_params": {
@@ -4592,6 +4990,28 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/people.Label"
+          }
+        }
+      }
+    },
+    "POST /api/v1/library/sync/{id}/run": {
+      "handler": "libraryRunSync",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "202": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "queued_at": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
           }
         }
       }
@@ -10220,6 +10640,1047 @@
       },
       "type": "object"
     },
+    "library.Bucket": {
+      "properties": {
+        "items": {
+          "type": "integer"
+        },
+        "label": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.Change": {
+      "properties": {
+        "at": {
+          "type": "integer"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "integer"
+        },
+        "item_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.CountPoint": {
+      "properties": {
+        "day": {
+          "type": "string"
+        },
+        "items": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.Coverage": {
+      "properties": {
+        "matched": {
+          "type": "integer"
+        },
+        "plays": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.DuplicateGroup": {
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/library.Item"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "match": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.DuplicateResult": {
+      "properties": {
+        "groups": {
+          "items": {
+            "$ref": "#/components/schemas/library.DuplicateGroup"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "library.FormatStat": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "transcodes": {
+          "type": "integer"
+        },
+        "unknown": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.GrowthPoint": {
+      "properties": {
+        "added": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "integer"
+        },
+        "month": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "library.Item": {
+      "properties": {
+        "added_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audio_codecs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bitrate": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "container": {
+          "type": "string"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen_at": {
+          "type": "integer"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "removed_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "runtime_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "string"
+        },
+        "tvdb_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.ItemTranscode": {
+      "properties": {
+        "added_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audio_codecs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bitrate": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "container": {
+          "type": "string"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen_at": {
+          "type": "integer"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "removed_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "runtime_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "string"
+        },
+        "transcodes": {
+          "type": "integer"
+        },
+        "tvdb_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.LibraryProgress": {
+      "properties": {
+        "done": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "items_seen": {
+          "type": "integer"
+        },
+        "items_total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "library.LibraryTotal": {
+      "properties": {
+        "items": {
+          "type": "integer"
+        },
+        "items_with_size": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.Overview": {
+      "properties": {
+        "audio_codec": {
+          "items": {
+            "$ref": "#/components/schemas/library.Bucket"
+          },
+          "type": "array"
+        },
+        "container": {
+          "items": {
+            "$ref": "#/components/schemas/library.Bucket"
+          },
+          "type": "array"
+        },
+        "counts": {
+          "items": {
+            "$ref": "#/components/schemas/library.CountPoint"
+          },
+          "type": "array"
+        },
+        "growth": {
+          "items": {
+            "$ref": "#/components/schemas/library.GrowthPoint"
+          },
+          "type": "array"
+        },
+        "hdr": {
+          "items": {
+            "$ref": "#/components/schemas/library.Bucket"
+          },
+          "type": "array"
+        },
+        "items": {
+          "type": "integer"
+        },
+        "items_with_size": {
+          "type": "integer"
+        },
+        "libraries": {
+          "items": {
+            "$ref": "#/components/schemas/library.LibraryTotal"
+          },
+          "type": "array"
+        },
+        "recently_added": {
+          "items": {
+            "$ref": "#/components/schemas/library.Item"
+          },
+          "type": "array"
+        },
+        "resolution": {
+          "items": {
+            "$ref": "#/components/schemas/library.Bucket"
+          },
+          "type": "array"
+        },
+        "series": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "types": {
+          "items": {
+            "$ref": "#/components/schemas/library.TypeTotal"
+          },
+          "type": "array"
+        },
+        "video_codec": {
+          "items": {
+            "$ref": "#/components/schemas/library.Bucket"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "library.PopularResult": {
+      "properties": {
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "tagged": {
+          "type": "integer"
+        },
+        "tags": {
+          "items": {
+            "$ref": "#/components/schemas/library.Tag"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "library.ReasonCount": {
+      "properties": {
+        "plays": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "library.Recommendation": {
+      "properties": {
+        "added_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "advice": {
+          "type": "string"
+        },
+        "audio_codecs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bitrate": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "container": {
+          "type": "string"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen_at": {
+          "type": "integer"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "last_seen_at": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/components/schemas/library.ReasonCount"
+          },
+          "type": "array"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "removed_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "runtime_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "string"
+        },
+        "transcodes": {
+          "type": "integer"
+        },
+        "tvdb_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.RecommendationResult": {
+      "properties": {
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "generated_at": {
+          "type": "integer"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/library.Recommendation"
+          },
+          "type": "array"
+        },
+        "min_plays": {
+          "type": "integer"
+        },
+        "min_share": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "library.ServerStatus": {
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "items": {
+          "type": "integer"
+        },
+        "items_with_size": {
+          "type": "integer"
+        },
+        "libraries": {
+          "items": {
+            "$ref": "#/components/schemas/library.LibraryProgress"
+          },
+          "type": "array"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "supported": {
+          "type": "boolean"
+        },
+        "sync": {
+          "$ref": "#/components/schemas/library.SyncState"
+        },
+        "syncing": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "library.SyncState": {
+      "properties": {
+        "baseline_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "complete_passes": {
+          "type": "integer"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "generation": {
+          "type": "integer"
+        },
+        "items_seen": {
+          "type": "integer"
+        },
+        "items_total": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_added": {
+          "type": "integer"
+        },
+        "last_attempt_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_complete_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_removed": {
+          "type": "integer"
+        },
+        "pass_started_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "running": {
+          "type": "boolean"
+        },
+        "server_id": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.Tag": {
+      "properties": {
+        "items": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.TranscodeResult": {
+      "properties": {
+        "container": {
+          "items": {
+            "$ref": "#/components/schemas/library.FormatStat"
+          },
+          "type": "array"
+        },
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "hdr": {
+          "items": {
+            "$ref": "#/components/schemas/library.FormatStat"
+          },
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/library.ItemTranscode"
+          },
+          "type": "array"
+        },
+        "resolution": {
+          "items": {
+            "$ref": "#/components/schemas/library.FormatStat"
+          },
+          "type": "array"
+        },
+        "video_codec": {
+          "items": {
+            "$ref": "#/components/schemas/library.FormatStat"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "library.TypeTotal": {
+      "properties": {
+        "items": {
+          "type": "integer"
+        },
+        "items_with_size": {
+          "type": "integer"
+        },
+        "runtime_ms": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "library.WatchItem": {
+      "properties": {
+        "added_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audio_codecs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bitrate": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "container": {
+          "type": "string"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen_at": {
+          "type": "integer"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "last_played_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_seen_at": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "removed_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "runtime_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "string"
+        },
+        "tvdb_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "watched_ms": {
+          "type": "integer"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.WatchResult": {
+      "properties": {
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "history_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/library.WatchItem"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "min_age_days": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "notify.Channel": {
       "properties": {
         "config": {
@@ -10816,6 +12277,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -10877,6 +12339,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -11083,6 +12546,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -11169,6 +12633,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -11230,6 +12695,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -11314,6 +12780,7 @@
             "network_errors",
             "network_throughput",
             "new_device",
+            "new_media",
             "new_user",
             "play_completed",
             "play_started",
@@ -11767,6 +13234,7 @@
             "livetv",
             "movie",
             "other",
+            "series",
             "track",
             "video"
           ],
@@ -12243,6 +13711,9 @@
         },
         "total": {
           "type": "integer"
+        },
+        "tracked": {
+          "type": "boolean"
         }
       },
       "type": "object"

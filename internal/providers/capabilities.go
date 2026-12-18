@@ -18,6 +18,7 @@ const (
 	CapLibraries        Capability = "libraries"
 	CapLibraryCounts    Capability = "library_counts"
 	CapRecentlyAdded    Capability = "recently_added"
+	CapLibraryItems     Capability = "library_items" // page through every item of a library (per-item tracking)
 	CapImages           Capability = "images"
 	CapScheduledTasks   Capability = "scheduled_tasks"
 	CapActivityLog      Capability = "activity_log"
@@ -59,7 +60,7 @@ func (cs Capabilities) Has(c Capability) bool {
 var AllCapabilities = []Capability{
 	CapSessions, CapRealtimeEvents, CapTranscodeDetails, CapHWAccelInfo, CapTranscodeSpeed,
 	CapRemoteAddress, CapStopPlayback, CapSendMessage, CapUsers, CapUserManagement, CapDevices,
-	CapLibraries, CapLibraryCounts, CapRecentlyAdded, CapImages, CapScheduledTasks,
+	CapLibraries, CapLibraryCounts, CapRecentlyAdded, CapLibraryItems, CapImages, CapScheduledTasks,
 	CapActivityLog, CapHistoryImport, CapClientBuffering,
 }
 
@@ -92,7 +93,8 @@ var capabilityInterfaces = map[Capability]func(Provider) bool{
 	CapRealtimeEvents: func(p Provider) bool { _, ok := p.(EventStreamer); return ok },
 	CapRecentlyAdded:  func(p Provider) bool { _, ok := p.(RecentlyAddedLister); return ok }, // scheduled reports
 	CapHistoryImport:  func(p Provider) bool { _, ok := p.(HistoryImporter); return ok },
-	CapUserManagement: func(p Provider) bool { _, ok := p.(UserManager); return ok }, // enable/disable on the user page
+	CapUserManagement: func(p Provider) bool { _, ok := p.(UserManager); return ok },       // enable/disable on the user page
+	CapLibraryItems:   func(p Provider) bool { _, ok := p.(LibraryItemLister); return ok }, // library tracking
 
 	// Implemented by adapters but not used by any Waywatch feature yet.
 	CapDevices:        notUsedYet, // the Devices page lists devices seen in playback

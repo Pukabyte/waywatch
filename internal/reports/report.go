@@ -56,7 +56,7 @@ var Sections = []SectionInfo{
 	{SecQuality, "Playback quality", "Direct play, direct stream and transcode shares, transcode reasons and delivered resolution.", ""},
 	{SecBandwidth, "Estimated bandwidth", "Estimated data delivered per server.", "An estimate from the bitrate each server reports multiplied by watch time, not a network measurement."},
 	{SecAvailability, "Server availability", "Share of Waywatch's own polls that reached each server.", "Measures reachability from Waywatch, not from viewers."},
-	{SecRecentlyAdded, "Recently added", "Movies and episodes added to each server during the period, read from the server when the report is built.", "Needs the recently added capability; servers that do not offer it are listed with the reason. Only the newest 200 items per server are checked."},
+	{SecRecentlyAdded, "Recently added", "Movies and episodes added to each server during the period, from library tracking once a server has completed a library sync, otherwise read from the server when the report is built.", "Without library tracking this needs the recently added capability; servers that offer neither are listed with the reason, and only the newest 200 items per server are checked."},
 }
 
 func validSection(s Section) bool {

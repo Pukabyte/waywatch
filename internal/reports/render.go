@@ -364,7 +364,9 @@ func (d *Data) viewSection(s Section) (viewSection, bool) {
 				}
 				vs.Tables = append(vs.Tables, t)
 			}
-			if sv.Partial {
+			if sv.Partial && sv.Tracked {
+				vs.Paras = append(vs.Paras, sv.ServerName+": only the newest "+strconv.Itoa(trackedLimit)+" additions are counted; more were added in this period.")
+			} else if sv.Partial {
 				vs.Paras = append(vs.Paras, sv.ServerName+": only the newest "+strconv.Itoa(recentFetchLimit)+" items were checked; more may have been added in this period.")
 			} else if len(sv.Movies) < sv.MovieCount || len(sv.Other) < sv.OtherCount || len(sv.Shows) < sv.SeriesCount {
 				vs.Paras = append(vs.Paras, fmt.Sprintf("%s: %d items were added; the newest %d movies, series and other items are listed.", sv.ServerName, sv.Total, maxRecentListed))

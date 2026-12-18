@@ -36,6 +36,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No (managed on plex.tv) | No: no documented endpoint |
 | Server device registry | Not yet | Not yet | No documented endpoint | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
+| Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library; sizes and API-key access unverified) | Not yet (interface ready; see [library.md](library.md)) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
 | Scheduled tasks | Not yet | Not yet | Not yet | Not yet |
 | History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Yes (views only; full history from Tautulli; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
 | Server activity log | Not yet | Not yet | No | Not yet |

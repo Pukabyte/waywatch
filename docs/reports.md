@@ -28,14 +28,21 @@ media, what the server returns when the report is built.
 | Playback quality | Play history | Direct play, direct stream and transcode shares; transcode reasons; delivered resolution. |
 | Estimated bandwidth | Play history | Per server. An **estimate**: the bitrate each server reports multiplied by watch time. It is not a network measurement. |
 | Server availability | Waywatch's server polls | Share of polls that reached each server, plus average and maximum latency. This measures reachability from Waywatch, not from viewers. |
-| Recently added | The media server, read when the report is built | Movies and episodes added during the period. See [Recently added](#recently-added). |
+| Recently added | Library tracking, or the media server when the report is built | Movies and episodes added during the period. See [Recently added](#recently-added). |
 
 *N* is the report's `top_n`: 3 to 25, 10 by default.
 
 ### Recently added
 
-This section asks each server for its newest items when the report is built.
-It does not use history that Waywatch stored.
+For a server that has completed a [library sync](library.md), this section
+lists the tracked items added during the period: their date is the one the
+server reports, or, for items without one, when a sync first saw them (items
+found by the first sync, the baseline, never count). These lists are
+complete up to 5 000 additions per server and period, and do not need the
+Recently added capability.
+
+For other servers, the section asks the server for its newest items when the
+report is built:
 
 | Server | Endpoint |
 |---|---|
@@ -44,12 +51,14 @@ It does not use history that Waywatch stored.
 | Plex | `GET /library/all?type=…&sort=addedAt:desc&limit=…`, once each for movies, episodes and tracks |
 | Silo | `GET /api/v2/admin/catalog/items` |
 
-- The section needs the server's **Recently added** capability (see
+- Without library tracking, the section needs the server's **Recently added** capability (see
   [capability-matrix.md](capability-matrix.md)). Servers without it, servers
   that are disabled and servers that return an error are listed in the report
   with the reason. They never fail the whole report.
 - Only the newest 200 items per server are read. If all 200 fall inside the
   period, the report says the list may be incomplete.
+- The JSON data marks each server's list with `tracked` (from library
+  tracking) and `partial`.
 - Each list shows at most 25 movies and 25 shows. Episodes are grouped by
   series.
 

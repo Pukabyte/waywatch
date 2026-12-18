@@ -61,6 +61,7 @@ killed.
 | `excessive_transcoding`, `bandwidth_exceeded` | server |
 | `new_user` | server + user id |
 | `new_device` | server + device id |
+| `new_media` | server (each library sync pass notifies at most once) |
 | `tls_certificate_expiring` | server |
 | `rule_matched` | automated rule + subject |
 | `high_cpu`, `high_memory` | agent |
@@ -134,6 +135,7 @@ dedup key.
 | `bandwidth_exceeded` | Live snapshot: summed estimated bitrate of *playing* sessions ≥ `min_mbps` (required) | 15 min | `min_mbps` |
 | `new_user` | Inventory sync (about every 6 h) or playback finds an account not seen before | 0 | none |
 | `new_device` | Playback on a device not seen before on that server | 0 | `users`, `exclude_users`, `clients` |
+| `new_media` | A [library sync](library.md) found items that were not on the server before. One notification per sync pass and server (about every 6 h by default), listing the first 25 additions. The first complete sync of a server records the existing library and never notifies; items that come back after being removed are not announced. Needs a server that can list library items. | 0 | none |
 | `tls_certificate_expiring` | Certificate of an `https` server URL expires within `days_before` (default 14) days, or has expired | 24 h | `days_before` |
 | `rule_matched` | An [automated rule](rules.md) with a Notify action matched (never in dry run). The automated rule delivers to its own channels; notification rules on this trigger receive the same event. | 0 | none |
 | `high_cpu` | A [monitoring agent](agent.md) reports host CPU utilization ≥ `threshold_percent` (default 90) | 30 min | `threshold_percent`, `hold_minutes`, `agents` |
@@ -402,6 +404,7 @@ Additional fields per trigger:
 | `bandwidth_exceeded` | `.Mbps .ThresholdMbps .Streams .Sessions` |
 | `new_user` | `.User .Source` (`inventory` or `playback`) |
 | `new_device` | `.Device .Client .AppVersion .User` |
+| `new_media` | `.Count .Movies .Episodes .Series .Other .More .Items` (each item: `.Label .Type .Title .SeriesTitle .SeasonNumber .EpisodeNumber .Year`) |
 | `tls_certificate_expiring` | `.Host .NotAfter .DaysLeft .Expired .Subject .Issuer` |
 | `rule_matched` | `.RuleID .RuleName .Condition .ConditionName .Subject .Summary .Value .Threshold .Unit .ActionsText .Sessions` |
 | `high_cpu` | agent fields + `.Percent .ThresholdPercent .HeldFor` |
@@ -447,7 +450,7 @@ are formatted (`12.4 Mbit/s`, `180 ms`) and empty when not measured;
   - the safe builtins
 - `call` is disabled.
 - `define`, `block` and `template` are rejected. `range` is only allowed over
-  `.Sessions`, nested at most two levels deep, so execution is always bounded.
+  `.Sessions` and `.Items` (at most 25 entries), nested at most two levels deep, so execution is always bounded.
 - Each template source is at most 4 KiB. Output is capped at 8 KiB and
   execution at 1 s.
 - Unknown fields are errors (`missingkey=error`). Templates are rendered
@@ -693,7 +696,6 @@ cannot change them.
 | Spec item | Status |
 |---|---|
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
-| New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
 | Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
 | Container stopped, restarting or unhealthy | Listed as unavailable. The agent reads container CPU and memory from cgroup files and does not use the Docker or Podman API, so it cannot see container state or health. |
 | CDN degradation episode state | Whether an ongoing CDN degradation episode already notified is kept in memory, so after a restart an ongoing episode notifies once more and a recovery during the downtime is not announced. |

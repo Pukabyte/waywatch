@@ -1,0 +1,199 @@
+# Library tracking
+
+Waywatch can keep a record of every item in your media libraries: what is
+there, how big it is, which formats it uses, when it was added and when it
+disappeared. It uses that record for:
+
+- library analytics on the **Libraries** page and in the API;
+- the **New media added** notification ([notifications.md](notifications.md));
+- the **Recently added** section of scheduled reports ([reports.md](reports.md)).
+
+Waywatch only reads. It never changes, converts, moves or deletes anything on
+a media server, and none of its suggestions are applied automatically.
+
+> [!warning] Unverified
+> The item listings are built from the published API descriptions of each
+> server ([research/library-items.md](research/library-items.md)) and tested
+> against synthesized fixtures and the end-to-end test fixture. They have not
+> been run against live servers yet. Sizes, page timings on very large
+> libraries and Emby's handling of API keys on `/Items` are unverified.
+
+## Which servers
+
+A server needs the **Library items** capability (see the
+[capability matrix](capability-matrix.md)):
+
+| Server | How items are listed | Notes |
+|---|---|---|
+| Jellyfin | `GET /Items` per library, 200 items per page at most | Box sets, playlists and live TV are not listed |
+| Emby | `GET /emby/Items` per library | Whether file sizes are always reported is unverified |
+| Silo | `GET /api/v2/admin/catalog/items` with a cursor | Needs `admin:monitor:read`. No run time or video width. Without an unscoped key, every library is read as one listing. |
+| Plex | Not implemented yet | See [Implementing the interface](#implementing-the-interface) |
+
+A server without the capability is listed on the Libraries page with the
+reason, and every analytics view says its data is missing.
+
+## The sync
+
+A background job reads each server's libraries page by page:
+
+- **Schedule.** Every 6 hours per server by default
+  (`WAYWATCH_LIBRARY_SYNC_INTERVAL`, see [configuration.md](configuration.md);
+  `0` turns the schedule off). A server that has never completed a sync is
+  synced soon after start-up. Anyone with `servers.manage` can start a sync
+  from the Libraries page (`POST /api/v1/library/sync/{id}/run`).
+- **Load.** One server at a time, 100 items per page, a 0.5 s pause between
+  pages, and one of the shared provider request slots
+  (`WAYWATCH_MAX_CONCURRENT_POLLS`) per page. Live polling is never starved:
+  the sync never holds more than one slot. Each page has a 60 s timeout.
+- **Memory.** Each page is written to the database in one transaction and
+  then dropped. Memory use does not depend on the library size; a 100 000
+  item library is 1 000 pages. Removals are found with SQL, not in memory.
+- **Resuming.** The position in each library is saved with every page. After
+  an error or a restart, the sync continues where it stopped, after 15
+  minutes for errors. The error is shown on the Libraries page.
+- **Per server.** The sync can be turned off for one server on the Libraries
+  page (`PATCH /api/v1/library/sync/{id}`). A sync in progress stops at the
+  next page; tracked items are kept.
+- **Changes.** An item whose metadata did not change is only marked as seen.
+  Changed items are rewritten.
+
+### Baseline, additions and removals
+
+- The **first complete sync** of a server is its baseline. Everything it
+  finds is the library as it already was: nothing is recorded as added and
+  nothing is announced.
+- Later syncs record an **addition** for every item id not tracked before.
+- An item is **removed** once it was missing from **two complete syncs in a
+  row**. One miss is not enough, because offset paging over a library that
+  changes during a sync can skip an item.
+- An item that comes back after it was removed is recorded as **restored**
+  and is not announced as new.
+- A sync that finds additions publishes one digest. The **New media added**
+  notification sends one message per digest and server, listing the first
+  25 additions. A large import is one message, not hundreds.
+
+## Analytics
+
+The **Libraries** page has these tabs; every one respects the server filter
+and the account's server scope. The exact definitions are in
+[metrics.md](metrics.md#library).
+
+| Tab | Shows | Needs |
+|---|---|---|
+| Libraries | Libraries and counts reported by each server, and the sync state of each server | `libraries.view` |
+| Overview | Items, series, storage and run time; items by type; growth per month; resolution, video codec, dynamic range, container and audio codec distributions; storage per library; recently added | `libraries.view` |
+| Watching | Most, least and never watched items (or series); popular genres and actors by plays | `libraries.view` and `stats.view` |
+| Formats | Transcoding frequency per resolution, codec, dynamic range and container, the most transcoded items, and format recommendations | `libraries.view` and `stats.view` |
+| Items | Search and browse present or removed items | `libraries.view` |
+| Changes | Additions, removals and restorations | `libraries.view` |
+| Duplicates | Duplicate candidates within each server | `libraries.view` |
+
+### Incomplete data
+
+Data is marked as incomplete, never guessed:
+
+- A notice lists every server in view that cannot list items, has the sync
+  turned off, has not finished its first sync, or has items without a
+  reported file size.
+- Storage totals count only items with a reported size and say how many have
+  none.
+- Play-derived views report how many plays in the period belong to tracked
+  items. Plays of live TV, of items removed before tracking began, and of
+  servers without the capability are not counted.
+- "Never watched" means "no play since the oldest play Waywatch has", and the
+  page shows that date. Plays from before Waywatch was installed are unknown
+  unless you [import history](imports.md).
+- Growth before tracking began is a lower bound: Waywatch cannot know about
+  items that were removed before it started tracking.
+
+### Format recommendations
+
+An item gets a recommendation when it had at least 3 plays in the period
+and at least half of them were transcoded. The recommendation names the
+transcode-reason category the server reported most often: video codec,
+dynamic range, resolution, bitrate, audio codec, container or subtitles. It
+then says what usually allows direct play, for example an H.264 version, an
+AAC or AC3 audio track, or a remux into another container. These are
+suggestions: Waywatch never changes media, and the right choice depends on
+your clients.
+
+### Duplicate candidates
+
+Within one server, Waywatch lists:
+
+- movies that share an IMDb, TMDb or TVDb id;
+- movies with the same title and year;
+- episodes with the same series, season and episode number.
+
+Versions that a server already groups into one item (for example, two files
+of one Jellyfin movie) are one item, not duplicates; their sizes are added
+together. Candidates include intentional copies such as different cuts.
+Nothing is merged or deleted.
+
+## API
+
+All routes are under `/api/v1/library` and are listed in the OpenAPI
+document. Reads are limited to the caller's servers.
+
+| Route | Permission |
+|---|---|
+| `GET /status`, `/overview`, `/items`, `/changes`, `/duplicates` | `libraries.view` |
+| `GET /watch`, `/popular`, `/transcoding`, `/recommendations` | `libraries.view` and `stats.view` |
+| `PATCH /sync/{id}`, `POST /sync/{id}/run` | `servers.manage`, and the server must be in the caller's scope |
+
+Play-derived routes take `from` and `to` (Unix ms), as the statistics routes
+do. Turning a sync on or off and starting one are recorded in the audit log.
+
+## Storage and retention
+
+Tracked items are stored in `library_items` (with genres and cast in
+`library_item_tags`), changes in `library_item_events`, and the sync state in
+`library_sync` and `library_sync_libraries`. Nothing about viewers is stored
+here; file paths are never requested or stored.
+
+Two retention policies apply (Settings → Privacy & data retention):
+
+| Policy | Default | Removes |
+|---|---|---|
+| Library additions and removals | Forever | Change entries older than the period |
+| Removed library items | 365 days | Items removed from their server longer ago than the period. Present items are never pruned. A pruned item that comes back is announced as new again. |
+
+## Implementing the interface
+
+An adapter supports library tracking by implementing
+`providers.LibraryItemLister` (`internal/providers/provider.go`) and reporting
+the `library_items` capability. `providers.Effective` downgrades the
+capability when the adapter does not implement the interface.
+
+```go
+LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error)
+```
+
+- `req.LibraryID` is a library id from `LibraryLister.Libraries`, or empty
+  when the server cannot list libraries. Return `providers.Unsupported` for
+  an empty id if the server cannot list everything at once, and
+  `providers.ErrNotFound` for a library that no longer exists.
+- `req.Cursor` is empty on the first page; return `Next` to continue and an
+  empty `Next` on the last page. The cursor is stored between syncs, so keep
+  it short, opaque and validated when it comes back. `req.Limit` is a hint.
+- Return playable items (movies, episodes, tracks, audiobooks, videos) and
+  the series their episodes belong to, in a stable order. Leave out virtual
+  or missing items, box sets and playlists.
+- `Total` is optional (the total for the whole listing, on any page).
+- Fill in only what the server reports. Leave a field empty, zero or nil when
+  it is unknown; never estimate sizes, codecs or dates.
+  - `SizeBytes`: the sum of all versions.
+  - `Width` and `Height`: the main video stream.
+  - `HDR`: one of `SDR`, `HDR10`, `HDR10+`, `HLG`, `DOVI` when known.
+  - `Actors`: at most 20.
+  - `ParentID` / `ParentTitle`: the series of an episode or the album of a
+    track; `ParentID` must equal the series item's `ID`.
+- Item ids must match the ids the adapter reports for the same items in
+  live sessions (`MediaItem.ID`), so plays and tracked items match.
+- Do not request or return file system paths.
+- Document every endpoint and field in `docs/research/` and test the mapping
+  against fixtures.
+
+The sync job, analytics, notification and reports need no change for a new
+adapter.

@@ -203,7 +203,6 @@ var triggerInfos = []TriggerInfo{
 // unavailableTriggers are part of the product specification but cannot be
 // observed by Waywatch yet. They are listed so the UI can explain why.
 var unavailableTriggers = []TriggerInfo{
-	{ID: "new_media", Name: "New media added", Reason: "Waywatch only records library item counts, which cannot tell which items were added. Not offered until per-item library tracking exists."},
 	{ID: "playback_error", Name: "Playback errors", Reason: "None of the supported media server APIs report playback errors."},
 	{ID: "buffering", Name: "Repeated buffering reports", Reason: "None of the supported media server APIs report buffering."},
 }
@@ -285,6 +284,8 @@ func sampleEvent(t Trigger, now time.Time) *Event {
 			"Expired": false, "Subject": "media.example.invalid", "Issuer": "Sample CA"}
 	case TrigRuleMatched:
 		ev.Fields = sampleRuleNotice()
+	case TrigNewMedia:
+		ev.Fields = sampleNewMedia()
 	case trigTest:
 		ev.Fields = map[string]any{"ChannelName": "Sample channel"}
 		ev.Test = true

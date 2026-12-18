@@ -373,6 +373,47 @@ func TestRecentlyAddedPartialAndErrors(t *testing.T) {
 	}
 }
 
+type fakeTracked struct {
+	items []providers.MediaItem
+	ok    bool
+	from  time.Time
+}
+
+func (f *fakeTracked) AddedBetween(_ context.Context, _ int64, from, _ time.Time, _ int) ([]providers.MediaItem, bool, error) {
+	f.from = from
+	return f.items, f.ok, nil
+}
+
+func TestRecentlyAddedUsesTrackedItemsWhenSynced(t *testing.T) {
+	h := newHarness(t)
+	at := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	h.src[h.home] = &fakeRecent{items: []providers.MediaItem{{Title: "From server", Type: providers.ItemMovie, AddedAt: at}}}
+	tr := &fakeTracked{items: []providers.MediaItem{{Title: "Tracked", Type: providers.ItemMovie, AddedAt: at}}}
+	h.svc.UseLibrary(tr)
+	off := false
+	in := Input{Name: "x", Enabled: &off, Sections: []Section{SecRecentlyAdded}, ServerIDs: []int64{h.home}, Schedule: Schedule{Frequency: Weekly}}
+	p, _ := h.svc.CurrentPeriod(in)
+	// No complete sync yet: the server's own list.
+	d, err := h.svc.Build(h.ctx, in, p, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rs := d.Recent.Servers[0]; rs.Tracked || rs.Movies[0].Title != "From server" {
+		t.Fatalf("fallback = %+v", rs)
+	}
+	tr.ok = true
+	d, _ = h.svc.Build(h.ctx, in, p, nil)
+	if rs := d.Recent.Servers[0]; !rs.Tracked || !rs.Available || rs.Movies[0].Title != "Tracked" || rs.Partial || !tr.from.Equal(p.From) {
+		t.Fatalf("tracked = %+v", rs)
+	}
+	// Tracked lists work for servers without the recently added capability.
+	in.ServerIDs = []int64{h.other}
+	d, _ = h.svc.Build(h.ctx, in, p, nil)
+	if rs := d.Recent.Servers[0]; !rs.Tracked || !rs.Available {
+		t.Fatalf("other = %+v", rs)
+	}
+}
+
 func TestCreateSendNowAndHistory(t *testing.T) {
 	h := newHarness(t)
 	h.seed()

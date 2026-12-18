@@ -79,6 +79,7 @@ type fakeServer struct {
 	messages []Message
 	stopped  []string
 	disabled map[string]bool // user id -> IsDisabled, set through POST /Users/{id}/Policy
+	library  []libItem
 }
 
 // Fake serves any number of fake Jellyfin servers below /srv/{key}/.
@@ -99,6 +100,7 @@ func New(apiKey string) http.Handler {
 	// Test control channel.
 	mux.HandleFunc("PUT /control/{key}/sessions", f.putSessions)
 	mux.HandleFunc("GET /control/{key}/commands", f.getCommands)
+	mux.HandleFunc("PUT /control/{key}/library", f.putLibrary)
 
 	// Jellyfin API subset.
 	mux.HandleFunc("GET /srv/{key}/System/Info/Public", f.publicInfo)
@@ -541,9 +543,13 @@ func (f *Fake) virtualFolders(w http.ResponseWriter, _ *http.Request, s *fakeSer
 	})
 }
 
-// items answers both library counts (?parentId=...&limit=1) and the
-// recently-added query.
+// items answers library counts (?parentId=...&limit=1), the per-item
+// library listing (fields include MediaSources) and the recently-added query.
 func (f *Fake) items(w http.ResponseWriter, r *http.Request, s *fakeServer) {
+	if strings.Contains(r.URL.Query().Get("fields"), "MediaSources") {
+		f.listLibrary(w, r, s)
+		return
+	}
 	if parent := r.URL.Query().Get("parentId"); parent != "" {
 		n := 0
 		switch parent {

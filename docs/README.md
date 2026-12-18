@@ -25,6 +25,8 @@
 - [Notifications](notifications.md)
 - [Automated rules](rules.md)
 - [Scheduled reports](reports.md)
+- [Library tracking](library.md): per-item sync, library analytics, new
+  media notifications
 - [Diagnostics](diagnostics.md)
 - [CDN and origin comparisons](cdn.md): endpoint groups, cache headers,
   history and CDN degradation alerts
@@ -53,6 +55,7 @@
 Background research the adapters and importers are built on:
 [Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
 [Plex API](research/plex-api.md), [Silo API](research/silo-api.md),
+[library item listings](research/library-items.md),
 [import formats](research/import-formats.md),
 [integrations](research/integrations.md), [competitors](research/competitors.md),
 [CDN and cache headers](research/cdn-headers.md).

@@ -140,7 +140,7 @@ func TestNotificationChannelSecretsAndPermissions(t *testing.T) {
 	if code := a.do("POST", "/api/v1/notifications/channels", map[string]any{"name": "x", "kind": "browser_push"}, nil); code != 400 {
 		t.Fatalf("browser push without a contact subject: %d", code)
 	}
-	if code := a.do("POST", "/api/v1/notifications/rules", map[string]any{"name": "media", "trigger": "new_media", "channel_ids": []int64{ch.ID}}, nil); code != 400 {
+	if code := a.do("POST", "/api/v1/notifications/rules", map[string]any{"name": "media", "trigger": "buffering", "channel_ids": []int64{ch.ID}}, nil); code != 400 {
 		t.Fatalf("unavailable trigger: %d", code)
 	}
 	if code := a.do("POST", "/api/v1/notifications/rules", map[string]any{"name": "cpu", "trigger": "high_cpu", "channel_ids": []int64{ch.ID}, "conditions": map[string]any{"agents": []int64{999}}}, nil); code != 400 {
@@ -196,7 +196,7 @@ func TestNotificationMetaPreviewAndInbox(t *testing.T) {
 			t.Fatalf("%s unavailable without reason", tr.ID)
 		}
 	}
-	if !avail["play_started"] || !avail["tls_certificate_expiring"] || !avail["high_cpu"] || !avail["probe_failure"] || avail["new_media"] {
+	if !avail["play_started"] || !avail["tls_certificate_expiring"] || !avail["high_cpu"] || !avail["probe_failure"] || avail["buffering"] || !avail["new_media"] {
 		t.Fatalf("availability %v", avail)
 	}
 	var kinds struct {

@@ -1,0 +1,48 @@
+{
+  "items": [
+    {
+      "content_id": "movie-tmdb-100004",
+      "type": "movie",
+      "title": "Example Heist",
+      "year": 1999,
+      "added_at": "2026-11-20T10:15:00.000Z",
+      "library_ids": ["1"],
+      "genres": ["Crime", "Thriller"],
+      "imdb_id": "tt0000004",
+      "tmdb_id": "100004",
+      "cast": [
+        { "name": "Sample Star", "character": "Lead", "order": 0 },
+        { "name": "Sample Support", "character": "Partner", "order": 1 }
+      ],
+      "versions": [
+        { "file_id": "120", "library_id": "1", "atmos": true, "file_size": 30064771072, "container": "mkv", "codec_video": "hevc", "codec_audio": "truehd", "audio_channels": 8, "resolution": "2160p", "dynamic_range": "dolby_vision", "bitrate_kbps": 41000 },
+        { "file_id": "121", "library_id": "1", "atmos": false, "file_size": 5368709120, "container": "mp4", "codec_video": "h264", "codec_audio": "aac", "resolution": "1080p", "dynamic_range": "sdr", "bitrate_kbps": 9000 }
+      ]
+    },
+    {
+      "content_id": "series-tvdb-300005",
+      "type": "series",
+      "title": "Example Anthology",
+      "added_at": "2026-11-21T08:00:00.000Z",
+      "library_ids": ["2"],
+      "genres": ["Drama"],
+      "tvdb_id": "300005",
+      "versions": []
+    },
+    {
+      "content_id": "episode-tvdb-400005",
+      "type": "episode",
+      "title": "Chapter One",
+      "added_at": "2026-11-21T08:00:05.000Z",
+      "library_ids": ["2"],
+      "series_id": "series-tvdb-300005",
+      "series_title": "Example Anthology",
+      "season_number": 1,
+      "episode_number": 1,
+      "versions": [
+        { "file_id": "300", "library_id": "2", "atmos": false, "file_size": 0, "container": "mkv", "codec_video": "av1", "codec_audio": "opus", "resolution": "1080p" }
+      ]
+    }
+  ],
+  "page": { "has_more": true, "next_cursor": "eyJvZmZzZXQiOjN9" }
+}

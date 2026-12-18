@@ -64,8 +64,10 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		providers.CapLibraries:     native(""),
 		providers.CapLibraryCounts: native("Counts non-folder items per library; the library ID used as ParentId is unverified, so a count may be missing."),
 		providers.CapRecentlyAdded: native(""),
-		providers.CapImages:        native(""),
-		providers.CapActivityLog:   providers.CapabilityStatus{Support: providers.SupportUnknown, Note: "Emby has an activity log; this adapter does not read it yet."},
+		providers.CapLibraryItems: native("Pages through each library's items (GET /Items). Whether file sizes are returned with an API key is unverified; " +
+			"items without a reported size are shown as unknown."),
+		providers.CapImages:      native(""),
+		providers.CapActivityLog: providers.CapabilityStatus{Support: providers.SupportUnknown, Note: "Emby has an activity log; this adapter does not read it yet."},
 		providers.CapClientBuffering: unavailable("Emby does not report client buffer state. Position stalls while playing are " +
 			"recorded only as suspected stalls."),
 	}

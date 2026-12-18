@@ -23,6 +23,7 @@ const (
 	TopicServerTLS    = "server.tls"     // result of a TLS certificate check of an https server URL
 	TopicNotification = "notification"   // a new in-application notification
 	TopicIncident     = "incident"       // an incident was opened, updated, resolved or reopened
+	TopicLibraryAdded = "library.added"  // items added to a server's libraries, one digest per sync pass (library.AddedDigest)
 	// TopicAvailability carries availability verdicts from sources other
 	// than Waywatch's own polls (remote probes, host agents). The payload
 	// is incidents.Observation.

@@ -44,6 +44,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		providers.CapLibraries:        native(""),
 		providers.CapLibraryCounts:    native("Counts playable items (movies, episodes, tracks, ...) per library."),
 		providers.CapRecentlyAdded:    native(""),
+		providers.CapLibraryItems:     native("Pages through each library's items (GET /Items) with codecs, file sizes, genres, cast and provider ids."),
 		providers.CapImages:           native(""),
 		providers.CapScheduledTasks:   native(""),
 		providers.CapActivityLog:      native("The core activity log holds start/stop events only and is kept 30 days by default."),
