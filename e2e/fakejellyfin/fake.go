@@ -78,6 +78,7 @@ type fakeServer struct {
 	sessions []*session
 	messages []Message
 	stopped  []string
+	disabled map[string]bool // user id -> IsDisabled, set through POST /Users/{id}/Policy
 }
 
 // Fake serves any number of fake Jellyfin servers below /srv/{key}/.
@@ -106,6 +107,8 @@ func New(apiKey string) http.Handler {
 	mux.HandleFunc("POST /srv/{key}/Sessions/{id}/Playing/Stop", f.authed(f.stopSession))
 	mux.HandleFunc("POST /srv/{key}/Sessions/{id}/Message", f.authed(f.messageSession))
 	mux.HandleFunc("GET /srv/{key}/Users", f.authed(f.listUsers))
+	mux.HandleFunc("GET /srv/{key}/Users/{id}", f.authed(f.getUser))
+	mux.HandleFunc("POST /srv/{key}/Users/{id}/Policy", f.authed(f.postPolicy))
 	mux.HandleFunc("GET /srv/{key}/Devices", f.authed(f.listDevices))
 	mux.HandleFunc("GET /srv/{key}/Library/VirtualFolders", f.authed(f.virtualFolders))
 	mux.HandleFunc("GET /srv/{key}/Items", f.authed(f.items))
@@ -425,7 +428,7 @@ func itemDTO(sp SessionSpec, runtime int64) map[string]any {
 
 // ---------------------------------------------------------------- inventory
 
-func (f *Fake) listUsers(w http.ResponseWriter, _ *http.Request, s *fakeServer) {
+func (s *fakeServer) userNames() []string {
 	names := []string{"alice", "bob"}
 	seen := map[string]bool{"alice": true, "bob": true}
 	for _, cur := range s.sessions {
@@ -434,18 +437,84 @@ func (f *Fake) listUsers(w http.ResponseWriter, _ *http.Request, s *fakeServer) 
 			names = append(names, cur.spec.User)
 		}
 	}
+	return names
+}
+
+// user is a UserDto with a complete UserPolicy: the adapter posts the policy
+// back whole and refuses one without both provider ids.
+func (s *fakeServer) user(n string) map[string]any {
+	id := fakeID("user", n)
+	return map[string]any{
+		"Name":             n,
+		"ServerId":         s.id(),
+		"Id":               id,
+		"HasPassword":      true,
+		"LastActivityDate": "2026-12-01T20:31:05.4412093Z",
+		"Policy": map[string]any{
+			"IsAdministrator":          n == "alice",
+			"IsDisabled":               s.disabled[id],
+			"IsHidden":                 false,
+			"EnableRemoteAccess":       true,
+			"AuthenticationProviderId": "Jellyfin.Server.Implementations.Users.DefaultAuthenticationProvider",
+			"PasswordResetProviderId":  "Jellyfin.Server.Implementations.Users.DefaultPasswordResetProvider",
+		},
+	}
+}
+
+func (f *Fake) listUsers(w http.ResponseWriter, _ *http.Request, s *fakeServer) {
+	names := s.userNames()
 	out := make([]map[string]any, 0, len(names))
 	for _, n := range names {
-		out = append(out, map[string]any{
-			"Name":             n,
-			"ServerId":         s.id(),
-			"Id":               fakeID("user", n),
-			"HasPassword":      true,
-			"LastActivityDate": "2026-12-01T20:31:05.4412093Z",
-			"Policy":           map[string]any{"IsAdministrator": n == "alice", "IsDisabled": false},
-		})
+		out = append(out, s.user(n))
 	}
 	writeJSON(w, out)
+}
+
+func (s *fakeServer) userByID(id string) (string, bool) {
+	for _, n := range s.userNames() {
+		if fakeID("user", n) == id {
+			return n, true
+		}
+	}
+	return "", false
+}
+
+func (f *Fake) getUser(w http.ResponseWriter, r *http.Request, s *fakeServer) {
+	n, ok := s.userByID(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, s.user(n))
+}
+
+// postPolicy stores IsDisabled. Like Jellyfin, it refuses to disable an
+// administrator with 403.
+func (f *Fake) postPolicy(w http.ResponseWriter, r *http.Request, s *fakeServer) {
+	id := r.PathValue("id")
+	n, ok := s.userByID(id)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var policy struct {
+		IsDisabled               bool   `json:"IsDisabled"`
+		AuthenticationProviderID string `json:"AuthenticationProviderId"`
+		PasswordResetProviderID  string `json:"PasswordResetProviderId"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&policy); err != nil || policy.AuthenticationProviderID == "" || policy.PasswordResetProviderID == "" {
+		http.Error(w, "incomplete policy", http.StatusBadRequest)
+		return
+	}
+	if policy.IsDisabled && n == "alice" {
+		http.Error(w, "Administrators cannot be disabled.", http.StatusForbidden)
+		return
+	}
+	if s.disabled == nil {
+		s.disabled = map[string]bool{}
+	}
+	s.disabled[id] = policy.IsDisabled
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (f *Fake) listDevices(w http.ResponseWriter, _ *http.Request, s *fakeServer) {

@@ -1,0 +1,130 @@
+// Workflow: link accounts on two servers to one person, tag a user with a
+// group, disable and enable the account on its server, and check what an
+// account limited to one server can see. The servers are the fake Jellyfin
+// TEST FIXTURE, not real Jellyfin installations.
+
+import { Api } from '../support/api.ts';
+import { unique } from '../support/env.ts';
+import { expect, settled, signIn, test } from '../support/fixtures.ts';
+
+interface UserRow {
+	id: number;
+	name: string;
+	is_disabled: boolean;
+}
+
+async function userOn(adminApi: Api, serverId: number, name: string): Promise<UserRow> {
+	let found: UserRow | undefined;
+	await expect
+		.poll(async () => {
+			const list = await adminApi.get<{ items: UserRow[] }>(`/api/v1/users?server_id=${serverId}&q=${name}`);
+			found = list.items.find((u) => u.name === name);
+			return Boolean(found);
+		}, { message: `${name} synced from server ${serverId}` })
+		.toBe(true);
+	return found!;
+}
+
+test('link accounts, label users and manage a server account', async ({ page, adminApi, anonContext }) => {
+	const keyA = unique('ppl-a');
+	const keyB = unique('ppl-b');
+	const serverA = await adminApi.addFakeServer(keyA, `Home ${keyA}`);
+	const serverB = await adminApi.addFakeServer(keyB, `Cabin ${keyB}`);
+	const bobA = await userOn(adminApi, serverA.id, 'bob');
+	await userOn(adminApi, serverB.id, 'bob');
+	const aliceA = await userOn(adminApi, serverA.id, 'alice');
+	const person = unique('Robert');
+
+	// Link bob on server A to a new person from his user page.
+	await page.goto(`/users/${bobA.id}`);
+	await settled(page, 'bob');
+	await page.getByRole('button', { name: 'Link to person…' }).click();
+	const link = page.getByRole('dialog', { name: 'Link bob to a person' });
+	await link.getByLabel('A new person').check();
+	await link.getByLabel('Name of the new person').fill(person);
+	await link.getByRole('button', { name: 'Link account' }).click();
+	await expect(link).toBeHidden();
+	await expect(page.getByRole('heading', { name: `Linked person: ${person}` })).toBeVisible();
+
+	// Add bob on server B from the People page. Same-name accounts are only suggested.
+	await page.goto('/users/people');
+	await settled(page, 'People');
+	await expect(page.getByRole('heading', { name: 'Suggestions' })).toBeVisible();
+	const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: person, exact: true }) });
+	await card.getByRole('button', { name: `Link account to ${person}` }).click();
+	const add = page.getByRole('dialog', { name: `Link an account to ${person}` });
+	await add.getByLabel('Search accounts').fill('bob');
+	await add.getByRole('button', { name: `Link bob on ${serverB.name}` }).click();
+	await expect(add).toBeHidden();
+	await expect(card).toContainText('Combined across 2 linked accounts');
+	await expect(card).toContainText(serverB.name);
+
+	// A group, assigned on the user page, filters the users list.
+	const group = unique('Family');
+	await page.goto('/users/labels');
+	await settled(page, 'Labels and groups');
+	await page.getByRole('button', { name: 'New label or group' }).click();
+	const ld = page.getByRole('dialog', { name: 'New label or group' });
+	await ld.getByLabel('Name').fill(group);
+	await ld.getByLabel(/Group: a user is in at most one/).check();
+	await ld.getByRole('button', { name: 'Create' }).click();
+	await expect(ld).toBeHidden();
+	await expect(page.getByRole('region', { name: 'Groups' })).toContainText(group);
+
+	await page.goto(`/users/${bobA.id}`);
+	await settled(page, 'bob');
+	await page.getByRole('button', { name: 'Labels…' }).click();
+	const ul = page.getByRole('dialog', { name: 'Labels for bob' });
+	await ul.getByLabel('Group').selectOption({ label: group });
+	await ul.getByRole('button', { name: 'Save labels' }).click();
+	await expect(ul).toBeHidden();
+	await expect(page.getByTitle(`Group: ${group}`)).toBeVisible();
+	await expect(page.getByRole('region', { name: `Linked person: ${person}` })).toContainText('Combined plays');
+
+	await page.goto('/users');
+	await settled(page, 'Users');
+	await page.getByLabel('Label or group').selectOption({ label: group });
+	await expect(page.getByText('1 user', { exact: true })).toBeVisible();
+
+	// Disable bob on server A, then enable him again; both need confirmation.
+	await page.goto(`/users/${bobA.id}`);
+	await settled(page, 'bob');
+	await page.getByRole('button', { name: 'Disable account…' }).click();
+	const dis = page.getByRole('dialog', { name: `Disable bob on ${serverA.name}?` });
+	await dis.getByRole('button', { name: 'Disable account' }).click();
+	await expect(dis).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Enable account…' })).toBeVisible();
+	expect((await adminApi.get<{ user: UserRow }>(`/api/v1/users/${bobA.id}`)).user.is_disabled).toBe(true);
+	await page.getByRole('button', { name: 'Enable account…' }).click();
+	await page.getByRole('dialog', { name: `Enable bob on ${serverA.name}?` }).getByRole('button', { name: 'Enable account' }).click();
+	await expect(page.getByRole('button', { name: 'Disable account…' })).toBeVisible();
+
+	// Administrators are never disabled: the action is unavailable with the reason.
+	await page.goto(`/users/${aliceA.id}`);
+	await settled(page, 'alice');
+	await expect(page.getByText(/Administrator accounts are never disabled/)).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Disable account…' })).toHaveCount(0);
+
+	// An account limited to server A sees only bob's account there.
+	const username = unique('scoped');
+	await adminApi.createAccount(username, 'scoped-passphrase', 'admin', [serverA.id]);
+	const scoped = await anonContext.newPage();
+	await signIn(scoped, username, 'scoped-passphrase');
+	await settled(scoped, 'Overview');
+	await scoped.goto('/users/people');
+	await settled(scoped, 'People');
+	await expect(scoped.getByText('Only accounts on the servers you can see are shown')).toBeVisible();
+	await expect(scoped.getByRole('button', { name: 'New person' })).toHaveCount(0);
+	const scopedCard = scoped.getByRole('listitem').filter({ has: scoped.getByRole('heading', { name: person, exact: true }) });
+	await expect(scopedCard).toContainText('One linked account');
+	await expect(scopedCard).not.toContainText(serverB.name);
+	const api = await Api.forSession(scoped.request);
+	expect((await api.raw('POST', '/api/v1/people', { name: 'nope' })).status()).toBe(403);
+	expect((await api.raw('GET', '/api/v1/people/suggestions')).status()).toBe(403);
+
+	// Deleting the person unlinks the accounts; nothing else is removed.
+	const people = await adminApi.get<{ items: { id: number; name: string }[] }>('/api/v1/people');
+	const id = people.items.find((p) => p.name === person)!.id;
+	expect((await adminApi.raw('DELETE', `/api/v1/people/${id}`)).status()).toBe(200);
+	expect((await adminApi.get<{ user: UserRow }>(`/api/v1/users/${bobA.id}`)).user.name).toBe('bob');
+});

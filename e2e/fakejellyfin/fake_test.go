@@ -73,6 +73,25 @@ func TestAdapterUnderstandsFixture(t *testing.T) {
 	if err != nil || len(users) != 3 {
 		t.Fatalf("Users = %+v, %v", users, err)
 	}
+	um := p.(providers.UserManager)
+	var bob providers.User
+	for _, u := range users {
+		if u.Name == "bob" {
+			bob = u
+		}
+	}
+	if err := um.SetUserDisabled(ctx, bob.ID, true); err != nil {
+		t.Fatalf("disable bob: %v", err)
+	}
+	if users, _ = p.(providers.UserLister).Users(ctx); !users[1].IsDisabled {
+		t.Fatalf("bob not disabled: %+v", users[1])
+	}
+	if err := um.SetUserDisabled(ctx, users[0].ID, true); providers.KindOf(err) != providers.ErrUnsupported {
+		t.Fatalf("disabling the administrator: %v", err)
+	}
+	if err := um.SetUserDisabled(ctx, bob.ID, false); err != nil {
+		t.Fatalf("enable bob: %v", err)
+	}
 	libs, err := p.(providers.LibraryLister).Libraries(ctx)
 	if err != nil || len(libs) != 2 || libs[0].ItemCount == nil || *libs[0].ItemCount != 42 {
 		t.Fatalf("Libraries = %+v, %v", libs, err)

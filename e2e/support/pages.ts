@@ -13,6 +13,8 @@ export const STATIC_PAGES: AppPage[] = [
 	{ path: '/history', heading: 'History' },
 	{ path: '/analytics', heading: 'Analytics' },
 	{ path: '/users', heading: 'Users' },
+	{ path: '/users/people', heading: 'People' },
+	{ path: '/users/labels', heading: 'Labels and groups' },
 	{ path: '/libraries', heading: 'Libraries' },
 	{ path: '/devices', heading: 'Devices' },
 	{ path: '/servers', heading: 'Servers' },
