@@ -172,10 +172,12 @@ func (s *Store) Create(ctx context.Context, r *Rule) (int64, error) {
 	return res.LastInsertId()
 }
 
-// Update replaces a rule.
+// Update replaces a rule. updated_at always increases: it identifies the rule
+// version that stored alert state belongs to, so an edit within the same
+// millisecond as the previous write must still count as a new version.
 func (s *Store) Update(ctx context.Context, id int64, r *Rule) error {
 	res, err := s.db.W.ExecContext(ctx, `UPDATE rules SET name=?,description=?,enabled=?,condition=?,params=?,filters=?,exceptions=?,actions=?,
-		hold_seconds=?,cooldown_seconds=?,dry_run=?,enforce=?,enforce_account_id=?,updated_at=? WHERE id=?`,
+		hold_seconds=?,cooldown_seconds=?,dry_run=?,enforce=?,enforce_account_id=?,updated_at=MAX(?, updated_at+1) WHERE id=?`,
 		append(ruleArgs(r), database.NowMS(), id)...)
 	if err != nil {
 		return err
