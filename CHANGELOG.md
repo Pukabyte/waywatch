@@ -5,6 +5,29 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Changed
+
+- Year-long peak concurrency and the diagnostics overview read plays in parallel: at 1M synthetic plays they went from 279 to 138 ms and from 343 to 147 ms, with the same results.
+- Diagnostics overview findings of equal severity, and plays that start at the same instant, are listed in a fixed order.
+- `network_throughput` notification rules need `min_mbps` of at least 0.1, like the matching rule condition.
+- Documented running the macOS agent as a launchd daemon (property list, file permissions, logs, restart, stop and removal).
+
+### Fixed
+
+- On Windows, an NVIDIA GPU was reported twice (by nvidia-smi and by the GPU Engine counters), so GPU alerts fired twice.
+- Fastly `X-Cache` lists such as `MISS, HIT, HIT` are read as cache hits, and newer Fastly node names show the edge location.
+- The Jellyfin library listing reported MP4 files with ffprobe's container list instead of `mp4`.
+- Library sync item totals were inflated on Jellyfin, which repeats or changes the total on later pages.
+- A movie title that already ends with its year no longer gets the year twice in new-media messages and reports.
+
+### Verified
+
+- Library tracking, new-media notifications and account enable/disable against live Jellyfin 12.4.0, Jellyfin 10.11.11 and Emby 4.10.3.0.
+- Plex detection and token errors against an unclaimed Plex Media Server 1.43.6, and the Tautulli 2.19.2 history API; Plex sessions, history and libraries still need a claimed server. Silo still has no runnable release.
+- Infrastructure alerts from real readings on a Windows 11 host, and CDN cache detection against live Cloudflare, Fastly and CloudFront.
+- The macOS agent as a launchd daemon, in a new `macos-launchd` CI workflow.
+- New manual `bench` workflow runs the 1M play benchmarks on Linux and writes the results to the job summary.
+
 ## [0.1.0-beta.3] - 2026-12-18
 
 Waywatch is now distributed only as a container image. The limitations listed

@@ -70,6 +70,9 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   metrics need the NVIDIA Container Toolkit (`--gpus all`), which provides
   `nvidia-smi`. Container metrics need cgroup v2 at `/host/sys/fs/cgroup`.
   Containers are labelled by short id: names would need the Docker API.
+  Waywatch publishes no native Linux agent, so on Linux you get the overall
+  NVIDIA (`nvidia-smi`) and AMD (sysfs) GPU metrics, but no GPU engine use;
+  Intel Quick Sync and AMD video engine use are therefore not shown.
 - For a probe-only agent, none of the mounts or `--pid host` are needed:
   `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.3`.
 

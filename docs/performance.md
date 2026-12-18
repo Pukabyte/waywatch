@@ -25,10 +25,11 @@ noisy. Every benchmark was run 5 times (`-count 5`); the tables give the
 median and, where it matters, the spread ((max − min) / median). Treat
 differences under about 15% as noise. Memory figures are the Windows working
 set of the process (what Task Manager shows as memory); Linux RSS was not
-measured. Production deployments usually run on Linux in a container;
-nothing here was measured there. The `bench` workflow measures the same
-benchmarks on a GitHub-hosted Linux runner; see
-[Linux](#linux-github-hosted-runner).
+measured. Production deployments usually run on Linux in a container. The
+statistics, history, diagnostics and user list benchmarks were also run at
+1M plays on a GitHub-hosted Linux runner with the `bench` workflow; see
+[Linux](#linux-github-hosted-runner). The load tests and memory figures are
+Windows only.
 
 ## Datasets
 
@@ -362,10 +363,79 @@ Go map order before, so they could change between two requests).
 
 ### Linux (GitHub-hosted runner)
 
-**Not measured yet.** Results from the `bench` workflow
-(`.github/workflows/bench.yml`) go here: the runner description, the
-dataset line and the results table from the job summary, with the commit
-they were measured on.
+Measured on 2026-12-18 with the `bench` workflow
+(`.github/workflows/bench.yml`) at commit `8c8eb28`, on a GitHub-hosted
+`ubuntu-latest` runner: 4 CPUs (AMD EPYC 7763), linux/amd64. Dataset: the
+`benchgen` 1M play database (5 servers, 1,000 users, 1,000,000 plays). Median
+of 5 runs of 3 iterations each; spread is (max − min) / median. Runners are
+shared machines, so treat single numbers with care.
+
+Every benchmark is under 200 ms. The slowest are the 30-day diagnostics
+overview (median 144 ms, slowest run 183 ms), the year-long episode top list
+(125 ms) and year-long peak concurrency (122 ms).
+
+| Benchmark | Median | Spread |
+|---|---:|---:|
+| `Summary/30d` | 17.3 ms | 5% |
+| `Summary/365d` | 40.9 ms | 2% |
+| `Summary/all` | 85.0 ms | 6% |
+| `Timeseries/30d-day` | 2.85 ms | 6% |
+| `Timeseries/365d-day` | 21.8 ms | 4% |
+| `Timeseries/365d-week` | 23.0 ms | 3% |
+| `Timeseries/7d-hour` | 1.44 ms | 17% |
+| `Breakdown/user/30d` | 44.6 ms | 4% |
+| `Breakdown/user/365d` | 50.5 ms | 4% |
+| `Breakdown/server/30d` | 3.08 ms | 4% |
+| `Breakdown/server/365d` | 25.2 ms | 1% |
+| `Breakdown/client/30d` | 3.02 ms | 11% |
+| `Breakdown/client/365d` | 3.63 ms | 12% |
+| `Breakdown/device/30d` | 45.9 ms | 2% |
+| `Breakdown/device/365d` | 59.2 ms | 22% |
+| `Breakdown/method/30d` | 1.47 ms | 20% |
+| `Breakdown/method/365d` | 1.76 ms | 17% |
+| `Breakdown/video_codec/30d` | 2.35 ms | 6% |
+| `Breakdown/video_codec/365d` | 2.80 ms | 2% |
+| `Breakdown/hour_of_day/30d` | 4.33 ms | 2% |
+| `Breakdown/hour_of_day/365d` | 28.4 ms | 2% |
+| `Breakdown/transcode_reason/30d` | 3.00 ms | 9% |
+| `Breakdown/transcode_reason/365d` | 3.34 ms | 3% |
+| `Breakdown/stream_resolution/30d` | 2.60 ms | 4% |
+| `Breakdown/stream_resolution/365d` | 2.90 ms | 6% |
+| `Top/movie/30d` | 23.9 ms | 12% |
+| `Top/movie/365d` | 55.5 ms | 2% |
+| `Top/show/30d` | 37.2 ms | 3% |
+| `Top/show/365d` | 53.9 ms | 2% |
+| `Top/episode/30d` | 50.1 ms | 2% |
+| `Top/episode/365d` | 125 ms | 4% |
+| `Top/track/30d` | 37.0 ms | 2% |
+| `Top/track/365d` | 90.4 ms | 2% |
+| `Concurrency/7d-hour` | 2.64 ms | 44% |
+| `Concurrency/30d-day` | 12.2 ms | 23% |
+| `Concurrency/365d-day` | 122 ms | 5% |
+| `Availability` | 19.1 ms | 2% |
+| `Overview/1d` | 12.9 ms | 17% |
+| `Overview/7d` | 71.5 ms | 12% |
+| `Overview/30d` | 144 ms | 32% |
+| `HistoryList/default` | 7.52 ms | 21% |
+| `HistoryList/page-100` | 11.4 ms | 3% |
+| `HistoryList/server` | 14.4 ms | 8% |
+| `HistoryList/user` | 1.54 ms | 10% |
+| `HistoryList/last-30d` | 1.44 ms | 10% |
+| `HistoryList/provider` | 14.1 ms | 4% |
+| `HistoryList/method` | 13.1 ms | 9% |
+| `HistoryList/search` | 39.1 ms | 1% |
+| `HistoryList/sort-watched` | 7.37 ms | 12% |
+| `HistoryList/include-active` | 7.06 ms | 5% |
+| `StatsEndpoints/summary` | 17.5 ms | 2% |
+| `StatsEndpoints/timeseries` | 2.77 ms | 6% |
+| `StatsEndpoints/breakdown-user` | 45.9 ms | 8% |
+| `StatsEndpoints/top-movie` | 24.9 ms | 5% |
+| `StatsEndpoints/concurrency` | 12.3 ms | 15% |
+| `UserList/default` | 89.9 ms | 2% |
+| `UserList/page-5` | 6.75 ms | 3% |
+| `UserList/search` | 3.48 ms | 21% |
+| `Build/weekly` | 77.3 ms | 9% |
+| `Build/monthly` | 64.0 ms | 20% |
 
 ### 100,000 plays (after)
 
@@ -684,6 +754,7 @@ millions of plays) were exercised by the large load test above: 50 servers,
 - **`/metrics` cold scrape** reads every play (0.6 s at 1M); results are
   cached between scrapes.
 - The load tests were not run again after migration 0020.
-- Only Windows was measured. Linux (and containers) were not; the `bench`
-  workflow measures Linux on a GitHub-hosted runner, and its results go
-  under [Linux](#linux-github-hosted-runner).
+- Linux was measured only for the single-request benchmarks at 1M plays, on a
+  4-CPU GitHub-hosted runner ([Linux](#linux-github-hosted-runner)). Load
+  tests, memory and the container image were measured on Windows only or not
+  at all.
