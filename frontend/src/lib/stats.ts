@@ -1,6 +1,6 @@
 // Date-range and label helpers for the analytics endpoints.
 
-import type { Bucket } from './types.ts';
+import type { Bucket, TopItem } from './types.ts';
 
 export const DAY_MS = 86_400_000;
 
@@ -97,4 +97,12 @@ export function dowLabel(key: string, label?: string): string {
 	const n = Number(key);
 	if (Number.isInteger(n) && n >= 0 && n < 7) return DOW[n];
 	return label || key;
+}
+
+/**
+ * Identifies a row of a top movies/shows list. Shows are grouped by series
+ * title and have an empty item_id, so the title is part of the key.
+ */
+export function topItemKey(it: Pick<TopItem, 'server_id' | 'item_id' | 'series_title'>): string {
+	return JSON.stringify([it.server_id, it.item_id, it.series_title]);
 }

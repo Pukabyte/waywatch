@@ -6,6 +6,7 @@ import { devices, type Browser, type Page } from '@playwright/test';
 import { Api } from '../support/api.ts';
 import { env, unique } from '../support/env.ts';
 import { expect, settled, signIn, test } from '../support/fixtures.ts';
+import { recordPlays } from '../support/plays.ts';
 
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -249,5 +250,22 @@ test('on a phone the overview stacks in one column and can be edited by touch', 
 	await page.getByRole('button', { name: 'Save', exact: true }).tap();
 	await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible();
 	expect((await order(page))[0]).toBe('viewers');
+	await context.close();
+});
+
+test('top shows lists several shows from one server', async ({ browser, adminApi }) => {
+	// Shows are grouped by series title and have no item id; two of them on
+	// one server once collided as list keys and crashed the Overview.
+	const key = unique('topshows');
+	const server = await adminApi.addFakeServer(key, `Shows ${key}`);
+	const shows = [`E2E Show One ${key}`, `E2E Show Two ${key}`];
+	await recordPlays(adminApi, server, key, [
+		{ id: 'a', user: 'tess', kind: 'episode', series: shows[0], title: 'Opening', season: 1, episode: 1 },
+		{ id: 'b', user: 'tess', kind: 'episode', series: shows[1], title: 'Opening', season: 1, episode: 1 }
+	]);
+	const { page, context } = await accountPage(browser, adminApi, 'viewer');
+	const widget = page.locator('[data-key="top-shows"]');
+	for (const show of shows) await expect(widget.getByText(show)).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Something went wrong' })).toHaveCount(0);
 	await context.close();
 });

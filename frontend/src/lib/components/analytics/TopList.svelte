@@ -3,6 +3,7 @@
 	import { formatDuration, formatNumber, plural } from '../../format.ts';
 	import ErrorState from '../ErrorState.svelte';
 	import Poster from '../Poster.svelte';
+	import { topItemKey } from '../../stats.ts';
 
 	interface Props {
 		title: string;
@@ -35,7 +36,7 @@
 			<p class="py-6 text-center text-sm text-subtle">No {kind === 'movie' ? 'movies' : 'shows'} played in this period.</p>
 		{:else}
 			<ol class="divide-y divide-line">
-				{#each items as it, i (it.server_id + ':' + it.item_id)}
+				{#each items as it, i (topItemKey(it))}
 					<li class="flex items-center gap-3 py-2">
 						<span class="num w-5 shrink-0 text-right text-xs text-subtle">{i + 1}</span>
 						<Poster

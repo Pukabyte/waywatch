@@ -5,6 +5,9 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Fixed
+- The Overview and Analytics pages no longer fail with an error when the top shows list contains two or more shows from the same server.
+
 ## [0.1.0-beta.1] - 2026-12-18
 
 First public beta. Not yet verified against live servers or real services:
