@@ -8,6 +8,7 @@ export type ImportKind =
 	| 'server_pull'
 	| 'playback_reporting_tsv'
 	| 'jellystat'
+	| 'tautulli'
 	| 'waywatch_json'
 	| 'waywatch_csv'
 	| 'generic_csv';
@@ -244,6 +245,7 @@ const KIND_LABELS: Record<ImportKind, string> = {
 	server_pull: 'Media server',
 	playback_reporting_tsv: 'Playback Reporting backup',
 	jellystat: 'Jellystat backup',
+	tautulli: 'Tautulli history',
 	waywatch_json: 'Waywatch export (JSON)',
 	waywatch_csv: 'Waywatch export (CSV)',
 	generic_csv: 'CSV file'

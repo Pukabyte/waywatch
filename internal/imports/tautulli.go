@@ -3,7 +3,7 @@ package imports
 // Tautulli history (github.com/Tautulli/Tautulli, GPL-3.0; nothing is copied
 // from it). The format is the documented response of Tautulli's API command
 // get_history (docs.tautulli.com/api-reference#get_history, see
-// docs/research/import-formats.md §g):
+// docs/research/import-formats.md §a.8):
 //
 //	{"response": {"result": "success", "message": null,
 //	              "data": {"recordsTotal": N, "data": [ {row}, ... ]}}}

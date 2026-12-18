@@ -89,7 +89,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		}
 	}
 	caps[providers.CapSendMessage] = unavailable("The Plex Media Server API documents no way to show a message on a client.")
-	caps[providers.CapClientBuffering] = unavailable("Plex reports a 'buffering' player state, but Waywatch does not record it separately yet.")
+	caps[providers.CapClientBuffering] = unavailable("Plex clients can report a 'buffering' player state (community-documented), but Waywatch does not record it separately yet.")
 
 	switch {
 	case !sessionsOK:
