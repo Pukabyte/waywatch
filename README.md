@@ -67,7 +67,7 @@ why).
 Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); binaries for Linux, Windows and macOS are
 on the [releases page](https://github.com/TaakoOfficial/waywatch/releases). The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.1`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.2`): the
 `latest` tag only follows final releases.
 
 ```sh

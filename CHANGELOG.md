@@ -5,6 +5,11 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.2] - 2026-12-18
+
+Fixes a crash of the Overview page in 0.1.0-beta.1. The limitations listed
+for 0.1.0-beta.1 still apply.
+
 ### Fixed
 - The Overview and Analytics pages no longer fail with an error when the top shows list contains two or more shows from the same server.
 
