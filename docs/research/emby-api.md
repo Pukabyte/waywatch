@@ -13,6 +13,33 @@ Researched 2026-12-14 for the Waywatch Emby adapter (`internal/providers/emby`).
 
 Anything we could not tie to a primary source is marked **UNVERIFIED**. Forum posts are cited only where nothing better exists, and are labelled as forum sources.
 
+> [!note] Checked against Emby 4.10.3.0 on 2026-12-17
+> A live run ([live-verification.md](live-verification.md)) settled several
+> items still marked UNVERIFIED below. On that server:
+>
+> - **Identity and access**
+>   - `/System/Info/Public` answered without credentials.
+>   - A dashboard API key passed `/Users/Query` and `/Devices`.
+>   - The key could open `/embywebsocket` and subscribe with `SessionsStart`.
+> - **IDs**
+>   - Item and library IDs were short numeric strings.
+>   - `ReportedDeviceId` equalled the session `DeviceId`.
+>   - The library `ItemId` worked as `ParentId`.
+>   - `/Items` without a user ID worked with an API key.
+> - **Sessions**
+>   - `NowPlayingItem` in `/Sessions` included `MediaStreams`, and no
+>     `PlayState.MediaSource` was sent.
+>   - `RemoteEndPoint` was a bare address with no port (`127.0.0.1`, and
+>     `::1` for a session over IPv6 loopback).
+>   - `DisplayMessage` parameters were accepted as query strings.
+> - **TranscodingInfo**
+>   - `Bitrate` is bits per second.
+>   - `CompletionPercentage` is on a 0–100 scale.
+>   - `AudioChannels` is **not** the output channel count.
+> - **Playback Reporting** was free in the plugin catalog (version 2.1.0.7).
+>
+> Other Emby versions remain unchecked.
+
 | Source | Ref / date |
 |---|---|
 | MediaBrowser/Emby.SDK `master` | `45e7301` (2026-10-20), `Version.txt` = "4.10.2.0 Release" |

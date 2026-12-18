@@ -9,7 +9,7 @@ Researched 2026-12-14 for Waywatch's Jellyfin provider (live sessions, history, 
 - The **GitHub releases API** for jellyfin/jellyfin, including the v12.0 release notes.
 - **jellyfin-plugin-playbackreporting** at commit `814e507` (2026-09-07, plugin version 19), plus the official plugin manifest at <https://repo.jellyfin.org/files/plugin/manifest.json>.
 
-Anything I could not confirm against a source is marked **UNVERIFIED**. Anything I worked out by reading code but did not run against a live server is marked **(inferred from source)**. No live Jellyfin server was queried.
+Anything I could not confirm against a source is marked **UNVERIFIED**. Anything I worked out by reading code but did not run against a live server is marked **(inferred from source)**. No live Jellyfin server was queried for this research. A later run against Jellyfin 12.4.0 is recorded in [live-verification.md](live-verification.md). It found that the `Container` of an MP4 is ffprobe's comma-separated demuxer list, and that the Playback Reporting plugin can answer "database is locked" right after a play stops.
 
 ---
 
