@@ -14,9 +14,9 @@ To make it reachable over HTTPS, see [reverse-proxy.md](reverse-proxy.md).
 Every option is listed in [configuration.md](configuration.md).
 
 > [!NOTE]
-> Waywatch is pre-release software. The Emby, Jellyfin, Plex and Silo adapters
-> are tested against fixtures built from each server's published API, not yet
-> against live servers.
+> Waywatch is in beta. The Jellyfin and Emby adapters have been checked against
+> one version of each server on a local test library; the Plex and Silo adapters
+> only against fixtures built from their published APIs.
 
 ## Requirements
 
@@ -30,9 +30,10 @@ Every option is listed in [configuration.md](configuration.md).
 Waywatch needs no other services: no external database, cache or cloud
 account, and it never needs the Docker socket.
 
-Release binaries and images are published for tagged releases. Until the
-first release is tagged, build the image or binary yourself ([From
-source](#from-source)).
+Release binaries and images are published for tagged releases on the
+[releases page](https://github.com/TaakoOfficial/waywatch/releases). Beta
+versions are not tagged `latest`, so the examples below pin the version
+(`0.1.0-beta.1`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -41,7 +42,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:latest
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.1
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -135,7 +136,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:latest`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.1`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -150,7 +151,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:latest
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.1
 ```
 
 Stopping the container (`docker stop`) sends `SIGTERM`; Waywatch finishes

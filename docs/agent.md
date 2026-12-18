@@ -94,7 +94,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   -v waywatch-agent:/config \
   -e WAYWATCH_AGENT_SERVER=https://waywatch.example.com \
   -e WAYWATCH_AGENT_TOKEN=wwe_… \
-  ghcr.io/taakoofficial/waywatch-agent:latest \
+  ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.1 \
   run --proc-path /host/proc --sys-path /host/sys --rootfs /host
 ```
 

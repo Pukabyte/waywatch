@@ -174,8 +174,16 @@ databases (add indexes for new age columns that retention prunes by).
 Releases are built by `.github/workflows/release.yml` when a version tag is
 pushed:
 
+1. Move the "Unreleased" items in `CHANGELOG.md` under a new `## [X.Y.Z] - date`
+   heading. That section becomes the release notes
+   (`scripts/release-notes.sh X.Y.Z` prints it; the release fails if it is
+   missing or empty).
+2. Set the image version pinned in `compose.yml`, `docs/installation.md`,
+   `docs/agent.md` and `docs/reverse-proxy.md`, and `frontend/package.json`.
+   For final releases the examples may point at `latest` again.
+3. Run the release dry run (below) on the commit to be tagged, then:
+
 ```sh
-# update CHANGELOG.md (move "Unreleased" items under the new version), commit, then:
 git tag -a v0.1.0 -m "Waywatch v0.1.0"
 git push origin v0.1.0
 ```
@@ -186,7 +194,7 @@ The workflow:
 2. builds static binaries for linux/amd64, linux/arm64, windows/amd64,
    darwin/amd64 and darwin/arm64 with `make release`, plus `LICENSE.md`,
    `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`, and attaches them to a GitHub
-   release with generated notes;
+   release with that version's CHANGELOG section as notes;
 3. builds the linux/amd64 and linux/arm64 images and pushes them to
    `ghcr.io/taakoofficial/waywatch` and `ghcr.io/taakoofficial/waywatch-agent`
    with the tags `X.Y.Z`, `X.Y` and `latest`.

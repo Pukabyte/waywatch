@@ -11,7 +11,8 @@ explains how media reaches your viewers (direct play, remux or transcode, and
 why).
 
 > [!WARNING]
-> Waywatch is in early development (pre-alpha). The Jellyfin and Emby adapters
+> Waywatch is in beta. Expect rough edges, and make backups before upgrading.
+> The Jellyfin and Emby adapters
 > have been checked against one version of each server on a local test
 > library; the Plex and Silo adapters only against fixtures built from their
 > published APIs. See [Status](#status).
@@ -64,8 +65,10 @@ why).
 ## Quick start (Docker)
 
 Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
-release (linux/amd64 and linux/arm64). Until the first release is tagged, build
-the image yourself with `make docker` or see [Build from source](#build-from-source).
+release (linux/amd64 and linux/arm64); binaries for Linux, Windows and macOS are
+on the [releases page](https://github.com/TaakoOfficial/waywatch/releases). The
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.1`): the
+`latest` tag only follows final releases.
 
 ```sh
 mkdir -p waywatch/data && cd waywatch

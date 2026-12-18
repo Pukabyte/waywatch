@@ -20,6 +20,8 @@ on:
       - go.sum
       - scripts/third-party-notices.sh
       - scripts/imagesize/**
+      - scripts/release-notes.sh
+      - CHANGELOG.md
 
 permissions:
   contents: read
@@ -48,6 +50,11 @@ jobs:
           cd frontend && pnpm install --frozen-lockfile && pnpm test --run
       - name: build release archives
         run: make release VERSION="$VERSION"
+      - name: release notes for the newest CHANGELOG version
+        run: |
+          v=$(grep -m1 -oE '^## \[[0-9][^]]*\]' CHANGELOG.md | tr -d '#[] ')
+          test -n "$v" || { echo "CHANGELOG.md has no released version heading" >&2; exit 1; }
+          { echo "### Release notes for $v (from CHANGELOG.md)"; echo; scripts/release-notes.sh "$v"; } >> "$GITHUB_STEP_SUMMARY"
       - name: check archives
         run: |
           cd dist

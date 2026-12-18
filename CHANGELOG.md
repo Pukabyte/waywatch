@@ -5,6 +5,16 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.1] - 2026-12-18
+
+First public beta. Not yet verified against live servers or real services:
+Plex and Silo (checked only against fixtures built from their published APIs),
+library tracking and account enable/disable, CDN comparison against real CDNs,
+the temperature, swap, network and container alerts on real sensors, and
+performance on Linux. The Jellyfin and Emby adapters were checked against
+Jellyfin 12.4.0 and Emby 4.10.3.0. Please report problems with the issue
+templates.
+
 ### Added
 - Backend foundation: configuration, SQLite with WAL and versioned migrations, AES-GCM credential encryption, Argon2id passwords.
 - Local accounts with roles (admin, operator, viewer), server scoping, scoped API tokens, CSRF protection, login rate limiting, lockout and audit log.

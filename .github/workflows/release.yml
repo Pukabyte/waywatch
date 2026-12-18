@@ -42,6 +42,8 @@ jobs:
           cd frontend && pnpm install --frozen-lockfile && pnpm test --run
       - name: build release archives
         run: make release VERSION="$GITHUB_REF_NAME"
+      - name: release notes from CHANGELOG.md
+        run: scripts/release-notes.sh "${GITHUB_REF_NAME#v}" > release-notes.md
       - name: publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -49,7 +51,7 @@ jobs:
           flags=()
           case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag --generate-notes --title "Waywatch $GITHUB_REF_NAME" "${flags[@]}"
+            --verify-tag --notes-file release-notes.md --title "Waywatch $GITHUB_REF_NAME" "${flags[@]}"
 
   image:
     runs-on: ubuntu-latest

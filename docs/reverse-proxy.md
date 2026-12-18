@@ -146,7 +146,7 @@ Waywatch settings as for nginx.
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:latest
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.1
     restart: unless-stopped
     volumes:
       - ./data:/data
