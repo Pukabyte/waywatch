@@ -63,6 +63,64 @@ func TestClassifyCacheAndVerdict(t *testing.T) {
 	}
 }
 
+// TestLiveCDNHeaders replays response headers recorded from public CDNs on
+// 2026-12-18 (see docs/research/live-verification.md).
+func TestLiveCDNHeaders(t *testing.T) {
+	for _, c := range []struct {
+		name               string
+		h                  http.Header
+		provider, pop      string
+		header, cacheClass string
+	}{
+		{"jsDelivr (Cloudflare in front of Fastly)", http.Header{
+			"Cf-Cache-Status": {"HIT"}, "Cf-Ray": {"a6c0344549174184-DFW"}, "X-Cache": {"HIT, HIT"}, "Age": {"2133313"},
+			"X-Served-By": {"cache-fra-etou8220022-FRA, cache-dfw-kdfw8210023-DFW"}, "Server": {"cloudflare"},
+		}, "Cloudflare", "DFW", "cf-cache-status", CacheHit},
+		{"cdnjs (Cloudflare)", http.Header{
+			"Cf-Cache-Status": {"HIT"}, "Cf-Ray": {"a6c0344a4a5b69c5-DFW"}, "Age": {"288939"}, "Server": {"cloudflare"},
+		}, "Cloudflare", "DFW", "cf-cache-status", CacheHit},
+		{"python.org (Fastly, own Varnish tiers)", http.Header{
+			"X-Cache": {"MISS, HIT, HIT"}, "X-Cache-Hits": {"0, 2341, 0"}, "Via": {"1.1 varnish, 1.1 varnish, 1.1 varnish"},
+			"X-Served-By": {"cache-iad-kiad7000123-IAD, cache-iad-kiad7000123-IAD, cache-iad-kiad7000123-IAD, cache-iah17279-IAH"},
+		}, "Fastly", "IAH", "x-cache", CacheHit},
+		{"Fastly, newer node name last", http.Header{
+			"X-Cache": {"MISS, MISS"}, "X-Served-By": {"cache-iad-kiad7000123-IAD, cache-dfw-kdfw8210023-DFW"},
+		}, "Fastly", "DFW", "x-cache", CacheMiss},
+		{"raw.githubusercontent.com (Fastly)", http.Header{
+			"X-Cache": {"MISS"}, "X-Served-By": {"cache-iah1720098-IAH"}, "Via": {"1.1 varnish"},
+		}, "Fastly", "IAH", "x-cache", CacheMiss},
+		{"AWS docs (CloudFront)", http.Header{
+			"X-Cache": {"Hit from cloudfront"}, "X-Amz-Cf-Pop": {"DFW59-P6"}, "Age": {"198"},
+			"X-Amz-Cf-Id": {"VJ4egKViccw96MyrbrQE0JbeR4mIL_Sc06k9SeAdwkutLxV24ahjHA=="},
+			"Via":         {"1.1 313e1f500ddb4ef72e89d0ae9eb17a5e.cloudfront.net (CloudFront)"},
+		}, "Amazon CloudFront", "DFW59-P6", "x-cache", CacheHit},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cdn := DetectCDN(pickHeaders(c.h))
+			if cdn == nil || cdn.Provider != c.provider || cdn.POP != c.pop {
+				t.Fatalf("DetectCDN = %+v, want %s %s", cdn, c.provider, c.pop)
+			}
+			p := &Probe{}
+			probeCache(p, c.h)
+			if p.CacheHeader != c.header || p.CacheClass != c.cacheClass {
+				t.Fatalf("probeCache = %s %s, want %s %s", p.CacheHeader, p.CacheClass, c.header, c.cacheClass)
+			}
+		})
+	}
+	// A mixed list without Fastly headers stays unclassified, and so does a
+	// Fastly list with a value Fastly does not document.
+	p := &Probe{}
+	probeCache(p, http.Header{"X-Cache": {"MISS, HIT"}})
+	if p.CacheClass != CacheOther {
+		t.Fatalf("non-Fastly mixed list: %s", p.CacheClass)
+	}
+	p = &Probe{}
+	probeCache(p, http.Header{"X-Cache": {"MISS, PASS"}, "X-Served-By": {"cache-iah17279-IAH"}})
+	if p.CacheClass != CacheOther {
+		t.Fatalf("undocumented Fastly value: %s", p.CacheClass)
+	}
+}
+
 // testServer serves a test file. cdn adds Cloudflare-style headers: the
 // first cache probe (bytes=0-65535) is a MISS, later ones are HITs. Request times
 // are recorded with atomics (the comparison must never overlap endpoints).

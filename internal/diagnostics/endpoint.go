@@ -260,8 +260,10 @@ func pickHeaders(h http.Header) map[string]string {
 }
 
 var (
-	cfPOP     = regexp.MustCompile(`-([A-Z]{3})$`)
-	fastlyPOP = regexp.MustCompile(`^cache-[a-z0-9]+-([A-Z]{3,4})$`)
+	cfPOP = regexp.MustCompile(`-([A-Z]{3})$`)
+	// Fastly node names come as cache-iah1720089-IAH and, on newer nodes,
+	// cache-dfw-kdfw8210023-DFW (both seen live in 2026-12).
+	fastlyPOP = regexp.MustCompile(`^cache-[a-z0-9-]+-([A-Z]{3,4})$`)
 )
 
 // DetectCDN names a CDN only when a response header identifies one.
@@ -412,11 +414,44 @@ func probeCache(p *Probe, h http.Header) {
 	p.CacheStatus, p.CacheHeader = cacheStatus(h)
 	p.Age = truncateStr(h.Get("Age"), 20)
 	p.CacheClass = ClassifyCache(p.CacheStatus)
+	if p.CacheClass == CacheOther && p.CacheHeader == "x-cache" && fastlyResponse(h) {
+		p.CacheClass = classifyFastlyList(p.CacheStatus)
+	}
 	if p.CacheStatus == "" {
 		if n, err := strconv.ParseInt(strings.TrimSpace(p.Age), 10, 64); err == nil && n > 0 {
 			p.CacheClass, p.CacheHeader = CacheHit, "age"
 		}
 	}
+}
+
+// fastlyResponse reports whether a response came through Fastly, by the
+// headers Fastly documents (X-Served-By node names, X-Fastly-Request-ID).
+func fastlyResponse(h http.Header) bool {
+	return strings.HasPrefix(strings.TrimSpace(h.Get("X-Served-By")), "cache-") || h.Get("X-Fastly-Request-ID") != ""
+}
+
+// classifyFastlyList classifies a Fastly X-Cache list with several entries
+// (shielding, or a site's own Varnish tiers in front of Fastly). Fastly
+// documents that "any entries in this header except MISS indicate that the
+// request was satisfied from cache" (except after a VCL restart) and lists
+// "HIT, MISS" and "MISS, HIT" as properly cached objects. So a list of only
+// HIT and MISS entries is a hit when any entry is HIT; anything else stays
+// unclassified.
+func classifyFastlyList(v string) string {
+	hit := false
+	for _, part := range strings.Split(v, ",") {
+		switch strings.ToUpper(strings.TrimSpace(part)) {
+		case "HIT":
+			hit = true
+		case "MISS":
+		default:
+			return CacheOther
+		}
+	}
+	if hit {
+		return CacheHit
+	}
+	return CacheMiss
 }
 
 // Cache verdicts for two identical requests.
