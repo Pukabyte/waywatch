@@ -363,7 +363,7 @@ func isInfraCondition(k ConditionKind) bool {
 	case CondHostCPU, CondHostMemory, CondHostGPU, CondDiskSpace, CondProbeFailures:
 		return true
 	}
-	return false
+	return slices.Contains(moreInfraConditions, k)
 }
 
 func (e *Engine) usesInfra() bool {

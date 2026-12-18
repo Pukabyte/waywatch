@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/TaakoOfficial/waywatch/internal/alertstate"
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
@@ -107,6 +108,9 @@ type Engine struct {
 	infraAt    time.Time
 
 	infra InfraSource // set by UseInfra before Start
+
+	state *alertstate.Store // persistent cooldowns and episodes (persist.go)
+	batch alertstate.Batch
 }
 
 // New creates an engine. Call Start to run it.
@@ -115,7 +119,8 @@ func New(db *database.DB, hub *events.Hub, live LiveSource, srv ServerSource, n 
 	e := &Engine{Store: NewStore(db), db: db, hub: hub, live: live, servers: srv, notifier: n, authz: authz, log: log, opts: opts,
 		now: time.Now, jobs: make(chan *actionJob, opts.ActionQueue), snaps: map[int64]*sessions.ServerSnapshot{},
 		srv: map[int64]*ServerState{}, transcoded: map[string]Session{}, eps: newTracker(),
-		hosts: map[int64]*HostState{}, probes: map[int64]*ProbeState{}}
+		hosts: map[int64]*HostState{}, probes: map[int64]*ProbeState{}, state: alertstate.New(db, alertstate.Rules)}
+	e.eps.batch = &e.batch
 	empty := []*Rule{}
 	e.rules.Store(&empty)
 	e.settings.Store(&Settings{})
@@ -146,6 +151,9 @@ func (e *Engine) Settings() Settings { return *e.settings.Load() }
 // worker until ctx ends. Call Wait afterwards.
 func (e *Engine) Start(ctx context.Context) error {
 	if err := e.Reload(ctx); err != nil {
+		return err
+	}
+	if err := e.restoreState(ctx); err != nil {
 		return err
 	}
 	e.refreshServers(ctx)
@@ -181,6 +189,7 @@ func (e *Engine) loop(ctx context.Context, sub *events.Subscription) {
 	defer tick.Stop()
 	prune := time.NewTicker(e.opts.PruneInterval)
 	defer prune.Stop()
+	defer e.checkpointState(context.WithoutCancel(ctx))
 	for {
 		select {
 		case <-ctx.Done():
@@ -197,6 +206,7 @@ func (e *Engine) loop(ctx context.Context, sub *events.Subscription) {
 			if err := e.Store.prune(ctx); err != nil && ctx.Err() == nil {
 				e.log.Warn("rules: prune activity log", "err", err)
 			}
+			e.pruneState(ctx)
 		}
 	}
 }
@@ -226,7 +236,9 @@ func (e *Engine) handle(ctx context.Context, ev events.Event) {
 
 func (e *Engine) observeStatus(id int64, status string, at time.Time) {
 	st := e.srv[id]
-	if st == nil || status == "" {
+	if st == nil || status == "" || (status == "degraded" && st.Status == "offline") {
+		// One failed poll after a restart of Waywatch reports "degraded":
+		// only a successful poll ends an outage.
 		return
 	}
 	if status == "offline" && st.Status != "offline" {
@@ -263,12 +275,19 @@ func buildServerStates(list []*servers.Server, prev map[int64]*ServerState) map[
 			continue
 		}
 		st := &ServerState{ID: sv.ID, Name: sv.Name, Provider: string(sv.Provider), Status: sv.Status, Caps: sv.Capabilities}
-		if sv.Status == "offline" {
+		var was *ServerState
+		if prev != nil {
+			was = prev[sv.ID]
+		}
+		if sv.Status == "degraded" && was != nil && was.Status == "offline" {
+			st.Status = "offline" // the outage continues until a successful poll
+		}
+		if st.Status == "offline" {
 			switch {
+			case was != nil && was.Status == "offline" && !was.OfflineSince.IsZero():
+				st.OfflineSince = was.OfflineSince
 			case sv.StatusChangedAt != nil:
 				st.OfflineSince = time.UnixMilli(*sv.StatusChangedAt)
-			case prev != nil && prev[sv.ID] != nil && !prev[sv.ID].OfflineSince.IsZero():
-				st.OfflineSince = prev[sv.ID].OfflineSince
 			}
 		}
 		out[sv.ID] = st
@@ -407,6 +426,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 		}
 	}
 	e.eps.retain(rules, now)
+	e.flushState(ctx)
 }
 
 // authorityFor resolves the account that enabled enforcement for r.
