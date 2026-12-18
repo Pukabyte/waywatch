@@ -5,7 +5,7 @@
 
 export type Timestamp = number | string;
 
-export type ProviderKind = 'emby' | 'jellyfin' | 'silo';
+export type ProviderKind = 'emby' | 'jellyfin' | 'plex' | 'silo';
 export type PlayMethod = 'direct_play' | 'direct_stream' | 'transcode' | 'unknown';
 export type PlayState = 'playing' | 'paused' | 'unknown';
 export type ItemType =

@@ -6,7 +6,7 @@ itself can use (`providers.Effective`). Anything that is not available is shown
 as unavailable with a reason. The **Servers** page shows the live result for
 each server, and that result outranks this document.
 
-This table summarizes what the adapters in `internal/providers/{jellyfin,emby,silo}`
+This table summarizes what the adapters in `internal/providers/{jellyfin,emby,plex,silo}`
 report. It reflects the code, not tests against live servers.
 
 > [!warning] Unverified
@@ -19,26 +19,26 @@ plugin. **Scope** = depends on the API key's scope or admin rights (detected).
 **Version** = depends on the server version (detected). **No** = not offered by
 the server API. **Not yet** = the server offers it, but no Waywatch feature uses it yet.
 
-| Capability | Jellyfin (10.11+) | Emby (4.8.0.80+) | Silo (`/api/v2`) |
-|---|---|---|---|
-| Live sessions | Yes | Yes | Scope: `admin:monitor:read` |
-| Realtime events | Version: 10.11+ (WebSocket) | Yes (WebSocket; API-key access unverified, polling is the fallback) | Scope; lifecycle events only, positions are still polled |
-| Transcode details | Yes | Yes (HDR type and CPU need 4.8.0.80+) | Yes (no dynamic range on live sessions) |
-| Hardware acceleration info | Yes (configured accelerator) | Yes | Version: when the build reports it |
-| Transcode speed | Yes (encoder fps ÷ source fps) | Yes (measured from transcoder progress) | No |
-| Client IP / local vs remote | Yes | Yes | Yes |
-| Stop playback | Yes (the client is asked to stop) | Yes | Scope: `admin:sessions:control` |
-| Send message | Yes (clients with DisplayMessage) | Yes (clients with DisplayMessage) | Scope: `admin:sessions:control` |
-| Users | Yes | Scope: admin key | Scope: `admin:monitor:read` |
-| Libraries and item counts | Yes | Yes | Libraries need an unscoped admin key; no counts |
-| Artwork | Yes | Yes | No (signed, expiring URLs only) |
-| Client buffering state | No | No | No |
-| User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No: no documented endpoint |
-| Server device registry | Not yet | Not yet | Not yet |
-| Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Scope (probed; scheduled reports) |
-| Scheduled tasks | Not yet | Not yet | Not yet |
-| History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
-| Server activity log | Not yet | Not yet | Not yet |
+| Capability | Jellyfin (10.11+) | Emby (4.8.0.80+) | Plex (PMS 1.43.6+ reference) | Silo (`/api/v2`) |
+|---|---|---|---|---|
+| Live sessions | Yes | Yes | Scope: owner's token | Scope: `admin:monitor:read` |
+| Realtime events | Version: 10.11+ (WebSocket) | Yes (WebSocket; API-key access unverified, polling is the fallback) | Yes (WebSocket wakes the poller; message format community-documented; off when the server disables its event stream) | Scope; lifecycle events only, positions are still polled |
+| Transcode details | Yes | Yes (HDR type and CPU need 4.8.0.80+) | Yes (per-stream decisions; no transcode reasons) | Yes (no dynamic range on live sessions) |
+| Hardware acceleration info | Yes (configured accelerator) | Yes | Yes (engine names from community-documented fields) | Version: when the build reports it |
+| Transcode speed | Yes (encoder fps ÷ source fps) | Yes (measured from transcoder progress) | Yes (reported by Plex; community-documented field) | No |
+| Client IP / local vs remote | Yes | Yes | Yes (Plex's lan/wan location) | Yes |
+| Stop playback | Yes (the client is asked to stop) | Yes | Scope: owner's token; unavailable when the server reports no Plex Pass | Scope: `admin:sessions:control` |
+| Send message | Yes (clients with DisplayMessage) | Yes (clients with DisplayMessage) | No | Scope: `admin:sessions:control` |
+| Users | Yes | Scope: admin key | No (users are recorded from sessions) | Scope: `admin:monitor:read` |
+| Libraries and item counts | Yes | Yes | Yes | Libraries need an unscoped admin key; no counts |
+| Artwork | Yes | Yes | Yes (artwork stored on the server) | No (signed, expiring URLs only) |
+| Client buffering state | No | No | No (Plex's `buffering` player state is treated as playing) | No |
+| User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No (managed on plex.tv) | No: no documented endpoint |
+| Server device registry | Not yet | Not yet | No documented endpoint | Not yet |
+| Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
+| Scheduled tasks | Not yet | Not yet | Not yet | Not yet |
+| History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Yes (views only; full history from Tautulli; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
+| Server activity log | Not yet | Not yet | No | Not yet |
 
 ## Notes
 
@@ -53,5 +53,15 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
   proxy's address.
 - **Silo positions** are reported at Silo's own progress cadence and are never
   extrapolated. See [metrics.md](metrics.md#timestamped-position-reports).
+- **Plex tokens.** Waywatch needs the server owner's `X-Plex-Token`. A shared
+  user's token is refused for sessions, terminating sessions and the full
+  history (Plex documents these endpoints as admin-only), and the affected
+  features are shown as unavailable. See
+  [installation.md](installation.md#adding-a-plex-server).
+- **Plex fields from community clients.** Plex's API reference does not
+  describe the `TranscodeSession` element on live sessions or the WebSocket
+  message format. Waywatch reads them as documented by community client
+  libraries and labels the resulting values in
+  [research/plex-api.md](research/plex-api.md).
 - **Devices page.** The Devices page lists the client devices Waywatch has seen
   in playback. It does not read the server's own device registry.

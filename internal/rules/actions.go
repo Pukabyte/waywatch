@@ -65,6 +65,8 @@ func providerName(p string) string {
 		return "Jellyfin"
 	case "silo":
 		return "Silo"
+	case "plex":
+		return "Plex"
 	}
 	if p == "" {
 		return "This server"

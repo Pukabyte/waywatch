@@ -74,7 +74,7 @@ administrator, so their number is small) and a few closed sets:
 
 | Label | Values |
 |---|---|
-| `server_id`, `server_name`, `provider` | One set per configured server. `provider` is `emby`, `jellyfin` or `silo`. |
+| `server_id`, `server_name`, `provider` | One set per configured server. `provider` is `emby`, `jellyfin`, `plex` or `silo`. |
 | `state` | `playing`, `paused`, `unknown` |
 | `method` | `direct_play`, `direct_stream`, `transcode`, `unknown` |
 | `library_kind` | `movies`, `tvshows`, `music`, `books`, `mixed`, `other` |

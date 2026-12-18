@@ -23,12 +23,13 @@ const (
 	KindJellystat         Kind = "jellystat"
 	KindPlaybackReporting Kind = "playback_reporting_tsv"
 	KindGenericCSV        Kind = "generic_csv"
+	KindTautulli          Kind = "tautulli"
 	KindServerPull        Kind = "server_pull"
 )
 
 // fileKinds are the kinds that are uploaded as a file.
 var fileKinds = map[Kind]bool{
-	KindWaywatchJSON: true, KindWaywatchCSV: true, KindJellystat: true, KindPlaybackReporting: true, KindGenericCSV: true,
+	KindWaywatchJSON: true, KindWaywatchCSV: true, KindJellystat: true, KindPlaybackReporting: true, KindGenericCSV: true, KindTautulli: true,
 }
 
 // SourceInfo describes a supported source for the wizard.
@@ -57,11 +58,11 @@ type Unsupported struct {
 // Sources lists the supported sources in wizard order.
 var Sources = []SourceInfo{
 	{
-		Kind: KindServerPull, Name: "Media server (Playback Reporting or Silo history)",
-		Description:   "Read past plays directly from a configured server: the Playback Reporting plugin on Jellyfin or Emby, or Silo's own playback history.",
+		Kind: KindServerPull, Name: "Media server (Playback Reporting, Silo or Plex history)",
+		Description:   "Read past plays directly from a configured server: the Playback Reporting plugin on Jellyfin or Emby, Silo's own playback history, or Plex's watch history.",
 		NeedsTimeZone: true,
-		Records:       "Playback Reporting: user, item, client, device, method and play time (Emby also pauses, client address and transcode reasons). Silo: full play records.",
-		Verification:  "Implemented from the plugins' and Silo's source code and tested against fixtures; not yet verified against live servers.",
+		Records:       "Playback Reporting: user, item, client, device, method and play time (Emby also pauses, client address and transcode reasons). Silo: full play records. Plex: only which account watched which item and when it was marked watched (no play time, method or client).",
+		Verification:  "Implemented from the plugins' and Silo's source code and Plex's API reference, and tested against fixtures; not yet verified against live servers.",
 	},
 	{
 		Kind: KindPlaybackReporting, Name: "Playback Reporting backup (TSV)", Upload: true, Extensions: []string{".tsv", ".txt"},
@@ -75,6 +76,12 @@ var Sources = []SourceInfo{
 		Description:  "A Jellystat v1 backup: backup_*.jsonl (1.1.12 and later) or the older single .json file. Only the playback activity table is imported.",
 		Records:      "User, item, client, device, method, play time, end time and, when present, position, stream details and client address. Start times are derived.",
 		Verification: "Implemented from Jellystat's backup writer and restore code; tested against synthesized files.",
+	},
+	{
+		Kind: KindTautulli, Name: "Tautulli history (Plex)", Upload: true, Extensions: []string{".json"},
+		Description:  "The JSON response of Tautulli's get_history API command, saved to a file (see the import guide for the exact request). Imports into a Plex server.",
+		Records:      "User, item (with show, season and episode or artist), start and stop, played and paused time, method, player, product, client address, completion and watched status.",
+		Verification: "Implemented from Tautulli's API reference; tested against synthesized files.",
 	},
 	{
 		Kind: KindWaywatchJSON, Name: "Waywatch export (JSON)", Upload: true, Extensions: []string{".json"},
@@ -99,7 +106,7 @@ var Sources = []SourceInfo{
 // NotSupported lists sources from the product scope that Waywatch does not
 // import, with the reason.
 var NotSupported = []Unsupported{
-	{Name: "Tautulli", Reason: "Tautulli monitors Plex only. Its plays refer to Plex users and items, which do not exist on Emby, Jellyfin or Silo, so they cannot be mapped."},
+	{Name: "Tautulli database backups", Reason: "Only Tautulli's documented get_history API output is read; its SQLite database file is not imported."},
 	{Name: "EmbyStat", Reason: "EmbyStat has no export or backup format and does not record individual plays; it only mirrors play counts the server already has."},
 	{Name: "Tracearr", Reason: "Tracearr has no documented export format; its backups are PostgreSQL dumps that only Tracearr can restore."},
 	{Name: "Jellystat v2 backups", Reason: "Jellystat v2's own backup format is undocumented. Jellystat v1 backups are supported."},

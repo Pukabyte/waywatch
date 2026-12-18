@@ -231,6 +231,8 @@ Importer notes:
 - Codec and bitrate are **not** in `get_history`; Tracearr fetches them per row as a separate slow pass (`get_stream_data`, **unverified command name**). The direct DB import has them all.
 - Plays whose `rating_key` changed (re-added items) need guid-based relinking. The Tracearr docs describe exactly this ("Link Imported Plex History", docs `getting-started/import`).
 
+**Waywatch's importer** (`internal/imports/tautulli.go`, [imports.md](../imports.md#tautulli)) reads this `get_history` JSON response, saved to a file, row by row. It does not rebuild groups: it asks for `grouping=0` in the documented request and reports grouped rows it finds. The `tautulli.db` import is not implemented. The current API reference is at https://docs.tautulli.com/api-reference#get_history (the `X-Api-Key` header is accepted from Tautulli 2.18.0).
+
 **Export features that are *not* history:** `export_metadata` (webserve.py L7498+) exports library, collection, or playlist *metadata* as `csv`, `json`, `xml`, or `m3u`. The web history page has no export button (grep of `history.html`). **Conclusion:** for history, read the SQLite DB (`download_database` or file copy) or page through `get_history`.
 
 ---

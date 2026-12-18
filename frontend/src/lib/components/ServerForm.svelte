@@ -56,6 +56,11 @@
 			'Go to Advanced → API Keys → New API Key.',
 			'Name the app "Waywatch", save, and paste the key here.'
 		],
+		plex: [
+			'Sign in to Plex Web as the server owner, open any library item and choose Get Info → View XML.',
+			'The address of the page that opens ends in X-Plex-Token=…; copy the value after the equals sign.',
+			'Paste it here. Tokens shown this way can be temporary; if Waywatch later reports the token rejected, paste a new one.'
+		],
 		silo: [
 			'Open Silo admin settings and create an API key.',
 			'Grant the admin:monitor:read scope (required).',
@@ -169,8 +174,8 @@
 				<span class="text-subtle">· The platform of an existing server cannot be changed.</span>
 			</p>
 		{:else}
-			<div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-				{#each [['', 'Auto-detect'], ['emby', 'Emby'], ['jellyfin', 'Jellyfin'], ['silo', 'Silo']] as [value, label] (value)}
+			<div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+				{#each [['', 'Auto-detect'], ['emby', 'Emby'], ['jellyfin', 'Jellyfin'], ['plex', 'Plex'], ['silo', 'Silo']] as [value, label] (value)}
 					<label
 						class="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors {provider === value
 							? 'border-accent bg-accent-soft text-fg'
@@ -197,7 +202,7 @@
 				inputmode="url"
 				autocomplete="off"
 				spellcheck="false"
-				placeholder="http://192.168.1.20:8096"
+				placeholder={effectiveProvider === 'plex' ? 'http://192.168.1.20:32400' : 'http://192.168.1.20:8096'}
 				bind:value={url}
 				aria-invalid={fieldErrors.url ? 'true' : undefined}
 				aria-describedby="url-{uid}-help"
@@ -208,7 +213,7 @@
 		</div>
 
 		<div class="sm:col-span-2">
-			<label class="label" for="key-{uid}">API key</label>
+			<label class="label" for="key-{uid}">{effectiveProvider === 'plex' ? 'Plex token (X-Plex-Token)' : 'API key'}</label>
 			<div class="flex gap-2">
 				<input
 					id="key-{uid}"
@@ -234,7 +239,7 @@
 			</p>
 			{#if effectiveProvider}
 				<details class="mt-2 rounded-md border border-line bg-raised px-3 py-2 text-sm">
-					<summary class="cursor-pointer text-muted">How to create a {providerLabel(effectiveProvider)} API key</summary>
+					<summary class="cursor-pointer text-muted">{effectiveProvider === 'plex' ? 'How to find your Plex token' : `How to create a ${providerLabel(effectiveProvider)} API key`}</summary>
 					<ol class="mt-2 list-decimal space-y-1 pl-5 text-muted">
 						{#each KEY_HELP[effectiveProvider] as step, i (i)}<li>{step}</li>{/each}
 					</ol>

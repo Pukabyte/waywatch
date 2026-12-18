@@ -147,7 +147,11 @@ func loadMigrations() ([]migration, error) {
 }
 
 // Migrate applies every pending migration, each in its own transaction.
-func Migrate(ctx context.Context, db *sql.DB) error {
+func Migrate(ctx context.Context, db *sql.DB) error { return migrateTo(ctx, db, 0) }
+
+// migrateTo applies pending migrations up to and including version max (0
+// means all).
+func migrateTo(ctx context.Context, db *sql.DB, max int) error {
 	if _, err := db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at INTEGER NOT NULL)`); err != nil {
 		return fmt.Errorf("create schema_migrations: %w", err)
@@ -167,22 +171,64 @@ func Migrate(ctx context.Context, db *sql.DB) error {
 		if m.version <= current {
 			continue
 		}
-		tx, err := db.BeginTx(ctx, nil)
-		if err != nil {
+		if max > 0 && m.version > max {
+			break
+		}
+		if err := apply(ctx, db, m); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, m.sql); err != nil {
-			_ = tx.Rollback()
-			return fmt.Errorf("migration %s: %w", m.name, err)
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)`,
-			m.version, m.name, time.Now().UnixMilli()); err != nil {
-			_ = tx.Rollback()
+	}
+	return nil
+}
+
+// apply runs one migration in a transaction on a dedicated connection. A
+// migration that names a procedure (see procedures.go) runs that Go code
+// with foreign key enforcement switched off for the duration, as SQLite's
+// table rebuild procedure requires; foreign keys are checked before commit
+// and switched back on afterwards.
+func apply(ctx context.Context, db *sql.DB, m migration) (err error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	proc, hasProc, err := procedureOf(m)
+	if err != nil {
+		return err
+	}
+	if hasProc {
+		if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
 			return err
 		}
-		if err := tx.Commit(); err != nil {
-			return fmt.Errorf("migration %s: %w", m.name, err)
+		defer func() {
+			if _, ferr := conn.ExecContext(context.WithoutCancel(ctx), `PRAGMA foreign_keys=ON`); ferr != nil && err == nil {
+				err = ferr
+			}
+		}()
+	}
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if hasProc {
+		err = proc(ctx, tx)
+		if err == nil {
+			err = foreignKeyCheck(ctx, tx)
 		}
+	} else {
+		_, err = tx.ExecContext(ctx, m.sql)
+	}
+	if err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("migration %s: %w", m.name, err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)`,
+		m.version, m.name, time.Now().UnixMilli()); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("migration %s: %w", m.name, err)
 	}
 	return nil
 }

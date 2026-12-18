@@ -162,7 +162,7 @@ func (s *Service) validateOptions(kind Kind, provider providers.Kind, opt *Optio
 	if _, err := location(opt.TimeZone); err != nil {
 		return err
 	}
-	needsTZ := kind == KindPlaybackReporting || (kind == KindServerPull && provider != providers.KindSilo) ||
+	needsTZ := kind == KindPlaybackReporting || (kind == KindServerPull && provider != providers.KindSilo && provider != providers.KindPlex) ||
 		(kind == KindGenericCSV && opt.CSV != nil && opt.CSV.TimeFormat == "local")
 	if needsTZ && opt.TimeZone == "" {
 		return inputErr("Choose the time zone of the media server host: this source stores local times without a time zone.")
@@ -304,7 +304,11 @@ func (s *Service) pull(ctx context.Context, j *job, imp *Import, opt Options, lo
 	if opt.Since > 0 {
 		o.Since = time.UnixMilli(opt.Since)
 	}
-	if srv.Provider != providers.KindSilo {
+	switch srv.Provider {
+	case providers.KindSilo:
+	case providers.KindPlex:
+		st.note("Plex's history records only when an item was marked watched. Each entry is imported as a completed play starting at that time, with no watched time, stop time, play method or client.")
+	default:
 		st.note("Playback Reporting records when it first saw a play (Jellyfin: about 20 seconds after the start). Jellyfin's table has no stop time or pauses; those are imported as unknown.")
 	}
 	return prov.ImportHistory(ctx, o, func(h providers.HistoricalPlay) error {

@@ -1,0 +1,6 @@
+{"MediaContainer":{"size":4,"allowSync":false,"title1":"Plex Library","Directory":[
+ {"allowSync":true,"key":"1","type":"movie","title":"Films","agent":"tv.plex.agents.movie","scanner":"Plex Movie","language":"en-US","refreshing":false,"hidden":false,"Location":[{"id":1,"path":"/media/films"}]},
+ {"allowSync":true,"key":"2","type":"show","title":"Series","refreshing":false,"Location":[{"id":2,"path":"/media/series"}]},
+ {"allowSync":true,"key":3,"type":"artist","title":"Music","Location":[{"id":3,"path":"/media/music"}]},
+ {"allowSync":false,"key":"4","type":"photo","title":"Photos","Location":[{"id":4,"path":"/media/photos"}]}
+]}}

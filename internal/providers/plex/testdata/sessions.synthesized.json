@@ -1,0 +1,37 @@
+{"MediaContainer":{"size":4,"Metadata":[
+ {"ratingKey":"3001","key":"/library/metadata/3001","type":"movie","title":"Quiet Orbit","year":2024,"duration":6000000,"viewOffset":120000,"librarySectionID":"1","thumb":"/library/metadata/3001/thumb/1765000000","sessionKey":"11",
+  "Media":[{"id":"5001","container":"mkv","videoCodec":"h264","audioCodec":"aac","audioChannels":2,"bitrate":9000,"width":1920,"height":1080,"selected":true,
+   "Part":[{"id":"5002","container":"mkv","decision":"directplay","selected":true,"Stream":[
+    {"streamType":1,"codec":"h264","bitrate":8700,"width":1920,"height":1080,"frameRate":24,"colorTrc":"bt709","location":"direct"},
+    {"streamType":2,"codec":"aac","channels":2,"bitrate":256,"selected":true,"location":"direct"}]}]}],
+  "User":{"id":"1","thumb":"https://plex.tv/users/abc/avatar","title":"owner"},
+  "Player":{"address":"192.168.1.40","machineIdentifier":"client-livingroom","model":"Gecko","platform":"macos","platformVersion":"14.4","product":"Plex HTPC for Mac","remotePublicAddress":"203.0.113.9","state":"playing","title":"Living Room","vendor":"Plex","version":"1.58.0.106-d213ced1","local":true,"relayed":false,"secure":true,"userID":1},
+  "Session":{"id":"sess-direct-1","bandwidth":9500,"location":"lan"}},
+
+ {"ratingKey":"4001","key":"/library/metadata/4001","type":"episode","title":"The Long Night","grandparentTitle":"Harbour Lights","grandparentRatingKey":"3980","parentRatingKey":"3990","index":"3","parentIndex":"2","year":2025,"duration":2700000,"viewOffset":"600000","librarySectionID":"2","sessionKey":"12",
+  "Media":[{"id":"221632","container":"mpegts","videoCodec":"h264","audioCodec":"aac","audioChannels":2,"bitrate":4000,"width":1280,"height":720,"selected":"1",
+   "Part":[{"id":"221638","container":"mpegts","decision":"transcode","selected":true,"Stream":[
+    {"streamType":1,"codec":"h264","bitrate":3800,"width":1280,"height":720,"frameRate":23.976,"decision":"transcode","location":"segments-video"},
+    {"streamType":2,"codec":"aac","channels":2,"bitrate":192,"decision":"transcode","location":"segments-audio","selected":true},
+    {"streamType":3,"codec":"pgs","decision":"burn","selected":true}]}]}],
+  "User":{"id":"8008135","title":"viewer-one"},
+  "Player":{"address":"198.51.100.20","machineIdentifier":"client-phone","platform":"Android","product":"Plex for Android (Mobile)","state":"buffering","title":"Pixel","version":"10.1.0","local":false,"relayed":false,"secure":true,"userID":8008135},
+  "Session":{"id":"sess-transcode-2","bandwidth":4200,"location":"wan"},
+  "TranscodeSession":{"key":"/transcode/sessions/abc","throttled":false,"complete":false,"progress":12.5,"speed":2.4,"context":"streaming","sourceVideoCodec":"hevc","sourceAudioCodec":"eac3","protocol":"hls","transcodeHwRequested":true,"transcodeHwFullPipeline":false,"videoDecision":"transcode","audioDecision":"transcode","subtitleDecision":"burn","transcodeHwDecoding":"vaapi","transcodeHwEncoding":"qsv","container":"mpegts","videoCodec":"h264","audioCodec":"aac","width":1280,"height":720}},
+
+ {"ratingKey":"7001","key":"/library/metadata/7001","type":"track","title":"Low Tide","parentTitle":"Coastline","grandparentTitle":"The Gulls","parentRatingKey":"7000","grandparentRatingKey":"6900","index":4,"parentIndex":1,"duration":240000,"viewOffset":30000,"librarySectionID":3,
+  "Media":[{"id":"8001","container":"flac","audioCodec":"flac","audioChannels":2,"bitrate":1000,"Part":[{"id":"8002","decision":"directplay","Stream":[{"streamType":2,"codec":"flac","channels":2,"bitrate":1000}]}]}],
+  "User":{"id":8008135,"title":"viewer-one"},
+  "Player":{"address":"192.168.1.50","machineIdentifier":"client-amp","product":"Plexamp","state":"paused","title":"Kitchen","version":"4.11.0","local":"1"},
+  "Session":{"id":"sess-music-3","bandwidth":1100,"location":"lan"}},
+
+ {"ratingKey":"3002","key":"/library/metadata/3002","type":"movie","title":"Broken Row","duration":5400000,"viewOffset":0,
+  "Media":[{"id":"5101","container":"mp4","videoCodec":"h264","audioCodec":"aac","width":1920,"height":1080,"bitrate":7000,"selected":true,
+   "Part":[{"id":"5102","container":"mp4","decision":"transcode","selected":true,"Stream":[
+    {"streamType":1,"codec":"h264","width":1920,"height":1080,"decision":"copy","location":"segments-video"},
+    {"streamType":2,"codec":"aac","channels":2,"decision":"copy","location":"segments-audio"}]}]}],
+  "User":{"id":"8008136","title":"viewer-two"},
+  "Player":{"address":"10.8.0.5","machineIdentifier":"client-tv","product":"Plex for LG","state":"playing","title":"Bedroom TV","version":"9.0"},
+  "Session":{"id":"sess-copy-4","bandwidth":7200},
+  "TranscodeSession":{"key":"/transcode/sessions/def","speed":"18.5","progress":40,"videoDecision":"copy","audioDecision":"copy","sourceVideoCodec":"h264","sourceAudioCodec":"aac"}}
+]}}

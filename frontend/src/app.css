@@ -32,6 +32,7 @@
 	--ww-info-soft: rgb(90 166 245 / 0.14);
 	--ww-emby: #5cc356;
 	--ww-jellyfin: #b57bdc;
+	--ww-plex: #ef7aa5;
 	--ww-silo: #e0a43a;
 	/* Playback methods (validated categorical slots, dark steps). */
 	--ww-m-dp: #338ced;
@@ -64,6 +65,7 @@
 	--ww-info-soft: rgb(31 111 201 / 0.1);
 	--ww-emby: #2f8a2a;
 	--ww-jellyfin: #8a43b8;
+	--ww-plex: #b8336a;
 	--ww-silo: #a06a00;
 	--ww-m-dp: #257de0;
 	--ww-m-ds: #00a383;
@@ -172,6 +174,7 @@
 	--color-info-soft: var(--ww-info-soft);
 	--color-emby: var(--ww-emby);
 	--color-jellyfin: var(--ww-jellyfin);
+	--color-plex: var(--ww-plex);
 	--color-silo: var(--ww-silo);
 	--color-m-dp: var(--ww-m-dp);
 	--color-m-ds: var(--ww-m-ds);

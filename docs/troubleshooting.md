@@ -121,10 +121,30 @@ to fix.
 | `auth` | *No API key given.* or a 401/403, with *Create a key in Jellyfin: Dashboard > API Keys > +.*, *Create a key in Emby: Settings > Advanced > API Keys > New API Key.* or *Create a key in Silo's admin settings with the admin:monitor:read scope (add admin:sessions:control to stop streams and send messages).* | Create or copy the key again ([installation.md](installation.md#adding-media-servers)). The key must belong to an administrator. |
 | `auth` (Silo) | *Silo rejected the API key. Use a key owned by an administrator account with the admin:monitor:read scope (or an unscoped admin key).* | As stated. |
 | `auth` (Silo) | *The URL answered, but not with Silo's native API. Use Silo's main port (8090 in the default Compose file), not the Jellyfin-compatible port.* | Point Waywatch at Silo's native port. |
+| `auth` (Plex) | *Plex rejected the token. Tokens copied from Plex Web can be temporary, and signing out connected devices revokes them; paste a current token of the server owner.* | Find a current token ([installation.md](installation.md#adding-a-plex-server)) and edit the server. |
+| `auth` (Plex) | *The URL answered, but not like Plex Media Server. Use the server's address and port (32400 by default).* | Point Waywatch at Plex Media Server itself (port 32400 unless you changed it), not at app.plex.tv or a proxy path. |
 
 **Waywatch detects Jellyfin, but the server is Silo**
 You entered Silo's Jellyfin-compatible port. Use the native port (8090 in
 Silo's default Compose file).
+
+**Plex: sessions, stopping streams or history are unavailable with *Requires
+the server owner's token*.** The token belongs to a shared user. Plex
+documents these endpoints as admin-only; use a token of the account that owns
+the server.
+
+**Plex: *Stop* is missing.** Waywatch offers it only when the server reports
+a Plex Pass subscription, because Plex answers *the server does not have the
+feature enabled* otherwise. If the server shows *Plex Media Server is starting
+up or migrating its database (maintenance mode)*, Waywatch retries on its
+own.
+
+**Plex: a `plex.direct` address does not resolve.** `*.plex.direct` names
+point at your server's LAN address. Resolvers with DNS rebinding protection
+(many routers, Pi-hole, pfSense, Unbound) refuse such answers. Allow
+`plex.direct` in the resolver, or use `http://<lan-ip>:32400`. Do not skip TLS
+verification: `plex.direct` certificates are publicly trusted and verify
+normally.
 
 **Self-signed certificates.** Prefer pasting the CA (or the self-signed
 certificate itself) into **Trusted CA certificate (PEM)** over

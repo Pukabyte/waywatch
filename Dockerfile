@@ -30,7 +30,7 @@ RUN mkdir -p /out/data
 # ---- runtime
 FROM gcr.io/distroless/static-debian12:nonroot
 LABEL org.opencontainers.image.title="Waywatch" \
-      org.opencontainers.image.description="Monitoring, analytics and diagnostics for Emby, Jellyfin and Silo media servers" \
+      org.opencontainers.image.description="Monitoring, analytics and diagnostics for Emby, Jellyfin, Plex and Silo media servers" \
       org.opencontainers.image.vendor="Waywatch" \
       org.opencontainers.image.licenses="PolyForm-Noncommercial-1.0.0"
 COPY --from=backend /out/waywatch /usr/local/bin/waywatch

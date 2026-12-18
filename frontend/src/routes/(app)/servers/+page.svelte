@@ -146,7 +146,7 @@
 {:else if servers.length === 0}
 	<div class="card">
 		<Empty icon="servers" title="No servers yet">
-			Add an Emby, Jellyfin or Silo server to start monitoring.
+			Add an Emby, Jellyfin, Plex or Silo server to start monitoring.
 			{#snippet action()}
 				{#if manage}<button type="button" class="btn btn-primary" onclick={() => (addOpen = true)}><Icon name="plus" size={14} /> Add server</button>{/if}
 			{/snippet}

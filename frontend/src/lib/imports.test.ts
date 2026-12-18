@@ -123,6 +123,7 @@ describe('buildMapping', () => {
 describe('display helpers', () => {
 	it('labels kinds and statuses', () => {
 		expect(kindLabel('jellystat')).toBe('Jellystat backup');
+		expect(kindLabel('tautulli')).toBe('Tautulli history');
 		expect(kindLabel('something')).toBe('something');
 		expect(statusInfo('committed').label).toBe('Imported');
 		expect(statusInfo('weird').label).toBe('weird');

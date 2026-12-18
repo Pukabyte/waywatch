@@ -202,6 +202,7 @@ export function methodLabel(m: string | null | undefined): string {
 export const PROVIDER_LABELS: Record<ProviderKind, string> = {
 	emby: 'Emby',
 	jellyfin: 'Jellyfin',
+	plex: 'Plex',
 	silo: 'Silo'
 };
 

@@ -64,8 +64,9 @@ samples, and a timeline. The timeline lines up the play's events
 | `incomplete_observation` | Confirmed | The play was estimated, interrupted or has gaps in observation |
 
 **Transcoder speed.** While a converted play is running, Waywatch samples the
-transcoder state from live session snapshots. Only Jellyfin and Emby report
-it. Each sample records:
+transcoder state from live session snapshots. Only Jellyfin, Emby and Plex
+report it (on Plex the speed and progress fields are documented by community
+clients rather than Plex's API reference). Each sample records:
 
 - the speed;
 - the lead over playback (progress × duration − position);

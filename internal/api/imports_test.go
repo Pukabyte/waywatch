@@ -311,7 +311,7 @@ func TestImportPermissionsAndErrors(t *testing.T) {
 		t.Errorf("upload without CSRF: %d", code)
 	}
 
-	if code := a.sendRaw("POST", "/api/v1/imports/upload?kind=tautulli", "x", nil); code != 400 {
+	if code := a.sendRaw("POST", "/api/v1/imports/upload?kind=tracearr", "x", nil); code != 400 {
 		t.Errorf("unknown kind: %d", code)
 	}
 	// The fake Jellyfin adapter has no history reader.

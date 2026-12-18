@@ -14,7 +14,7 @@ internal/auth           accounts, sessions, CSRF tokens, two-factor, roles, perm
 internal/servers        media server configurations, encrypted credentials, adapter construction
 internal/providers      provider contract, normalized model, capabilities, registry, detection
   httpx/                shared HTTP + error classification for adapters
-  jellyfin/ emby/ silo/ adapters (one package each)
+  jellyfin/ emby/ plex/ silo/ adapters (one package each)
   all/                  registers every adapter
 internal/sessions       state machine (pure), persistence, per-server tracker workers, inventory sync
 internal/analytics      statistics queries and time bucketing
@@ -125,7 +125,8 @@ feature appears in the UI only when the adapter implements the interface
 **and** `DetectCapabilities` reports it available for that server instance.
 
 Detection probes unauthenticated identity endpoints in priority order (Silo
-first, because its Jellyfin-compatibility port imitates Jellyfin).
+first, because its Jellyfin-compatibility port imitates Jellyfin; Plex is
+recognised by `GET /identity`).
 
 ## Security boundaries
 

@@ -1,7 +1,7 @@
 // Package providers defines the contract every media server adapter
 // implements and the normalized data model they translate into.
 //
-// Adapters live in sub-packages (emby, jellyfin, silo). The core never imports
+// Adapters live in sub-packages (emby, jellyfin, plex, silo). The core never imports
 // an adapter directly; it uses the registry package. An adapter implements
 // Provider plus any of the optional interfaces below that its server supports.
 // Optional features are only shown in the UI when both the interface is
@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -25,10 +26,13 @@ const (
 	KindEmby     Kind = "emby"
 	KindJellyfin Kind = "jellyfin"
 	KindSilo     Kind = "silo"
+	KindPlex     Kind = "plex"
 )
 
 // Valid reports whether k is a known kind.
-func (k Kind) Valid() bool { return k == KindEmby || k == KindJellyfin || k == KindSilo }
+func (k Kind) Valid() bool {
+	return k == KindEmby || k == KindJellyfin || k == KindSilo || k == KindPlex
+}
 
 // Credential is the secret material for one server. It is stored encrypted
 // and never serialized to API responses or logs.
@@ -39,8 +43,10 @@ type Credential struct {
 // String hides the secret when a Credential is accidentally logged.
 func (Credential) String() string { return "Credential{redacted}" }
 
-// LogValue keeps the secret out of slog output.
-func (Credential) LogValue() any { return "redacted" }
+// LogValue keeps the secret out of slog output. It must return slog.Value
+// to satisfy slog.LogValuer; otherwise slog's JSON handler marshals the
+// struct, api_key included.
+func (Credential) LogValue() slog.Value { return slog.StringValue("redacted") }
 
 // Config is everything an adapter needs to talk to one server.
 type Config struct {
@@ -52,6 +58,11 @@ type Config struct {
 	ClientName string
 	DeviceID   string
 	Version    string
+}
+
+// LogValue logs a Config without its credential.
+func (c Config) LogValue() slog.Value {
+	return slog.GroupValue(slog.Int64("server_id", c.ServerID), slog.String("base_url", c.BaseURL), slog.String("credential", "redacted"))
 }
 
 // ServerInfo is the identity of a connected server.

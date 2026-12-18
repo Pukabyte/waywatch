@@ -41,6 +41,7 @@ It does not use history that Waywatch stored.
 |---|---|
 | Jellyfin | `GET /Items` sorted by `DateCreated` |
 | Emby | `GET /Items` sorted by `DateCreated` |
+| Plex | `GET /library/all?type=…&sort=addedAt:desc&limit=…`, once each for movies, episodes and tracks |
 | Silo | `GET /api/v2/admin/catalog/items` |
 
 - The section needs the server's **Recently added** capability (see
