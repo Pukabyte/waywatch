@@ -254,6 +254,33 @@ describe('buildRuleInput', () => {
 		expect(r.input.conditions).toEqual({ min_mbps: 12.5 });
 	});
 
+	it('builds CDN conditions with defaults and requires a limit or a percentage', () => {
+		const cdn: TriggerInfo = {
+			...playStarted,
+			id: 'cdn_degraded',
+			conditions: ['cdn_metric', 'cdn_limit', 'cdn_slower_percent', 'consecutive_runs', 'hold_minutes']
+		};
+		const f = newRuleForm('cdn_degraded');
+		f.name = 'CDN';
+		f.channelIds = [1];
+		let r = buildRuleInput(f, cdn, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ cdn_metric: 'throughput', cdn_slower_percent: 25, consecutive_runs: 3 });
+		f.cdnMetric = 'ttfb';
+		f.cdnLimit = '400';
+		f.cdnSlowerPercent = '';
+		f.consecutiveRuns = '5';
+		r = buildRuleInput(f, cdn, false);
+		expect(r.input.conditions).toEqual({ cdn_metric: 'ttfb', cdn_limit: 400, consecutive_runs: 5 });
+		expect(ruleFormFrom({ ...r.input, id: 1, created_at: 0, updated_at: 0 } as unknown as Rule).cdnLimit).toBe('400');
+		f.cdnLimit = '';
+		f.consecutiveRuns = '50';
+		r = buildRuleInput(f, cdn, false);
+		expect(Object.keys(r.errors).sort()).toEqual(['cdn_limit', 'consecutive_runs']);
+		// Not sent for other triggers.
+		expect(buildRuleInput({ ...f, trigger: 'play_started' }, playStarted, false).input.conditions).toEqual({});
+	});
+
 	it('builds infrastructure conditions and round-trips them', () => {
 		const disk: TriggerInfo = {
 			...playStarted,

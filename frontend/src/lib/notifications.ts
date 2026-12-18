@@ -31,7 +31,11 @@ export type ConditionKey =
 	| 'mounts'
 	| 'gpu_metrics'
 	| 'checks'
-	| 'probe_statuses';
+	| 'probe_statuses'
+	| 'cdn_metric'
+	| 'cdn_limit'
+	| 'cdn_slower_percent'
+	| 'consecutive_runs';
 
 export interface TriggerInfo {
 	id: string;
@@ -137,6 +141,10 @@ export interface Conditions {
 	gpu_metrics?: string[];
 	checks?: number[];
 	probe_statuses?: string[];
+	cdn_metric?: string;
+	cdn_limit?: number;
+	cdn_slower_percent?: number;
+	consecutive_runs?: number;
 }
 
 export interface EmbedField {
@@ -574,6 +582,13 @@ export interface RuleForm {
 	/** Empty: every probe check. */
 	checkIds: number[];
 	probeStatuses: string[];
+	/** throughput or ttfb (CDN triggers). */
+	cdnMetric: string;
+	/** Mbit/s below, or ms above; blank is off. */
+	cdnLimit: string;
+	/** Worse than the origin by more than this %; blank is off. */
+	cdnSlowerPercent: string;
+	consecutiveRuns: string;
 	/** Seconds; blank uses the trigger's default. */
 	cooldown: string;
 	escalate: boolean;
@@ -619,6 +634,10 @@ export function newRuleForm(trigger = ''): RuleForm {
 		gpuMetrics: [],
 		checkIds: [],
 		probeStatuses: [],
+		cdnMetric: 'throughput',
+		cdnLimit: '',
+		cdnSlowerPercent: '25',
+		consecutiveRuns: '3',
 		cooldown: '',
 		escalate: false,
 		escalateAfter: '15',
@@ -670,6 +689,10 @@ export function ruleFormFrom(r: Rule): RuleForm {
 		gpuMetrics: [...(c.gpu_metrics ?? [])],
 		checkIds: [...(c.checks ?? [])],
 		probeStatuses: [...(c.probe_statuses ?? [])],
+		cdnMetric: c.cdn_metric || 'throughput',
+		cdnLimit: numText(c.cdn_limit),
+		cdnSlowerPercent: numText(c.cdn_slower_percent),
+		consecutiveRuns: numText(c.consecutive_runs) || '3',
 		cooldown: String(r.cooldown_seconds ?? ''),
 		escalate: r.escalation !== null,
 		escalateAfter: String(r.escalation?.after_minutes ?? 15),
@@ -782,6 +805,25 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	}
 	if (allowed.has('gpu_metrics') && form.gpuMetrics.length) conditions.gpu_metrics = [...form.gpuMetrics];
 	if (allowed.has('probe_statuses') && form.probeStatuses.length) conditions.probe_statuses = [...form.probeStatuses];
+	if (allowed.has('cdn_metric')) {
+		conditions.cdn_metric = form.cdnMetric === 'ttfb' ? 'ttfb' : 'throughput';
+		const num = (key: 'cdn_limit' | 'cdn_slower_percent', text: string, max: number, what: string) => {
+			if (text.trim() === '') return 0;
+			const n = parseNumber(text);
+			if (n === null || n < 0 || n > max) {
+				errors[key] = `Enter ${what} from 0 to ${max}, or leave blank.`;
+				return null;
+			}
+			if (n !== 0) conditions[key] = n;
+			return n;
+		};
+		const limit = num('cdn_limit', form.cdnLimit, 100000, conditions.cdn_metric === 'ttfb' ? 'milliseconds' : 'Mbit/s');
+		const pct = num('cdn_slower_percent', form.cdnSlowerPercent, 1000, 'a percentage');
+		if (limit === 0 && pct === 0) errors.cdn_limit = 'Set an absolute limit, a percentage worse than the origin, or both.';
+		const runs = form.consecutiveRuns.trim() === '' ? 3 : parseIntStrict(form.consecutiveRuns);
+		if (runs === null || runs < 1 || runs > 20) errors.consecutive_runs = 'Enter a whole number from 1 to 20.';
+		else conditions.consecutive_runs = runs;
+	}
 	if (allowed.has('min_mbps')) {
 		const n = parseNumber(form.minMbps);
 		if (form.minMbps.trim() === '') errors.min_mbps = 'Required: enter a threshold in Mbit/s.';
