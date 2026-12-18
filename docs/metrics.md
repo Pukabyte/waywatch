@@ -97,3 +97,32 @@ container overhead and paused buffering. The monitoring agent
 
 Time buckets (hour, day, week starting Monday, month) use the time zone sent by
 the browser (`tz`, an IANA name).
+
+## Library
+
+Library figures come from [library item tracking](library.md). They cover
+only servers that can list library items and have completed at least one
+library sync; the Libraries page names every server whose data is missing or
+incomplete, and why.
+
+| Metric | Definition |
+|---|---|
+| Tracked item | A movie, episode, music track, audiobook or video a library sync listed. Series are stored too, but are not counted as items. |
+| Present | Listed by the latest complete sync, or not yet missing from two complete syncs in a row |
+| Removed | Missing from two complete syncs in a row. The time is when the second of those syncs finished. |
+| Added (date) | The date the server reports the item was added. Items without one use the time a sync first saw them. |
+| Addition (change) | An item id a sync found that was not tracked before, after the server's first complete sync. The first complete sync is the baseline: it records the library as it is and no additions. |
+| Items | Present tracked items, series excluded |
+| Storage | Sum of the file sizes the servers report for present items. Items without a reported size are left out and counted separately. An item with several versions counts the size of all of them. |
+| Growth | For each month, the tracked items added (server date) before the end of the month and not removed by then. Items removed before tracking began are unknown, so past months can be lower than they really were. The Libraries tab also shows the item counts recorded every 6 hours. |
+| Resolution | From the main video stream: 4K (width ≥ 3800 or height ≥ 2000), 1080p (≥ 1900 or ≥ 1000), 720p (≥ 1260 or ≥ 700), 576p, 480p, SD. The same classes as for playback. |
+| Most watched | Present items with the most plays in the range. For series, the plays of their episodes. |
+| Least watched | Present items with at least one play in the range, fewest first |
+| Never watched | Present items with no play in Waywatch's whole history (imports included) that were added at least *N* days ago (default 30). "Never" means "not since the oldest play Waywatch has", which the page shows. A series is never watched when none of its episodes was played. |
+| Popular genres / actors | Plays in the range of tracked items, counted once for each genre (or actor) of the played item. An episode without its own genres or cast uses its series'. |
+| Transcoding frequency | Plays in the range of tracked items, and how many of them had the play method `transcode`, per item and per stored format |
+| Recommendation | An item with at least 3 plays in the range of which at least half were transcoded. The reason is the transcode-reason category the server reported most often for those plays. Recommendations are advice only; Waywatch never changes media. |
+| Duplicate candidate | Two or more present items on one server: movies with the same IMDb, TMDb or TVDb id, movies with the same title (case-insensitive) and year, or episodes with the same series, season and episode number |
+| Coverage | For play-derived figures: plays in the range, and how many belong to a tracked item. Plays of live TV, of items removed before tracking began and of servers that cannot list items are not counted. |
+
+"Plays" means ended plays that started within the range, as everywhere else.

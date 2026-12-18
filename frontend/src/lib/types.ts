@@ -93,6 +93,7 @@ export type Capability =
 	| 'libraries'
 	| 'library_counts'
 	| 'recently_added'
+	| 'library_items'
 	| 'images'
 	| 'scheduled_tasks'
 	| 'activity_log'

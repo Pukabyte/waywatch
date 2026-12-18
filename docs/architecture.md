@@ -18,6 +18,7 @@ internal/providers      provider contract, normalized model, capabilities, regis
   all/                  registers every adapter
 internal/sessions       state machine (pure), persistence, per-server tracker workers, inventory sync
 internal/analytics      statistics queries and time bucketing
+internal/library        per-item library tracking: bounded incremental sync, additions and removals, library analytics (see library.md)
 internal/events         in-process pub/sub (feeds SSE, notifications, rules, incidents, diagnostics)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
 internal/privacy        IP storage and masking settings, selective history deletion, forget user

@@ -36,6 +36,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | User enable/disable | Not yet | Not yet | No verified endpoint |
 | Server device registry | Not yet | Not yet | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Scope (probed; scheduled reports) |
+| Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library; sizes and API-key access unverified) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
 | Scheduled tasks | Not yet | Not yet | Not yet |
 | History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
 | Server activity log | Not yet | Not yet | Not yet |

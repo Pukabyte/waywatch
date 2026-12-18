@@ -1,6 +1,18 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { api } from '#lib/api.ts';
+	import { can } from '#lib/session.svelte.ts';
+	import { incompleteServers, noCompleteData, type StatusResponse } from '#lib/library.ts';
+	import Notice from '#lib/components/Notice.svelte';
+	import SyncPanel from '#lib/components/library/SyncPanel.svelte';
+	import LibraryOverview from '#lib/components/library/LibraryOverview.svelte';
+	import LibraryWatching from '#lib/components/library/LibraryWatching.svelte';
+	import LibraryFormats from '#lib/components/library/LibraryFormats.svelte';
+	import LibraryItems from '#lib/components/library/LibraryItems.svelte';
+	import LibraryChanges from '#lib/components/library/LibraryChanges.svelte';
+	import LibraryDuplicates from '#lib/components/library/LibraryDuplicates.svelte';
 	import { Async } from '#lib/async.svelte.ts';
 	import { scope } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
@@ -13,7 +25,24 @@
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 
+	type TabId = 'libraries' | 'overview' | 'watching' | 'formats' | 'items' | 'changes' | 'duplicates';
+	const TABS: { id: TabId; label: string; icon: IconName; plays?: boolean }[] = [
+		{ id: 'libraries', label: 'Libraries', icon: 'libraries' },
+		{ id: 'overview', label: 'Overview', icon: 'overview' },
+		{ id: 'watching', label: 'Watching', icon: 'play', plays: true },
+		{ id: 'formats', label: 'Formats', icon: 'film', plays: true },
+		{ id: 'items', label: 'Items', icon: 'table' },
+		{ id: 'changes', label: 'Changes', icon: 'history' },
+		{ id: 'duplicates', label: 'Duplicates', icon: 'copy' }
+	];
+	const active = $derived.by<TabId>(() => {
+		const want = page.url.searchParams.get('tab');
+		return TABS.find((t) => t.id === want)?.id ?? 'libraries';
+	});
+	const activeTab = $derived(TABS.find((t) => t.id === active) ?? TABS[0]);
+
 	const libs = new Async<{ items: Library[] }>();
+	const status = new Async<StatusResponse>();
 
 	function load() {
 		void libs.run(
@@ -21,11 +50,36 @@
 			{ keep: true }
 		);
 	}
+	function loadStatus() {
+		void status.run(
+			(signal) => api.get<StatusResponse>('/api/v1/library/status', { query: { server_id: scope.serverId }, signal }),
+			{ keep: true }
+		);
+	}
 
 	$effect(() => {
 		void scope.serverId;
-		untrack(load);
+		untrack(() => {
+			load();
+			loadStatus();
+		});
 	});
+
+	// Refresh the sync state while a sync runs.
+	const syncing = $derived(status.data?.servers.some((s) => s.syncing || s.sync.running) ?? false);
+	let timer: ReturnType<typeof setInterval> | null = null;
+	$effect(() => {
+		if (syncing && !timer) timer = setInterval(loadStatus, 3000);
+		if (!syncing && timer) {
+			clearInterval(timer);
+			timer = null;
+		}
+	});
+	onDestroy(() => {
+		if (timer) clearInterval(timer);
+	});
+	const incomplete = $derived(incompleteServers(status.data?.servers));
+	const noData = $derived(noCompleteData(status.data?.servers));
 
 	const KIND_ICON: Record<string, IconName> = {
 		movies: 'film',
@@ -60,7 +114,77 @@
 	const total = $derived(libs.data?.items.length ?? 0);
 </script>
 
-<PageHeader title="Libraries" description="Media libraries reported by your servers." />
+<PageHeader
+	title="Libraries"
+	description="Media libraries reported by your servers, with per-item tracking: storage, formats, what is watched and what was added."
+/>
+
+<nav aria-label="Library sections" class="-mx-4 mb-gutter overflow-x-auto px-4 lg:mx-0 lg:px-0">
+	<ul class="flex gap-1 border-b border-line">
+		{#each TABS as t (t.id)}
+			{@const isActive = t.id === active}
+			<li>
+				<a
+					href={resolve('libraries') + `?tab=${t.id}`}
+					data-sveltekit-replacestate
+					data-sveltekit-noscroll
+					aria-current={isActive ? 'page' : undefined}
+					class="-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors {isActive
+						? 'border-accent text-fg'
+						: 'border-transparent text-muted hover:text-fg'}"
+				>
+					<Icon name={t.icon} size={16} class={isActive ? 'text-accent' : 'text-subtle'} />
+					{t.label}
+				</a>
+			</li>
+		{/each}
+	</ul>
+</nav>
+
+{#if active !== 'libraries'}
+	{#if status.error}
+		<ErrorState error={status.error} what="library tracking" onretry={loadStatus} />
+	{:else if status.data && noData}
+		<div class="card">
+			<Empty icon="libraries" title="No library has been synced yet">
+				Library analytics appear after the first complete library sync of a server that can list library items. See the sync
+				state on the <a class="underline" href={resolve('libraries')}>Libraries</a> tab.
+			</Empty>
+		</div>
+	{:else if activeTab.plays && !can('stats.view')}
+		<Empty icon="lock" title="No permission">This section uses playback history and requires the stats.view permission.</Empty>
+	{:else if status.data}
+		{#if incomplete.length > 0}
+			<Notice kind="warn" class="mb-gutter" title="Incomplete data">
+				<ul class="list-inside list-disc">
+					{#each incomplete as x (x.name)}<li>{x.name}: {x.why}</li>{/each}
+				</ul>
+			</Notice>
+		{/if}
+		{#if active === 'overview'}
+			<LibraryOverview />
+		{:else if active === 'watching'}
+			<LibraryWatching />
+		{:else if active === 'formats'}
+			<LibraryFormats />
+		{:else if active === 'items'}
+			<LibraryItems />
+		{:else if active === 'changes'}
+			<LibraryChanges />
+		{:else if active === 'duplicates'}
+			<LibraryDuplicates />
+		{/if}
+	{:else}
+		<div class="card space-y-2 p-pad" aria-hidden="true">
+			{#each [0, 1, 2] as i (i)}<div class="skeleton h-8"></div>{/each}
+		</div>
+	{/if}
+{:else}
+	{#if status.error}
+		<div class="mb-gutter"><ErrorState error={status.error} what="library sync status" onretry={loadStatus} compact /></div>
+	{:else if status.data}
+		<div class="mb-gutter"><SyncPanel status={status.data} onchange={loadStatus} /></div>
+	{/if}
 
 {#if libs.error}
 	<ErrorState error={libs.error} what="libraries" onretry={load} />
@@ -124,4 +248,5 @@
 			</section>
 		{/each}
 	</div>
+{/if}
 {/if}

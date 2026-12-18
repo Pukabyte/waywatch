@@ -23,6 +23,8 @@
 - [Notifications](notifications.md)
 - [Automated rules](rules.md)
 - [Scheduled reports](reports.md)
+- [Library tracking](library.md): per-item sync, library analytics, new
+  media notifications
 - [Diagnostics](diagnostics.md)
 - [Incidents, uptime and the public status page](incidents.md)
 - [Monitoring agent and remote probes](agent.md)
@@ -47,7 +49,8 @@
 
 Background research the adapters and importers are built on:
 [Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
-[Silo API](research/silo-api.md), [import formats](research/import-formats.md),
+[Silo API](research/silo-api.md), [library item listings](research/library-items.md),
+[import formats](research/import-formats.md),
 [integrations](research/integrations.md), [competitors](research/competitors.md).
 
 ## Project
