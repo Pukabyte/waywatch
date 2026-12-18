@@ -98,6 +98,10 @@ func TestNetworkThroughputDirectionsAndCounterResets(t *testing.T) {
 	if _, err := h.s.Store.CreateRule(h.ctx, RuleInput{Name: "x", Trigger: TrigNetThroughput, ChannelIDs: []int64{ch}}); err == nil {
 		t.Fatal("throughput rule without min_mbps accepted")
 	}
+	if _, err := h.s.Store.CreateRule(h.ctx, RuleInput{Name: "x", Trigger: TrigNetThroughput, ChannelIDs: []int64{ch},
+		Conditions: Conditions{MinMbps: 0.01}}); err == nil {
+		t.Fatal("throughput rule below 0.1 Mbit/s accepted")
+	}
 }
 
 func toVals(maps ...map[string]float64) []infra.LatestValue {

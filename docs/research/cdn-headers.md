@@ -1,9 +1,11 @@
 # CDN and cache response headers: research for Waywatch
 
 Researched 2026-12 from each vendor's official documentation and the IETF
-RFCs. Nothing below was checked against a live CDN; the comparison feature
-built on it ([../cdn.md](../cdn.md)) is tested with local HTTP servers that
-send these headers. The classification lives in
+RFCs. The comparison feature built on it ([../cdn.md](../cdn.md)) is tested
+with local HTTP servers that send these headers. On 2026-12-18 the headers of
+Cloudflare, Fastly and CloudFront were also checked against live public
+files ([live verification](live-verification.md#cdn-and-origin-comparison-against-public-cdns));
+the values seen there are marked *Seen live* below. The classification lives in
 `internal/diagnostics/endpoint.go` (`cacheTokens`, `ClassifyCache`,
 `probeCache`, `DetectCDN`).
 
@@ -46,6 +48,8 @@ send these headers. The classification lives in
   location" (example `230b030023ae2822-SJC`).
 - The page does not say the code is an IATA airport code. Waywatch shows it
   as the edge location as written.
+- *Seen live:* `CF-Cache-Status: HIT` and `CF-Ray: a6c0344a4a5b69c5-DFW`
+  (cdnjs.cloudflare.com, cdn.jsdelivr.net).
 
 ## Amazon CloudFront
 
@@ -58,6 +62,9 @@ send these headers. The classification lives in
 - Edge location codes in standard logs are three letters (typically an
   airport code) plus a number:
   <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/standard-logs-reference.html>
+- *Seen live* (docs.aws.amazon.com): `X-Cache: Hit from cloudfront`,
+  `X-Amz-Cf-Pop: DFW59-P6` (letters, digits and a `-P<n>` suffix),
+  `X-Amz-Cf-Id`, and `Via: 1.1 <id>.cloudfront.net (CloudFront)`.
 - A response headers policy can add `Server-Timing` with `cdn-cache-hit`,
   `cdn-cache-miss` and `cdn-pop`:
   <https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/understanding-response-headers-policies.html>
@@ -68,13 +75,28 @@ send these headers. The classification lives in
 **`X-Cache`.**
 <https://www.fastly.com/documentation/reference/http/http-headers/X-Cache/>
 
-- `HIT` or `MISS`; a pass is reported as `MISS`. With shielding, there are
-  several comma-separated entries.
+- `HIT` or `MISS`; a pass is reported as `MISS`. "This header may contain
+  reports from multiple servers" (shielding, Next-gen WAF at Edge, or a VCL
+  `restart`).
+- "Other than in the case of a restart, any entries in this header except
+  MISS indicate that the request was satisfied from cache."
+- The checking-cache guide lists `HIT`, `HIT, HIT`, `HIT, MISS` and
+  `MISS, HIT` as values of "a properly caching object".
+- Waywatch: when the response has Fastly's `X-Served-By` node names or
+  `X-Fastly-Request-ID`, a list of only `HIT` and `MISS` is a hit if any
+  entry is `HIT`, and a miss otherwise.
+- *Seen live:* `MISS, HIT, HIT` with `X-Cache-Hits: 0, 2341, 0` and four
+  `X-Served-By` entries (www.python.org, which runs its own Varnish tiers
+  in front of Fastly); `HIT, MISS` and `HIT, HIT` (cdn.jsdelivr.net when
+  served by Fastly); `MISS` and `HIT` (raw.githubusercontent.com).
 
 **`X-Served-By`.**
 <https://www.fastly.com/documentation/reference/http/http-headers/X-Served-By/>
 
 - Format `cache-{datacenter}{nodeid}-{DATACENTER}`.
+- *Seen live:* besides that form (`cache-iah1720089-IAH`), newer nodes are
+  named `cache-dfw-kdfw8210023-DFW` and `cache-fra-etou8220022-FRA`, with a
+  hyphen inside. Waywatch reads both forms.
 - "the shield POP appears first … the edge POP appears second":
   <https://www.fastly.com/documentation/guides/full-site-delivery/caching/checking-cache>
 - Waywatch takes the POP from the **last** entry.
@@ -113,12 +135,22 @@ send these headers. The classification lives in
 
 ## Unverified
 
-- **CloudFront `Hit from cloudfront` / `Miss from cloudfront`.** No AWS page
-  found during this research lists the `X-Cache` values other than `Error
-  from cloudfront`. Waywatch classifies `X from Y` values by their first
-  word.
-- **Order of Fastly `X-Cache` entries with shielding** is not documented.
-  Waywatch only classifies a list when every entry has the same class.
+- **CloudFront `X-Cache` values.** No AWS page found during this research
+  lists the `X-Cache` values other than `Error from cloudfront`. Waywatch
+  classifies `X from Y` values by their first word. `Hit from cloudfront`
+  was seen live.
+- **Order of Fastly `X-Cache` entries** is not documented. `X-Served-By`
+  is documented as shield first and edge last, but on python.org it had
+  four entries and `X-Cache` three. Waywatch does not need the order: it
+  uses Fastly's rule that any `HIT` means the request was satisfied from
+  cache. A VCL `restart`, which Fastly names as the exception, cannot be
+  seen from the response.
+- **CloudFront `Miss from cloudfront`** and the other non-hit values were not
+  seen live; every CloudFront response in the check was a hit.
+- **Akamai, Azure Front Door, Bunny CDN** were not checked live. Akamai's
+  `X-Cache` values are documented only for its debug pragma, which Waywatch
+  does not send, so an Akamai endpoint without *Return Cache Status* likely
+  shows *No cache headers*.
 - **Akamai header name.** *Return Cache Status* lets the operator choose the
   header name. Waywatch reads `Akamai-Cache-Status` (a common choice, not
   confirmed as a default) and `X-Cache` only.

@@ -220,8 +220,11 @@ func (c *Conditions) normalizeMoreInfra(t Trigger) error {
 			return errors.New("threshold_celsius must be between 1 and 150")
 		}
 	case TrigNetThroughput:
-		if c.MinMbps <= 0 || c.MinMbps > 1_000_000 || math.IsNaN(c.MinMbps) {
-			return errors.New("min_mbps is required and must be a positive number of Mbit/s")
+		// At least 0.1, like the network_throughput rule condition: the
+		// message shows one decimal, so a smaller threshold read "0 Mbit/s,
+		// at or above the 0.01 Mbit/s threshold".
+		if c.MinMbps < 0.1 || c.MinMbps > 1_000_000 || math.IsNaN(c.MinMbps) {
+			return errors.New("min_mbps is required and must be between 0.1 and 1000000 Mbit/s")
 		}
 	case TrigNetErrors:
 		if c.MinErrorsPerMinute == 0 {

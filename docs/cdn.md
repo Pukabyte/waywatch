@@ -127,7 +127,17 @@ requests: `CF-Cache-Status`, `X-Cache`, `X-Cache-Status`, `X-Proxy-Cache`,
 | Revalidated | `REVALIDATED`, `RefreshHit`, `TCP_REFRESH_HIT` |
 | Miss | `MISS`, `EXPIRED`, `TCP_MISS`, `TCP_REFRESH_MISS`, `Miss from cloudfront` |
 | Not cacheable | `BYPASS`, `DYNAMIC`, `NONE`, `UNKNOWN`, `NotCacheable`, `PRIVATE_NOSTORE`, `CONFIG_NOCACHE` |
-| Unclassified | Anything else, and lists whose entries disagree (for example `MISS, HIT` with shielding, because not every CDN documents the order) |
+| Unclassified | Anything else, and lists whose entries disagree (for example `MISS, HIT`), except Fastly lists (below) |
+
+**Fastly lists.** With shielding, or with a site's own Varnish caches in front
+of Fastly, `X-Cache` has several entries, for example `MISS, HIT, HIT` on
+python.org. Fastly documents that "any entries in this header except MISS
+indicate that the request was satisfied from cache" (the exception is a VCL
+`restart`). It lists `HIT, MISS` and `MISS, HIT` as properly cached objects.
+So when the response has Fastly's `X-Served-By` node names or
+`X-Fastly-Request-ID`, a list of only `HIT` and `MISS` entries is a hit if
+any entry is `HIT`, and a miss otherwise. Lists with other values, and mixed
+lists from other CDNs, stay unclassified.
 
 Without any of these headers, a positive `Age` header counts as a hit: RFC
 9111 says its presence implies the response was not generated or validated
@@ -146,6 +156,14 @@ Verdicts for the two requests:
 
 Edge locations come from `CF-Ray` (Cloudflare, the three-letter suffix),
 `X-Amz-Cf-Pop` (CloudFront) and the last entry of `X-Served-By` (Fastly).
+Fastly node names come in two forms, `cache-iah1720089-IAH` and
+`cache-dfw-kdfw8210023-DFW`; both are read.
+
+**Small test files.** A test file of a few kilobytes is enough for the
+cache, range and header checks. For such a file the throughput figures
+mostly reflect latency, so `cdn_slower_than_origin` from one is not a
+meaningful result. Compare throughput with a test file of a few megabytes
+that you are allowed to download repeatedly.
 Sources and what could not be confirmed: [research/cdn-headers.md](research/cdn-headers.md).
 
 ## Remote probes
@@ -262,9 +280,17 @@ browsers.
 
 ## Not verified
 
-- The comparison, cache classification and degradation logic are tested
-  against local HTTP test servers that send CDN-style headers (`CF-Ray`,
-  `CF-Cache-Status`). They have **not** been run against live Cloudflare,
-  CloudFront, Fastly, Akamai, Azure Front Door or Bunny endpoints.
+- **Checked live on 2026-12-18:** CDN detection, edge location and the cache
+  verdict against public static files on Cloudflare (cdnjs, jsDelivr),
+  Fastly (python.org, raw.githubusercontent.com, jsDelivr) and Amazon
+  CloudFront (docs.aws.amazon.com). The headers these CDNs sent, the two
+  fixes this led to and the exact requests are in
+  [research/live-verification.md](research/live-verification.md#cdn-and-origin-comparison-against-public-cdns).
+  Every response in that check was a cache hit. Live miss, expired, bypass
+  and revalidated values were not observed. The comparison ran from one
+  host only.
+- **Not checked live:** Akamai, Azure Front Door and Bunny CDN. The degradation evaluation and the `cdn_degraded`
+  notification are not checked live either: they need a CDN that is degraded
+  compared with its origin over several comparisons.
 - Header values not covered by vendor documentation are listed in
   [research/cdn-headers.md](research/cdn-headers.md#unverified).

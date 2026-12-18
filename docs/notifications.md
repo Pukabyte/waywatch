@@ -293,7 +293,7 @@ are not media servers. Waywatch routes their alerts like this:
 | `outcomes` | string[] | `completed`, `abandoned`, `interrupted`, `estimated`, `unknown` |
 | `min_watched_minutes` | int | Ignore plays watched for less than this |
 | `min_transcodes` | int | 1–1000 |
-| `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` and `network_throughput` |
+| `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` and `network_throughput` (`network_throughput`: at least 0.1) |
 | `days_before` | int | 1–365 |
 | `threshold_percent` | number | 1–100. Host triggers: default 90. `low_disk`: 0 turns the percentage off when `min_free_gib` is set. `container_cpu`: 1–10000 (100 = one core). |
 | `min_free_gib` | number | 0–1 000 000 GiB free space (`low_disk`) |

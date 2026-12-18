@@ -406,3 +406,185 @@ With a disposable plex.tv account, a claimed test server could be checked:
 
 Do not run `setup` or `scenario` against a server people use: they create
 accounts, libraries and playback.
+
+## Infrastructure alerts on a real Windows host
+
+**Date:** 2026-12-18.
+**Result:** every infrastructure alert this host can feed fired from real
+readings. One bug was found and fixed: one NVIDIA GPU was reported twice.
+
+### Setup
+
+- **Host:** Windows 11 Pro (build 26300), GeForce RTX 2080 Ti with driver
+  621.01 and its nvidia-smi, three fixed drives, six network adapters.
+- **Waywatch and the agent:** built from this branch (`go build`, Go
+  1.27.5). Waywatch listened on 127.0.0.1, with its data in a scratch folder.
+- **Agent:** enrolled with a single-use token as a normal user, not a
+  service, over `http://` with `--allow-http`. Its report interval was 10 s.
+- **Load:** none was generated. Every alert was triggered by setting its
+  threshold below the machine's normal readings. CPU was 19–53 %, memory
+  45–47 %, the paging file 4.3 %, `C:` 61 % full, and the GPU at 53 °C with
+  some NVENC use from another program.
+- **Alerts:** an in-app channel received notification rules. Automated rules
+  ran in dry-run mode, which logs matches without acting. Results were read
+  from `/api/v1/notifications/deliveries` and `/api/v1/rules/log`.
+
+### What the host reported
+
+See [agent.md](../agent.md#checked-on-a-real-windows-host). Temperature
+sensors, load average and containers were unavailable, each with its reason
+on the agent page. The UI showed them as *not supported* and drew no empty
+charts.
+
+### Alerts
+
+| Notification trigger / rule condition | Result |
+|---|---|
+| `high_cpu` / `host_cpu` | Fired |
+| `high_memory` / `host_memory` | Fired; `.Used` and `.Total` were filled |
+| `high_gpu` / `host_gpu` | Fired for utilization, encoder and engine. Before the fix below, it fired twice per measurement |
+| `low_disk` / `disk_space` | Fired for `C:\` only, the one drive over the limit |
+| `high_temperature` / `host_temperature` | Fired for the GPU (nvidia-smi). No sensor alert: the host has no ACPI thermal zones |
+| `high_swap` / `host_swap` | Fired (paging file %) |
+| `network_throughput` / `network_throughput` | Fired per adapter and direction |
+| `network_errors` / `network_errors` | **Not triggered.** Every adapter reported 0 errors. Errors cannot be caused without admin rights or faulty hardware |
+| `container_cpu`, `container_memory` | Never match on Windows, as documented. Their descriptions say *Not available on Windows* |
+| `container_state` | Rejected as unavailable, with the reason |
+| `agent_offline` / `agent_online` | The agent was stopped. Offline was notified 50 s after its last report (limit: 3 × 10 s + 15 s, checked about every 30 s). Online was notified on its first report back |
+| `probe_failure` / `probe_recovered` / `probe_failures` | A TCP check to a closed loopback port (agent with `--probe-allow-loopback`) was notified as down. It recovered once a listener was started on that port |
+
+### Hold, cooldown, hysteresis, escalation, routing
+
+CPU wandered around 25 %, so it crossed a 25 % threshold on its own.
+
+- **Hold:** a rule with `hold_minutes: 1` fired 62 s after the first report
+  over its threshold.
+- **Cooldown:**
+  - With `cooldown_seconds: 0`, each new episode notified. An episode
+    re-armed when a report came in under the threshold.
+  - With `cooldown_seconds: 60`, an episode 21 s after the previous
+    notification was logged as `suppressed` / `cooldown`.
+- **Hysteresis:** `hysteresis: 20` on the 25 % rule notified once. CPU never
+  fell below 5 %, so the rule never re-armed.
+- **Escalation:** accepted only for `server_offline`. An infrastructure rule
+  with an escalation is rejected with "escalation is only supported for
+  server_offline".
+- **Alerts clear:**
+  - After the agent stopped, automated-rule episodes ended. They matched
+    again once it reported.
+  - Notification episodes that had already notified stayed notified over
+    the outage. They did not notify again, as documented.
+  - After a restart of Waywatch, only rules whose episodes had re-armed
+    notified again.
+- **Routing:** the agent was linked to a media server, a local test fixture
+  that only gave the endpoints and the agent a server.
+  - A rule limited to that server fired.
+  - A maintenance window on that server suppressed a new alert, logged as
+    `suppressed` / `maintenance`.
+
+### Bugs found and fixed
+
+1. **NVIDIA GPU reported twice on Windows.**
+   - nvidia-smi reported the card as `0 NVIDIA GeForce RTX 2080 Ti`. The GPU
+     Engine counters reported it again as
+     `adapter 0x00000000_0x00013B2C phys 0`.
+   - So `high_gpu` sent two alerts per measurement for one card, with
+     different values: 25 % from nvidia-smi and 36.6 % as the counters'
+     busiest engine.
+   - Charts drew two lines for the same card.
+   - Fix: the agent reads each adapter's PCI vendor from DXGI. For NVIDIA
+     adapters, when nvidia-smi reported, it keeps only the per-engine values
+     from the counters.
+   - After the fix, the same rule fired once per measurement.
+   - Tests: `TestDropNvidiaAdapterTotals` uses the labels seen live.
+     `TestDXGIAdapterVendorsLive` checks the LUID spelling against the
+     counters on a Windows machine.
+2. **`network_throughput` notifications could read "0 Mbit/s".**
+   - A notification rule accepted `min_mbps: 0.01`. Its message then read
+     "0 Mbit/s received, at or above the 0.01 Mbit/s threshold", because the
+     value is shown with one decimal.
+   - The rule condition already required at least 0.1. The notification
+     trigger now does too.
+   - Rules saved before the change keep working.
+
+### Not verified
+
+- Interface errors (`network_errors`), sensor temperatures and containers
+  on Windows, for the reasons above.
+- The agent as a Windows service (LocalSystem). The DXGI lookup in a service
+  session was not tried; if it fails, the agent keeps both labels as before.
+- AMD and Intel GPUs on Windows, and hosts without nvidia-smi.
+- Delivery to external channels. Only the in-app channel was used.
+
+## CDN and origin comparison against public CDNs
+
+**Date:** 2026-12-18.
+**Result:** detection, edge location and the cache verdict were correct for
+Cloudflare and CloudFront. Two Fastly mismatches were found and fixed.
+
+### How it was run
+
+- **Endpoints:** five, attached to one test media server, each pointing at
+  a small public static file whose operator serves it for public fetching:
+
+  | Endpoint | CDN | File |
+  |---|---|---|
+  | `cdn.jsdelivr.net/npm/normalize.css@8.0.1/normalize.css` | Cloudflare or Fastly (jsDelivr uses both) | 6 KB |
+  | `cdnjs.cloudflare.com/ajax/libs/normalize/8.0.1/normalize.min.css` | Cloudflare | 2 KB |
+  | `raw.githubusercontent.com/necolas/normalize.css/8.0.1/normalize.css` | Fastly; kind `origin` for the comparison | 6 KB |
+  | `www.python.org/static/favicon.ico` | Fastly | 15 KB |
+  | `docs.aws.amazon.com/favicon.ico` | CloudFront | 15 KB |
+- **Limits:** 256 KiB, 5 s, 2 connections and 20 Mbit/s per endpoint.
+- **Comparisons:** two runs of *Compare now*, a few minutes apart.
+- **Traffic:** each run sent 5 requests per endpoint and downloaded about
+  140 KB in total. Before that, `curl` sent two 64 KiB range requests to
+  each file to read the raw headers.
+
+### Headers seen and how Waywatch read them
+
+| CDN | Headers (excerpt) | Detected | Edge | Cache verdict |
+|---|---|---|---|---|
+| Cloudflare (cdnjs) | `CF-Cache-Status: HIT`, `CF-Ray: …-DFW`, `Age` | Cloudflare | DFW | Served from cache |
+| jsDelivr via Cloudflare | `cf-cache-status: HIT`, `x-cache: HIT, HIT`, `x-served-by: cache-fra-etou8220022-FRA, cache-dfw-kdfw8210023-DFW` | Cloudflare (`CF-Ray` wins) | DFW | Served from cache |
+| jsDelivr via Fastly | `x-cache: HIT, MISS`, `x-served-by: cache-fra-etou8220022-FRA, cache-iah1720095-IAH` | Fastly | IAH | Served from cache (after fix 2) |
+| Fastly (python.org) | `X-Cache: MISS, HIT, HIT`, `X-Cache-Hits: 0, 2341, 0`, four `X-Served-By` entries, `Via: 1.1 varnish` ×3 | Fastly | IAH | Served from cache (after fix 2); *Inconclusive* before |
+| Fastly (raw.githubusercontent.com) | `X-Cache: HIT`, `X-Served-By: cache-iah1720098-IAH` | Fastly | IAH | Served from cache |
+| CloudFront | `X-Cache: Hit from cloudfront`, `X-Amz-Cf-Pop: DFW59-P6`, `X-Amz-Cf-Id`, `Via: … (CloudFront)` | Amazon CloudFront | DFW59-P6 | Served from cache |
+
+Range requests: python.org, raw.githubusercontent.com, docs.aws.amazon.com
+and jsDelivr (via Fastly) answered `206`. cdnjs, and jsDelivr via
+Cloudflare, answered `200` to a range request on these files. So
+`range_unsupported` for cdnjs was a correct finding. The throughput
+findings (`cdn_slower_than_origin`, `cdn_ttfb_higher_than_origin`) came from
+files of a few kilobytes and reflect latency. [cdn.md](../cdn.md) now says
+so.
+
+### Bugs found and fixed
+
+1. **Fastly edge location missed for newer node names.**
+   - Newer Fastly nodes are named `cache-dfw-kdfw8210023-DFW`, with a hyphen
+     inside the node part. The POP pattern only allowed
+     `cache-iah1720089-IAH`.
+   - When such a node was the last entry, no edge location was shown.
+2. **Fastly cache lists were *Inconclusive*.**
+   - Mixed lists such as `MISS, HIT, HIT` were unclassified.
+   - Fastly documents that any entry other than `MISS` means the request was
+     satisfied from cache. It lists `HIT, MISS` and `MISS, HIT` as properly
+     cached objects.
+   - Such lists are now a hit when the response carries Fastly's
+     `X-Served-By` node names or `X-Fastly-Request-ID`. Mixed lists from other
+     CDNs stay unclassified.
+
+`TestLiveCDNHeaders` replays the recorded headers of all six rows.
+
+### Not verified
+
+- **Non-hit values live:** Cloudflare `MISS`, `EXPIRED`, `BYPASS` and
+  `DYNAMIC`, and CloudFront `Miss from cloudfront` and `RefreshHit`. These
+  popular files were always cached, and the check did not bust caches.
+- **Other CDNs:** Akamai, Azure Front Door and Bunny CDN.
+- **Degradation:** the evaluation, the `cdn_degraded` and `cdn_recovered`
+  notifications, and scheduled comparisons. They need a CDN that does worse
+  than its origin over several comparisons.
+- **Measurement location:** everything was measured from one host in one
+  region.
