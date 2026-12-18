@@ -4,6 +4,9 @@ Researched 2026-12-14 from source. Everything below comes from reading the code 
 contract files of `github.com/Silo-Server/silo-server` at commit
 `8e36c6bc6cb9520caf3571298eb342cf3e4df6d5` (2026-12-14 16:09 -0500, HEAD of `main` when cloned).
 No Silo code was built or run, and nothing was checked against a live server.
+A recheck on 2026-12-18 (HEAD `cdb2cc736016bf3fc5ee5f8b58459b3f8c6f6e0f`) found still no
+releases or tags and Docker Compose as the only documented install, so Silo could not be
+run for live verification ([live-verification.md](live-verification.md#silo)).
 
 **Citations.** `path:Lx-Ly` is a path inside that repository at that commit. To open one on
 GitHub, use

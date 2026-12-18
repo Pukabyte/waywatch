@@ -4,7 +4,9 @@
 // Status: the adapter follows Plex's published Plex Media Server API
 // reference (developer.plex.tv/pms, OpenAPI 3.1, API version 1.2.5, Apache
 // 2.0). It is verified only against fixtures synthesized from that schema and
-// its examples, not against a live server.
+// its examples. Against a live server only detection (GET /identity) and the
+// 401 of an unclaimed Plex Media Server 1.43.6.11212 were checked; see
+// docs/research/live-verification.md.
 //
 // Authentication is a Plex token sent in the X-Plex-Token header together with
 // X-Plex-Client-Identifier, X-Plex-Product and X-Plex-Version. The token is

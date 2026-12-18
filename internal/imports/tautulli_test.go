@@ -98,3 +98,13 @@ func TestTautulliRejectsOtherFiles(t *testing.T) {
 		t.Fatalf("legacy duration: %+v %v", p.plays, p.result)
 	}
 }
+
+// TestTautulliLiveEmptyHistory reads the documented get_history command's
+// answer as returned by Tautulli 2.19.2 with no recorded plays: an empty file
+// is a valid import of nothing, not an error.
+func TestTautulliLiveEmptyHistory(t *testing.T) {
+	p := parseWith(t, KindTautulli, readFile(t, "tautulli_history_empty.live.json"), Options{}, nil)
+	if p.result != nil || len(p.plays) != 0 || len(p.errs) != 0 || len(p.notes) != 0 {
+		t.Fatalf("err=%v plays=%d errs=%v notes=%v", p.result, len(p.plays), p.errs, p.notes)
+	}
+}

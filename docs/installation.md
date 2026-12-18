@@ -281,6 +281,10 @@ Notes:
   names resolve to your server's LAN address, so a resolver with DNS
   rebinding protection (some routers, Pi-hole, pfSense) may refuse them; use
   `http://<lan-ip>:32400` or allow `plex.direct` in the resolver.
+- **Unclaimed servers.** A Plex Media Server that has not been claimed with a
+  Plex account answers only Waywatch's detection request. Every other request
+  fails with *unauthorized*, whatever token is entered (seen on PMS
+  1.43.6.11212). Claim the server in Plex Web first.
 - **Users** are recorded as they appear in playback, because Plex's API
   reference has no account list. Plays from before Waywatch was added can be
   imported from Tautulli ([imports.md](imports.md#tautulli)).

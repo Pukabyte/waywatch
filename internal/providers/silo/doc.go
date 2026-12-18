@@ -3,7 +3,9 @@
 //
 // Status: the adapter is verified only against fixtures synthesized from
 // Silo's OpenAPI schemas at commit 8e36c6b (pre-1.0; the API may still change)
-// and has not yet been exercised against a live server.
+// and has not yet been exercised against a live server (Silo publishes no
+// release or build that runs without Docker; see
+// docs/research/live-verification.md).
 //
 // Licensing: Silo is AGPL-3.0-or-later. Nothing here is copied from Silo or
 // from other Silo clients. The DTOs below are written for Waywatch and mirror

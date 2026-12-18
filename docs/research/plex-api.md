@@ -20,8 +20,11 @@ source, named next to it:
 - **Tautulli's API reference** (<https://docs.tautulli.com/api-reference>) for
   the importer; see also [import-formats.md §a](import-formats.md#a-tautulli).
 
-No live Plex Media Server was queried. Anything not confirmed in a source is
-marked **UNVERIFIED**. The test fixtures in
+Anything not confirmed in a source is marked **UNVERIFIED**. On 2026-12-18 an
+unclaimed Plex Media Server 1.43.6.11212 was run (see §8 and
+[live-verification.md](live-verification.md#plex-tautulli-and-silo-2026-12-18)):
+only `/identity` and the 401 answer could be checked, because every other
+endpoint needs a token from a plex.tv account. The test fixtures in
 `internal/providers/plex/testdata/` are synthesized from the reference's
 schemas and examples and are labelled as such.
 
@@ -363,3 +366,26 @@ candidate that the admin confirms.
 - The owner's account id in sessions versus Tautulli (§6).
 - Whether section listings include `Stream` and `Guid` elements, and their
   default order while a library changes (§3.11).
+
+---
+
+## 8. Live check (2026-12-18)
+
+An official Plex Media Server 1.43.6.11212-fa660d0cd for Windows (API
+version 1.2.5), unpacked from its installer and never claimed, answered on
+127.0.0.1:32400:
+
+- `GET /identity` without a token: `200` with `apiVersion` (`"1.2.5"`),
+  `claimed` (`false`), `machineIdentifier` and `version`. This confirms §3.1;
+  `apiVersion` is not used.
+- `GET /`, `/status/sessions`, `/library/sections/all` and
+  `/status/sessions/history/all`: `401` without a token and with an invalid
+  one, also from 127.0.0.1 and also with 127.0.0.1 in `allowedNetworks`. The
+  body is HTML (`Content-Type: text/html`) even with
+  `Accept: application/json`. The adapter only uses the status code, so this
+  is handled.
+- The HTTP port is fixed at 32400 and bound to every interface; 1.43.6 has no
+  preference to change either.
+
+Everything else in this document is still checked against the reference
+only.

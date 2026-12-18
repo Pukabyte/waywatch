@@ -1,8 +1,12 @@
-# Live verification of the Jellyfin and Emby adapters
+# Live verification of the server adapters
 
-**Date:** 2026-12-17.
+**Date:** 2026-12-17, extended 2026-12-18.
 **Result:** the Jellyfin and Emby adapters were run against real servers for
-the first time. Four bugs were found and fixed. Silo and Plex were not tested.
+the first time. Four bugs were found and fixed. On 2026-12-18 an official Plex
+Media Server build and Tautulli were run as well, but an unclaimed Plex server
+refuses every API call that monitoring needs, so only detection and error
+handling could be checked. Silo has no build that could run here. See
+[Plex, Tautulli and Silo](#plex-tautulli-and-silo-2026-12-18).
 
 Everything below was run on one Windows 11 PC with a small, locally generated
 test library. The servers, clips and Waywatch data were deleted afterwards. To
@@ -203,11 +207,8 @@ with host names, server IDs and addresses scrubbed.
 
 ## Not verified
 
-- **Silo.** The Silo-Server/silo-server repository has no releases or tags.
-  A server needs PostgreSQL with pgvector and Redis, and it ships only as
-  container images. Docker was not available, so Silo is not verified.
-- **Plex.** The Windows build is an installer that needs a plex.tv account to
-  claim the server, so it was not installed. Plex is not verified.
+- **Silo** and most of **Plex**: see
+  [Plex, Tautulli and Silo](#plex-tautulli-and-silo-2026-12-18).
 - **Real client apps.** All playback came from the harness acting as a
   client. No app showed a message or obeyed a stop command. Only delivery to
   the client's WebSocket was checked.
@@ -223,6 +224,177 @@ with host names, server IDs and addresses scrubbed.
   Linux, macOS or Docker hosts.
 - **Unused or unimplemented features.** User enable and disable, activity
   logs, and scheduled tasks beyond listing them.
+
+## Plex, Tautulli and Silo (2026-12-18)
+
+The aim was to run the Plex and Silo adapters, and the Tautulli importer,
+against real servers on the same Windows 11 PC, with these limits: official
+builds only, no administrator rights, no plex.tv or other vendor account, and
+servers on 127.0.0.1 where they allow it.
+
+### Versions and downloads
+
+| Component | Version | Source | Integrity |
+|---|---|---|---|
+| Plex Media Server | 1.43.6.11212-fa660d0cd (API version 1.2.5) | `PlexMediaServer-1.43.6.11212-fa660d0cd-x86_64.exe`, the Windows 64-bit entry of Plex's download catalog (`plex.tv/api/downloads/5.json`), served from downloads.plex.tv | SHA-1 `302c7f700b5bc597f50d8fd7d967e25dd2628bb5`, matches the catalog's checksum; SHA-256 `538d00b8cbffe734ce99c3c4423dbfeeca8498599bb853edd1ce10d7a143c762`; Authenticode signature valid, signer Plex, Inc. |
+| innoextract | 1.9 | `innoextract-1.9-windows.zip`, the dscharrer/innoextract GitHub release | SHA-256 `6989342c9b026a00a72a38f23b62a8e6a22cc5de69805cf47d68ac2fec993065`; good OpenPGP signature from the author's key `ADE9 6537 03D4 ADE0 E997 7581 2855 5A66 D7E1 DEC9` |
+| Tautulli | 2.19.2 | the `v2.19.2` source archive of the Tautulli/Tautulli GitHub release, run with Python 3.11.9 | SHA-256 `68088f1ea912c4c4b05cf3ef9ad5ecdc22934b8ca8d341bda0d0e132fc1cdb59` (GitHub publishes no digest for source archives) |
+| Silo | none | no release exists (see below) | — |
+
+### Plex Media Server
+
+**Running it without installing.** The Windows download is an Inno Setup
+6.1.0 installer whose manifest asks for no elevation (`asInvoker`). Its files
+were unpacked with innoextract instead of running the installer, and
+`Plex Media Server.exe` was started from that folder as a normal user:
+
+- Preferences live under `HKCU\Software\Plex, Inc.\Plex Media Server`, which
+  a normal user can write. `LocalAppDataPath` there moved the data folder into
+  the scratch folder. `PLEX_MEDIA_SERVER_DISABLE_AUTOUPDATES=1` turned off
+  updates.
+- The HTTP port is fixed at **32400**, on every interface. 1.43.6 has no
+  preference for the port or the listen address (only the remote-access
+  mapping, `ManualPortMappingPort`, is configurable). The helper listeners
+  were on loopback (32401, and 32600 for the tuner service). All test clients
+  were on the same machine.
+- On first start the server opened Plex's sign-in page
+  (`/myplex/launch` redirects to app.plex.tv) and registered itself with
+  plex.tv as an unclaimed device. Nobody signed in.
+- Windows added two inbound **Block** firewall rules for the program, as it
+  does when an unelevated program listens on a network interface. Removing
+  them needs administrator rights.
+
+**What an unclaimed server answers.** `GET /identity` answered without a
+token:
+
+```json
+{"MediaContainer":{"size":0,"apiVersion":"1.2.5","claimed":false,"machineIdentifier":"…","version":"1.43.6.11212-fa660d0cd"}}
+```
+
+Every other endpoint the adapter uses (`/`, `/status/sessions`,
+`/library/sections/all`, `/status/sessions/history/all`) answered
+**401 Unauthorized**, with or without an `X-Plex-Token`, from 127.0.0.1. The
+body was a short HTML page (`Content-Type: text/html`) although
+`Accept: application/json` was sent. Adding 127.0.0.1 to *List of IP
+addresses and networks that are allowed without auth* (`allowedNetworks`, as
+`127.0.0.1/255.255.255.255` and as `127.0.0.1/32`) changed nothing: the
+setting is read (it appears in `Preferences.json`) but did not let an
+unclaimed server answer. The only way to get a token the server accepts is to
+sign in to a plex.tv account and claim the server, which was out of scope. So
+the Plex run stopped there.
+
+**What Waywatch did against it.** A Waywatch build of this branch on
+127.0.0.1:19101 ran `POST /api/v1/servers/test`:
+
+| Request | Result |
+|---|---|
+| URL only | Detected *Plex Media Server 1.43.6.11212-fa660d0cd* from `/identity`; the `auth` step failed with "No API key given" and the Plex token hint |
+| URL and a made-up token, no provider | Detected Plex; `auth` failed with `GET /: unauthorized (HTTP 401)` and the token hint |
+| URL, provider `plex` and a made-up token | `auth` failed the same way |
+| A closed port | "Connection refused. Check the port and that the server is running." |
+
+Plex's own log showed the token only as `Token ()` and the made-up token
+appeared neither in Plex's log nor in Waywatch's. Before `/identity`, the
+detection also asked `/api/v2/system/info`, `/System/Info/Public` and
+`/emby/System/Info/Public`; Plex answered those without breaking detection.
+
+The `/identity` answer and the 401 page are kept as test fixtures
+(`internal/providers/plex/testdata/identity.live_unclaimed.json` and
+`root_401.live.html`, machine identifier replaced) and replayed by
+`TestLiveUnclaimedServer`.
+
+**Plex: verified.**
+
+- `/identity` is public on 1.43.6, and its `machineIdentifier` and `version`
+  are what the adapter reads. The response also has `apiVersion` (`1.2.5`).
+- A token Plex does not accept is reported as `unauthorized`, with the HTML
+  401 body handled.
+
+**Plex: still UNVERIFIED**, because no plex.tv account could be used:
+
+- every authenticated endpoint: server info, live sessions (and with them
+  play method, `TranscodeSession`, HDR detection and location), stop
+  playback, libraries and counts, library items, recently added, artwork,
+  watch history, and the WebSocket notifications;
+- that a shared user's token gets 403 on the admin endpoints;
+- whether terminating a session needs Plex Pass.
+
+### Tautulli
+
+Tautulli 2.19.2 ran from its source release on 127.0.0.1:19102, with its
+data folder in the scratch folder. Its config file set the API key and turned
+off the browser launch and update checks. Things to know before running it
+this way:
+
+- On Windows it adds itself to the user's start-up programs
+  (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `Tautulli`)
+  on every start (`launch_startup` defaults to 1). The value was removed
+  straight away.
+- It sends an analytics event on start.
+
+Tautulli needs a Plex server it can read, and it got the same 401s as above,
+so it recorded no plays. The documented command from [imports.md](../imports.md#tautulli),
+`get_history` with `grouping=0&include_activity=0&include_archived=1`, sent
+with the `X-Api-Key` header, answered:
+
+```json
+{"response": {"result": "success", "message": null, "data": {"recordsFiltered": 0, "recordsTotal": 0, "data": [], "draw": 1, "filter_duration": "0", "total_duration": "0"}}}
+```
+
+A wrong key answered `{"response": {"result": "error", "message": "Invalid apikey", "data": {}}}`,
+exactly the shape the importer's tests already refuse.
+
+Uploading the empty answer to Waywatch (`POST /api/v1/imports/upload?kind=tautulli`,
+then `analyze`) finished as *ready* with 0 rows and the note "No plays could
+be read from this source." The file is kept as
+`internal/imports/testdata/tautulli_history_empty.live.json`
+(`TestTautulliLiveEmptyHistory`).
+
+**Tautulli: verified:** the `X-Api-Key` header on 2.19.2, the response
+envelope, and the error answer for a wrong key. **UNVERIFIED:** history rows
+(their field names and value types) from a real Tautulli, because no Plex
+playback could be recorded.
+
+### Silo
+
+Checked on 2026-12-18 (repository HEAD `cdb2cc73`, 2026-12-18 17:51 UTC):
+Silo-Server/silo-server still has **no releases and no tags**. The README
+installs it only with Docker Compose (the "omnibus" image bundles Silo,
+PostgreSQL with pgvector and Redis; the separate-container layout needs the
+same services). Container images are published only as `build-N`, `latest`
+and commit tags, which the project says are not release versions.
+
+So there is no official build that runs on Windows without Docker:
+
+- Docker is not used on this machine for this work.
+- A native run would need PostgreSQL with pgvector and Redis. Redis
+  publishes no Windows build, and pgvector publishes no Windows binaries
+  (it is compiled from source).
+- Building Silo from source would not be an official build.
+
+**Silo: nothing verified.** Every Silo feature remains as built from the
+source and OpenAPI contract described in [silo-api.md](silo-api.md).
+
+### Cleanup
+
+All processes were stopped by PID: the Plex server and its tuner service,
+Tautulli and Waywatch. The registry key `HKCU\Software\Plex, Inc.` (created
+by this run) and Tautulli's start-up value were deleted, and the scratch
+folder with downloads, data and clips was removed. The two firewall rules
+Windows created for the unpacked `plex media server.exe` could not be removed
+without administrator rights; they block a program that no longer exists.
+
+### Repeating the Plex run with a claimed server
+
+With a disposable plex.tv account, a claimed test server could be checked:
+
+1. Unpack the installer as above, or install it normally.
+2. Claim the server, create a movie, a TV and a music library, and take the
+   owner's token as described in
+   [installation.md](../installation.md#adding-a-plex-server).
+3. Add the server to Waywatch and play the clips from a Plex client app.
+
+`scripts/livecheck` does not support Plex yet.
 
 ## Repeating the run
 

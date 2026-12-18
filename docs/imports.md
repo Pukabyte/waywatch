@@ -18,7 +18,7 @@ again together with the rest of its import.
 | **Silo** playback history | Read from the server (`/api/v2/admin/playback-history`) | Full play records: start, stop, measured play time, pauses, stream details, end reason | Silo source and OpenAPI contract, synthesized fixtures |
 | **Jellystat** v1 backup | Upload `backup_*.jsonl` (1.1.12+) or the older single `.json` | User, item, client, device, method, played seconds, the time of the last update, and when present position, stream and transcode details and client address | Jellystat's backup writer and restore code, synthesized files |
 | **Plex** watch history | Read from the server (`/status/sessions/history/all`, owner's token) | Only which account watched which item, and when; no play time, method or client | Plex's API reference, synthesized fixtures |
-| **Tautulli** history (Plex) | Upload the JSON response of Tautulli's `get_history` API command | Start and stop, play time, pauses, completion, method, item, client, player, device, client address | Tautulli's API reference, synthesized files |
+| **Tautulli** history (Plex) | Upload the JSON response of Tautulli's `get_history` API command | Start and stop, play time, pauses, completion, method, item, client, player, device, client address | Tautulli's API reference, synthesized files; the response envelope (no rows) from Tautulli 2.19.2 |
 | **Waywatch** export | Upload the JSON or CSV from History → Export | Everything in the export except resolutions (labels only); the CSV also lacks item ids | Round-trip tests against Waywatch's own exporter |
 | **Other CSV** | Upload any delimited file with a header and map its columns | Only the columns you map | Synthesized files |
 

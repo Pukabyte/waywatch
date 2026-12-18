@@ -198,6 +198,38 @@ func TestInfoBadToken(t *testing.T) {
 	assertNoToken(t, err)
 }
 
+// TestLiveUnclaimedServer replays what an unclaimed Plex Media Server
+// 1.43.6.11212 answered on 2026-12-18: /identity is served without a token
+// (with an apiVersion field the reference's older examples lack), and every
+// other endpoint answers 401 with an HTML body even though JSON was asked for.
+func TestLiveUnclaimedServer(t *testing.T) {
+	f, srv := newFakePlex(t)
+	f.json("/identity", fixture(t, "identity.live_unclaimed.json"))
+	html := fixture(t, "root_401.live.html")
+	f.routes["/"] = func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write(html)
+	}
+
+	info, ok, err := Identify(context.Background(), srv.Client(), srv.URL)
+	if err != nil || !ok {
+		t.Fatalf("ok=%v err=%v", ok, err)
+	}
+	if info.ID != "fedcba9876543210fedcba9876543210fedcba98" || info.Version != "1.43.6.11212-fa660d0cd" {
+		t.Errorf("info = %+v", info)
+	}
+
+	_, err = newTestProvider(t, srv, testToken).Info(context.Background())
+	if providers.KindOf(err) != providers.ErrUnauthorized {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), "<html") {
+		t.Errorf("error repeats the HTML body: %v", err)
+	}
+	assertNoToken(t, err)
+}
+
 func TestInfoWrongProduct(t *testing.T) {
 	f, srv := newFakePlex(t)
 	f.json("/", []byte(`{"MediaContainer":{"size":0}}`))
