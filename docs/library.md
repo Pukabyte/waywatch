@@ -28,7 +28,7 @@ A server needs the **Library items** capability (see the
 | Jellyfin | `GET /Items` per library, 200 items per page at most | Box sets, playlists and live TV are not listed |
 | Emby | `GET /emby/Items` per library | Whether file sizes are always reported is unverified |
 | Silo | `GET /api/v2/admin/catalog/items` with a cursor | Needs `admin:monitor:read`. No run time or video width. Without an unscoped key, every library is read as one listing. |
-| Plex | Not implemented yet | See [Implementing the interface](#implementing-the-interface) |
+| Plex | `GET /library/sections/{id}/all` per library, paged with `X-Plex-Container-Start`/`Size` | Movies; shows then episodes; tracks. Photo libraries are not listed. HDR only when Plex includes the video stream in the listing; IMDb/TMDb/TVDb ids only when it includes `Guid` (unverified). |
 
 A server without the capability is listed on the Libraries page with the
 reason, and every analytics view says its data is missing.

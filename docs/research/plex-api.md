@@ -278,6 +278,22 @@ That these fields appear on live sessions of current PMS versions is
   come from polling, so an unexpected message format degrades to polling.
 - The capability is off when `GET /` reports `eventStream: false`.
 
+### 3.11 Library items: `GET /library/sections/{sectionId}/all`
+
+- Reference: *Library → Get items in the section*, with the media query
+  `type=<n>` and the documented paging arguments
+  (`X-Plex-Container-Start`/`Size`; a response "might include a different
+  number of items than what was requested" and reports `totalSize`).
+- Used for per-item library tracking (`LibraryItemLister`): movies (1),
+  shows (2) then episodes (4), tracks (10), with `excludeFields=file` so the
+  server's file paths are not sent. Fields, the cursor and what is
+  unverified are listed in
+  [library-items.md](library-items.md#plex).
+- The reference's section-listing example includes `Media`, `Part`
+  (`size`), `Genre` and `Role`, but no `Stream` or `Guid`. HDR (from the
+  video stream's `colorTrc`) and IMDb/TMDb/TVDb ids are filled only when a
+  server includes those elements; whether it does is **UNVERIFIED**.
+
 ---
 
 ## 4. Owner-only, Plex Pass and unavailable
@@ -287,7 +303,7 @@ That these fields appear on live sessions of current PMS versions is
 | Live sessions | `/status/sessions` | Owner (admin token) |
 | Stop a stream | `/status/sessions/terminate` | Owner; the server must have the feature (§2.3) |
 | All users' history | `/status/sessions/history/all` | Owner sees all users; others only their own |
-| Libraries, counts, artwork, recently added | `/library/…`, `/photo/:/transcode` | Any token with access to the libraries |
+| Libraries, counts, library items, artwork, recently added | `/library/…`, `/photo/:/transcode` | Any token with access to the libraries |
 | Server info, identity | `/`, `/identity` | Any token / none |
 
 Not available from the reference, so marked unavailable on Plex:
@@ -345,3 +361,5 @@ candidate that the admin confirms.
 - Whether the image transcoder needs a token in the inner `url` for local
   paths (§3.8).
 - The owner's account id in sessions versus Tautulli (§6).
+- Whether section listings include `Stream` and `Guid` elements, and their
+  default order while a library changes (§3.11).

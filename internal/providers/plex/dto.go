@@ -152,6 +152,17 @@ type metadataDTO struct {
 	ViewedAt   flexInt    `json:"viewedAt"`
 	AccountID  flexString `json:"accountID"`
 	DeviceID   flexString `json:"deviceID"`
+
+	// Tags on library listings (reference: Metadata.Genre, Role and Guid
+	// are arrays of tag objects; Guid ids look like "imdb://tt0088763").
+	Genre []tagDTO `json:"Genre"`
+	Role  []tagDTO `json:"Role"`
+	Guid  []tagDTO `json:"Guid"`
+}
+
+type tagDTO struct {
+	ID  flexString `json:"id"`
+	Tag string     `json:"tag"`
 }
 
 type mediaDTO struct {
@@ -172,6 +183,7 @@ type partDTO struct {
 	ID        flexString  `json:"id"`
 	Container string      `json:"container"`
 	Decision  string      `json:"decision"` // directplay, transcode, none
+	Size      flexInt     `json:"size"`     // bytes
 	Selected  *flexBool   `json:"selected"`
 	Stream    []streamDTO `json:"Stream"`
 }

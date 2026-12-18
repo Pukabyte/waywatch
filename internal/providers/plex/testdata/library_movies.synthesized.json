@@ -1,0 +1,20 @@
+{"MediaContainer":{"size":4,"totalSize":4,"offset":0,"librarySectionID":1,"librarySectionTitle":"Films","viewGroup":"movie","Metadata":[
+ {"ratingKey":"3001","key":"/library/metadata/3001","type":"movie","title":"The Quiet Orchard","year":2019,"addedAt":1700000000,"duration":6120000,
+  "Media":[
+   {"id":501,"container":"mkv","videoCodec":"hevc","audioCodec":"eac3","width":3840,"height":2160,"bitrate":42000,"videoResolution":"4k",
+    "Part":[{"id":601,"container":"mkv","duration":6120000,"key":"/library/parts/601/file.mkv","size":32000000000,
+     "Stream":[{"id":1,"streamType":1,"codec":"hevc","width":3840,"height":2160,"colorTrc":"smpte2084"},
+               {"id":2,"streamType":2,"codec":"eac3","channels":6},
+               {"id":3,"streamType":2,"codec":"ac3","channels":6},
+               {"id":4,"streamType":2,"codec":"EAC3","channels":2},
+               {"id":5,"streamType":3,"codec":"srt"}]}]},
+   {"id":502,"container":"mp4","videoCodec":"h264","audioCodec":"aac","width":1920,"height":1080,"bitrate":8000,
+    "Part":[{"id":602,"container":"mp4","size":"6000000000"}]}],
+  "Genre":[{"tag":"Drama"},{"tag":"Mystery"}],
+  "Role":[{"tag":"Actor 01"},{"tag":"Actor 02"},{"tag":"Actor 03"},{"tag":"Actor 04"},{"tag":"Actor 05"},{"tag":"Actor 06"},{"tag":"Actor 07"},{"tag":"Actor 08"},{"tag":"Actor 09"},{"tag":"Actor 10"},{"tag":"Actor 11"},{"tag":"Actor 12"},{"tag":"Actor 13"},{"tag":"Actor 14"},{"tag":"Actor 15"},{"tag":"Actor 16"},{"tag":"Actor 17"},{"tag":"Actor 18"},{"tag":"Actor 19"},{"tag":"Actor 20"},{"tag":"Actor 21"},{"tag":"Actor 22"}],
+  "Guid":[{"id":"imdb://tt0000001"},{"id":"tmdb://101"},{"id":"tvdb://9001"},{"id":"plex://movie/5d776825880197001ec967c4"}]},
+ {"ratingKey":3002,"key":"/library/metadata/3002","type":"movie","title":"Paper Harbour","year":"2008","addedAt":"1690000000",
+  "Media":[{"id":"503","container":"avi","videoCodec":"mpeg4","audioCodec":"mp3","width":"720","height":"480","bitrate":"1500","Part":[{"id":603}]}]},
+ {"ratingKey":"3003","type":"movie","subtype":"clip","title":"Behind the Orchard"},
+ {"key":"/library/metadata/broken","type":"movie","title":"No rating key"}
+]}}

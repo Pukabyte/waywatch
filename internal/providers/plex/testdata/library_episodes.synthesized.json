@@ -1,0 +1,7 @@
+{"MediaContainer":{"size":2,"totalSize":2,"offset":0,"librarySectionID":"2","viewGroup":"episode","Metadata":[
+ {"ratingKey":"4001","key":"/library/metadata/4001","type":"episode","title":"The Long Night","grandparentRatingKey":"4000","grandparentTitle":"Harbour Lights","parentRatingKey":"4002","parentTitle":"Season 2","parentIndex":2,"index":3,"year":2023,"addedAt":1660000000,"duration":2700000,
+  "Media":[{"id":701,"container":"mkv","videoCodec":"hevc","audioCodec":"eac3","width":3840,"height":2160,"bitrate":18000,"Part":[{"id":801,"size":5800000000}]}],
+  "Guid":[{"id":"imdb://tt0000003"},{"id":"tvdb://555"}]},
+ {"ratingKey":"4005","type":"episode","title":"Pilot","grandparentRatingKey":4000,"grandparentTitle":"Harbour Lights","parentIndex":"1","index":"1",
+  "Media":[{"id":702,"container":"mp4","videoCodec":"h264","audioCodec":"aac","width":1280,"height":720,"bitrate":4000,"Part":[{"id":802,"size":900000000}]}]}
+]}}

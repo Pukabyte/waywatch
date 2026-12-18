@@ -20,7 +20,7 @@ func TestDetectCapabilitiesOwner(t *testing.T) {
 	}
 	for _, c := range []providers.Capability{providers.CapSessions, providers.CapTranscodeDetails, providers.CapHWAccelInfo, providers.CapTranscodeSpeed,
 		providers.CapRemoteAddress, providers.CapStopPlayback, providers.CapRealtimeEvents, providers.CapLibraries, providers.CapLibraryCounts,
-		providers.CapRecentlyAdded, providers.CapImages, providers.CapHistoryImport} {
+		providers.CapRecentlyAdded, providers.CapImages, providers.CapHistoryImport, providers.CapLibraryItems} {
 		if !caps.Has(c) {
 			t.Errorf("%s = %+v, want available", c, caps[c])
 		}
@@ -36,7 +36,7 @@ func TestDetectCapabilitiesOwner(t *testing.T) {
 	}
 	// Effective keeps every native capability: Plex implements each interface.
 	eff := providers.Effective(p, caps)
-	if !eff.Has(providers.CapImages) || !eff.Has(providers.CapHistoryImport) || eff.Has(providers.CapSendMessage) {
+	if !eff.Has(providers.CapImages) || !eff.Has(providers.CapHistoryImport) || !eff.Has(providers.CapLibraryItems) || eff.Has(providers.CapSendMessage) {
 		t.Errorf("effective = %+v", eff)
 	}
 }

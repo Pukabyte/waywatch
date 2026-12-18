@@ -121,5 +121,51 @@ present.
 
 ## Plex
 
-Not implemented here. [library.md](../library.md#implementing-the-interface)
-describes what an adapter must provide.
+Source: the Plex Media Server API reference at
+<https://developer.plex.tv/pms/> (OpenAPI 3.1, API version 1.2.5, PMS
+1.43.6 and later); see also [plex-api.md](plex-api.md).
+
+- **Section type:** `GET /library/sections/all`, `Directory{key, type}`.
+  The library id is the section `key`. A key that is no longer listed is
+  reported as not found.
+- **Listing:** `GET /library/sections/{sectionId}/all` with the media query
+  `type=<n>`: movie sections `1`; show sections `2` (shows, as series) and
+  then `4` (episodes); music sections `10` (tracks). Photo and other
+  sections have nothing to track. Rows of other types (seasons, podcasts)
+  are skipped.
+- **Paging:** `X-Plex-Container-Start` and `X-Plex-Container-Size`, sent as
+  query arguments (the reference allows every `X-Plex-*` header as a query
+  argument). The reference says a response may be shorter than requested,
+  so Waywatch continues until `totalSize` is reached, or, without a
+  `totalSize`, until a short page. Page size: the caller's hint, at most 200.
+  The cursor is `v1:<types>:<phase>:<offset>` (for example `v1:2,4:1:400`).
+  The first page's `Total` is the listed type's `totalSize` plus a
+  size-0 count of each later type.
+- **`excludeFields=file`** (reference, *Response Customization*) asks Plex
+  to leave out `Part.file`, the file path on the server. The reference calls
+  these arguments requests, not guarantees; the adapter never reads the
+  field either way.
+- **Fields:** `ratingKey` (the same id live sessions report), `type`,
+  `subtype`, `title`, `year`, `addedAt` (epoch seconds), `duration` (ms),
+  `grandparentRatingKey`/`grandparentTitle` (an episode's series),
+  `parentRatingKey`/`parentTitle` (a track's album), `parentIndex` and
+  `index` (season and episode numbers); first `Media`: `container`,
+  `videoCodec`, `audioCodec`, `width`, `height`, `bitrate` (kbps, multiplied
+  by 1000); `Part.size` (bytes) summed over every version; `Stream`
+  (`streamType` 1 video, 2 audio) for distinct audio codecs and the video
+  `colorTrc`; `Genre[].tag`; `Role[].tag` (first 20); `Guid[].id` of the form
+  `imdb://tt…`, `tmdb://…`, `tvdb://…` (the form is documented in the
+  reference's metadata provider section; other schemes such as `plex://`
+  are ignored).
+- **Dynamic range** follows the session mapping: `colorTrc` `smpte2084` →
+  HDR10, `arib-std-b67` → HLG, BT.709/BT.601-family values → SDR. Dolby
+  Vision and HDR10+ cannot be told apart from HDR10 with the documented
+  fields, so a Dolby Vision file with a PQ base layer reads as HDR10.
+
+**UNVERIFIED:** whether section listings include `Stream` and `Guid`
+elements (the reference's section listing example has `Media`, `Part`,
+`Genre` and `Role` but no streams or `Guid`; without them HDR and external
+ids stay unknown, and the adapter does not send undocumented arguments to
+ask for them); the default order of a section listing while items are
+added (the caller tolerates skipped or repeated items); every response
+shape against a live server.
