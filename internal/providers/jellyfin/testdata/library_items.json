@@ -1,0 +1,103 @@
+{
+  "Items": [
+    {
+      "Name": "Example Feature",
+      "ServerId": "0f6c2b8e9a4d4c1fa3e5b7d9c1e3f5a7",
+      "Id": "6d1c4a8b2e9f4c3da5b7e9f1c3d5e7f9",
+      "DateCreated": "2025-11-03T18:22:41.0000000Z",
+      "Container": "mkv",
+      "ProductionYear": 2019,
+      "RunTimeTicks": 74520000000,
+      "Type": "Movie",
+      "MediaType": "Video",
+      "Genres": ["Drama", "Thriller"],
+      "ProviderIds": { "Imdb": "tt0000001", "Tmdb": "100001" },
+      "People": [
+        { "Name": "Sample Actor One", "Id": "a1b2c3d4e5f60718293a4b5c6d7e8f90", "Role": "Lead", "Type": "Actor" },
+        { "Name": "Sample Director", "Id": "b1b2c3d4e5f60718293a4b5c6d7e8f90", "Type": "Director" },
+        { "Name": "Sample Actor Two", "Id": "c1b2c3d4e5f60718293a4b5c6d7e8f90", "Role": "Friend", "Type": "Actor" }
+      ],
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "6d1c4a8b2e9f4c3da5b7e9f1c3d5e7f9",
+          "Path": "/media/movies/Example Feature (2019)/Example Feature.mkv",
+          "Type": "Default",
+          "Container": "mkv",
+          "Size": 18253611008,
+          "Name": "Example Feature",
+          "RunTimeTicks": 74520000000,
+          "Bitrate": 19595000,
+          "MediaStreams": [
+            { "Codec": "hevc", "VideoRange": "HDR", "VideoRangeType": "DOVIWithHDR10", "ColorTransfer": "smpte2084", "DvProfile": 8, "Width": 3840, "Height": 2160, "BitRate": 17500000, "AverageFrameRate": 23.976025, "Type": "Video", "Index": 0, "IsDefault": true },
+            { "Codec": "truehd", "Channels": 8, "BitRate": 4000000, "Type": "Audio", "Index": 1, "IsDefault": true },
+            { "Codec": "ac3", "Channels": 6, "BitRate": 640000, "Type": "Audio", "Index": 2, "IsDefault": false },
+            { "Codec": "subrip", "Type": "Subtitle", "Index": 3, "IsDefault": false }
+          ]
+        },
+        {
+          "Protocol": "File",
+          "Id": "7e2d5b9c3f0a4d4eb6c8f0a2d4e6f8a0",
+          "Type": "Default",
+          "Container": "mp4",
+          "Size": 4294967296,
+          "Name": "Example Feature - 1080p",
+          "Bitrate": 8000000,
+          "MediaStreams": [
+            { "Codec": "h264", "VideoRange": "SDR", "VideoRangeType": "SDR", "Width": 1920, "Height": 1080, "Type": "Video", "Index": 0, "IsDefault": true },
+            { "Codec": "aac", "Channels": 2, "Type": "Audio", "Index": 1, "IsDefault": true }
+          ]
+        }
+      ],
+      "LocationType": "FileSystem"
+    },
+    {
+      "Name": "Example Show",
+      "ServerId": "0f6c2b8e9a4d4c1fa3e5b7d9c1e3f5a7",
+      "Id": "8f3e6c0d4a1b4e5fc7d9a1b3e5f7a9c1",
+      "DateCreated": "2025-12-01T09:00:00.0000000Z",
+      "ProductionYear": 2021,
+      "Type": "Series",
+      "IsFolder": true,
+      "Genres": ["Comedy"],
+      "ProviderIds": { "Tvdb": "300001", "Imdb": "tt0000002" },
+      "People": [
+        { "Name": "Sample Series Lead", "Id": "d1b2c3d4e5f60718293a4b5c6d7e8f90", "Type": "Actor" }
+      ],
+      "LocationType": "FileSystem"
+    },
+    {
+      "Name": "Pilot",
+      "ServerId": "0f6c2b8e9a4d4c1fa3e5b7d9c1e3f5a7",
+      "Id": "9a4f7d1e5b2c4f6ad8e0b2c4f6a8b0d2",
+      "DateCreated": "2025-12-01T09:05:12.0000000Z",
+      "Container": "mp4",
+      "RunTimeTicks": 13200000000,
+      "IndexNumber": 1,
+      "ParentIndexNumber": 1,
+      "Type": "Episode",
+      "SeriesName": "Example Show",
+      "SeriesId": "8f3e6c0d4a1b4e5fc7d9a1b3e5f7a9c1",
+      "Genres": [],
+      "ProviderIds": { "Tvdb": "400001" },
+      "People": [],
+      "MediaSources": [
+        {
+          "Protocol": "File",
+          "Id": "9a4f7d1e5b2c4f6ad8e0b2c4f6a8b0d2",
+          "Type": "Default",
+          "Container": "mp4",
+          "Name": "Pilot",
+          "Bitrate": 5200000,
+          "MediaStreams": [
+            { "Codec": "h264", "VideoRange": "SDR", "VideoRangeType": "SDR", "Width": 1920, "Height": 1080, "Type": "Video", "Index": 0, "IsDefault": true },
+            { "Codec": "eac3", "Channels": 6, "Type": "Audio", "Index": 1, "IsDefault": true }
+          ]
+        }
+      ],
+      "LocationType": "FileSystem"
+    }
+  ],
+  "TotalRecordCount": 3,
+  "StartIndex": 0
+}

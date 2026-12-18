@@ -1,0 +1,322 @@
+package emby
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/TaakoOfficial/waywatch/internal/providers"
+)
+
+// Per-item library listing (providers.LibraryItemLister).
+//
+// GET /emby/Items with ParentId, Recursive, IncludeItemTypes, Fields, SortBy,
+// SortOrder, StartIndex and Limit; the response is QueryResult_BaseItemDto
+// ({Items, TotalRecordCount}). Every parameter is in the Emby 4.10.2.0
+// OpenAPI document (MediaBrowser/Emby.SDK, Resources/OpenApi/openapi_v3.json).
+// Sources and open questions: docs/research/emby-api.md section 9 and
+// docs/research/library-items.md.
+//
+// UNVERIFIED against a live server:
+//   - that the library ItemId is the right ParentId (see Libraries);
+//   - that /Items works without a UserId for a dashboard API key;
+//   - that MediaSources (not in the documented Fields list) is returned, and
+//     that the top-level Size and Bitrate are filled without it. The adapter
+//     reads either and leaves the size unknown when neither is present.
+
+// embyListTypes is what a library listing contains, by CollectionType
+// (lower case). Libraries without an entry (boxsets, playlists, live TV)
+// are not listed.
+var embyListTypes = map[string]string{
+	"movies":      "Movie",
+	"tvshows":     "Series,Episode",
+	"music":       "Audio",
+	"musicvideos": "MusicVideo",
+	"homevideos":  "Video",
+	"books":       "AudioBook,Book",
+	"audiobooks":  "AudioBook,Book",
+	"":            "Movie,Series,Episode,Audio,MusicVideo,Video,AudioBook,Book",
+	"mixed":       "Movie,Series,Episode,Audio,MusicVideo,Video,AudioBook,Book",
+}
+
+const (
+	embyItemFields = "DateCreated,Genres,MediaSources,MediaStreams,People,ProviderIds"
+	embyMaxPage    = 200
+	embyMaxActors  = 20
+)
+
+// embyID accepts Emby item ids (numeric or hex) and rejects anything that
+// could alter the request.
+var embyID = regexp.MustCompile(`^[0-9A-Za-z-]{1,128}$`)
+
+type libItem struct {
+	ID                string            `json:"Id"`
+	Name              string            `json:"Name"`
+	Type              string            `json:"Type"`
+	SeriesName        string            `json:"SeriesName"`
+	SeriesID          string            `json:"SeriesId"`
+	Album             string            `json:"Album"`
+	AlbumID           string            `json:"AlbumId"`
+	IndexNumber       *int              `json:"IndexNumber"`
+	ParentIndexNumber *int              `json:"ParentIndexNumber"`
+	ProductionYear    *int              `json:"ProductionYear"`
+	RunTimeTicks      int64             `json:"RunTimeTicks"`
+	Container         string            `json:"Container"`
+	Size              *int64            `json:"Size"`
+	Bitrate           int64             `json:"Bitrate"`
+	Width             int               `json:"Width"`
+	Height            int               `json:"Height"`
+	LocationType      string            `json:"LocationType"`
+	DateCreated       embyTime          `json:"DateCreated"`
+	MediaStreams      []mediaStream     `json:"MediaStreams"`
+	MediaSources      []libMediaSource  `json:"MediaSources"`
+	Genres            []string          `json:"Genres"`
+	People            []libPerson       `json:"People"`
+	ProviderIDs       map[string]string `json:"ProviderIds"`
+}
+
+// libMediaSource is the subset of MediaSourceInfo read here; Path is never
+// decoded.
+type libMediaSource struct {
+	Container    string        `json:"Container"`
+	Size         *int64        `json:"Size"`
+	Bitrate      int64         `json:"Bitrate"`
+	RunTimeTicks int64         `json:"RunTimeTicks"`
+	MediaStreams []mediaStream `json:"MediaStreams"`
+}
+
+type libPerson struct {
+	Name string `json:"Name"`
+	Type string `json:"Type"`
+}
+
+type libItemQuery struct {
+	Items            []libItem `json:"Items"`
+	TotalRecordCount *int64    `json:"TotalRecordCount"`
+}
+
+type embyCursor struct {
+	offset int
+	types  string
+}
+
+func (c embyCursor) encode() string {
+	return url.Values{"v": {"1"}, "o": {strconv.Itoa(c.offset)}, "t": {c.types}}.Encode()
+}
+
+func decodeEmbyCursor(s string) (embyCursor, error) {
+	bad := errors.New("unrecognized cursor")
+	v, err := url.ParseQuery(s)
+	if err != nil || v.Get("v") != "1" {
+		return embyCursor{}, bad
+	}
+	o, err := strconv.Atoi(v.Get("o"))
+	if err != nil || o < 0 {
+		return embyCursor{}, bad
+	}
+	t := v.Get("t")
+	for _, known := range embyListTypes {
+		if known == t {
+			return embyCursor{offset: o, types: t}, nil
+		}
+	}
+	return embyCursor{}, bad
+}
+
+// LibraryItems implements providers.LibraryItemLister.
+func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
+	const op = "GET /Items"
+	if req.LibraryID == "" {
+		return providers.LibraryItemsPage{}, providers.Unsupported(op + " (all libraries)")
+	}
+	if !embyID.MatchString(req.LibraryID) {
+		return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("invalid library id")}
+	}
+	limit := req.Limit
+	if limit <= 0 || limit > embyMaxPage {
+		limit = embyMaxPage
+	}
+	var cur embyCursor
+	if req.Cursor == "" {
+		types, ok, err := p.listTypes(ctx, req.LibraryID)
+		if err != nil {
+			return providers.LibraryItemsPage{}, err
+		}
+		if !ok {
+			return providers.LibraryItemsPage{Items: []providers.LibraryItem{}}, nil
+		}
+		cur.types = types
+	} else {
+		c, err := decodeEmbyCursor(req.Cursor)
+		if err != nil {
+			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: err}
+		}
+		cur = c
+	}
+	q := url.Values{
+		"ParentId":         {req.LibraryID},
+		"Recursive":        {"true"},
+		"IncludeItemTypes": {cur.types},
+		"Fields":           {embyItemFields},
+		"SortBy":           {"DateCreated,SortName"},
+		"SortOrder":        {"Ascending"},
+		"StartIndex":       {strconv.Itoa(cur.offset)},
+		"Limit":            {strconv.Itoa(limit)},
+		"EnableImages":     {"false"},
+		"EnableUserData":   {"false"},
+	}
+	var res libItemQuery
+	if err := p.client.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
+		return providers.LibraryItemsPage{}, err
+	}
+	page := providers.LibraryItemsPage{Items: make([]providers.LibraryItem, 0, len(res.Items))}
+	if cur.offset == 0 {
+		page.Total = res.TotalRecordCount
+	}
+	for i := range res.Items {
+		if it, ok := mapLibItem(&res.Items[i]); ok {
+			page.Items = append(page.Items, it)
+		}
+	}
+	if len(res.Items) >= limit {
+		page.Next = embyCursor{offset: cur.offset + len(res.Items), types: cur.types}.encode()
+	}
+	return page, nil
+}
+
+// listTypes resolves the item types to list from the library's
+// CollectionType (GET /Library/VirtualFolders/Query, matched on ItemId or
+// Id as Libraries does).
+func (p *Provider) listTypes(ctx context.Context, libraryID string) (string, bool, error) {
+	var res virtualFolderQuery
+	if err := p.client.Do(ctx, http.MethodGet, "/Library/VirtualFolders/Query", nil, nil, &res); err != nil {
+		return "", false, err
+	}
+	for _, f := range res.Items {
+		if f.ItemID != libraryID && f.ID != libraryID {
+			continue
+		}
+		t, ok := embyListTypes[lower(f.CollectionType)]
+		return t, ok, nil
+	}
+	return "", false, &providers.Error{Kind: providers.ErrNotFound, Op: "GET /Library/VirtualFolders/Query",
+		Err: errors.New("library not found"), Hint: "The library no longer exists on the server."}
+}
+
+func mapLibItem(d *libItem) (providers.LibraryItem, bool) {
+	if d.ID == "" || d.LocationType == "Virtual" {
+		return providers.LibraryItem{}, false // virtual items (missing episodes) have no media
+	}
+	typ := mapItemType(d.Type)
+	if d.Type == "Series" {
+		typ = providers.ItemSeries
+	}
+	it := providers.LibraryItem{
+		ID:        d.ID,
+		Type:      typ,
+		Title:     d.Name,
+		AddedAt:   d.DateCreated.Time,
+		Container: d.Container,
+		Bitrate:   max(d.Bitrate, 0),
+		Width:     d.Width,
+		Height:    d.Height,
+		RuntimeMS: max(d.RunTimeTicks/ticksPerMS, 0),
+	}
+	if d.ProductionYear != nil && *d.ProductionYear > 0 {
+		y := *d.ProductionYear
+		it.Year = &y
+	}
+	switch d.Type {
+	case "Episode":
+		it.ParentID, it.ParentTitle = d.SeriesID, d.SeriesName
+		it.SeasonNumber, it.EpisodeNumber = d.ParentIndexNumber, d.IndexNumber
+	case "Audio":
+		it.ParentID, it.ParentTitle = d.AlbumID, d.Album
+	}
+	streams := d.MediaStreams
+	var srcTotal int64
+	srcKnown := false
+	for i, ms := range d.MediaSources {
+		if i == 0 {
+			if len(ms.MediaStreams) > 0 {
+				streams = ms.MediaStreams
+			}
+			if it.Container == "" {
+				it.Container = ms.Container
+			}
+			if it.Bitrate == 0 && ms.Bitrate > 0 {
+				it.Bitrate = ms.Bitrate
+			}
+			if it.RuntimeMS == 0 && ms.RunTimeTicks > 0 {
+				it.RuntimeMS = ms.RunTimeTicks / ticksPerMS
+			}
+		}
+		if ms.Size != nil && *ms.Size > 0 {
+			srcTotal += *ms.Size
+			srcKnown = true
+		}
+	}
+	switch {
+	case srcKnown:
+		it.SizeBytes = &srcTotal
+	case d.Size != nil && *d.Size > 0:
+		v := *d.Size
+		it.SizeBytes = &v
+	}
+	var video *mediaStream
+	for i := range streams {
+		s := &streams[i]
+		switch s.Type {
+		case "Video":
+			if video == nil || (s.IsDefault && !video.IsDefault) {
+				video = s
+			}
+		case "Audio":
+			if c := lower(strings.TrimSpace(s.Codec)); c != "" && !slices.Contains(it.AudioCodecs, c) {
+				it.AudioCodecs = append(it.AudioCodecs, c)
+			}
+		}
+	}
+	if video != nil {
+		it.VideoCodec = lower(video.Codec)
+		if video.Width > 0 {
+			it.Width, it.Height = video.Width, video.Height
+		}
+		it.HDR = hdrOf(video)
+	} else {
+		it.Width, it.Height = 0, 0
+	}
+	for _, g := range d.Genres {
+		if g = strings.TrimSpace(g); g != "" && !slices.Contains(it.Genres, g) && len(it.Genres) < 50 {
+			it.Genres = append(it.Genres, g)
+		}
+	}
+	for _, pe := range d.People {
+		if len(it.Actors) >= embyMaxActors {
+			break
+		}
+		if pe.Type == "Actor" && strings.TrimSpace(pe.Name) != "" {
+			it.Actors = append(it.Actors, strings.TrimSpace(pe.Name))
+		}
+	}
+	for k, v := range d.ProviderIDs {
+		v = strings.TrimSpace(v)
+		if v == "" || len(v) > 64 {
+			continue
+		}
+		switch lower(k) {
+		case "imdb":
+			it.ProviderIDs.IMDb = v
+		case "tmdb":
+			it.ProviderIDs.TMDb = v
+		case "tvdb":
+			it.ProviderIDs.TVDb = v
+		}
+	}
+	return it, true
+}

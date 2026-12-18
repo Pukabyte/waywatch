@@ -107,6 +107,98 @@ type RecentlyAddedLister interface {
 	RecentlyAdded(ctx context.Context, limit int) ([]MediaItem, error)
 }
 
+// LibraryItemLister pages through the items of one library. It feeds
+// per-item library tracking (internal/library), which reads every page of
+// every library on a schedule and records additions and removals.
+//
+// Contract for implementers (Jellyfin, Emby and Silo implement it; see
+// docs/library.md for how a new adapter is added):
+//
+//   - LibraryItems returns one page. The caller passes Next from the previous
+//     page as Cursor until Next is empty. Cursors are opaque to the caller and
+//     may encode anything the adapter needs (an offset, the server's own
+//     cursor, the item types to list). A cursor is only ever used with the
+//     same LibraryID and adapter version that produced it; the caller stores
+//     it to resume an interrupted sync, so it must stay short (a few hundred
+//     bytes) and must not contain secrets.
+//   - LibraryID is a Library.ID from LibraryLister. An empty LibraryID asks
+//     for the items of every library at once; adapters that cannot do that
+//     return an ErrUnsupported error.
+//   - Limit is a page size hint (the caller uses 50-200). Adapters may return
+//     fewer items, including an empty page with a non-empty Next.
+//   - List playable items (movies, episodes, tracks, audiobooks, videos) and
+//     the series that episodes belong to (Type ItemSeries) so that series
+//     genres and cast can be attributed to episode plays. Do not list
+//     seasons, albums, folders, collections or virtual (missing) items.
+//   - Every field of LibraryItem other than ID and Type is optional. Leave a
+//     field empty or nil when the server does not report it; never guess.
+//   - The order must be stable while the library does not change. Offset
+//     paging over a changing library may skip or repeat items; the caller
+//     de-duplicates by ID and only treats an item as removed after it has
+//     been missing from two complete syncs, so a skipped item is harmless.
+type LibraryItemLister interface {
+	LibraryItems(ctx context.Context, req LibraryItemsRequest) (LibraryItemsPage, error)
+}
+
+// LibraryItemsRequest asks for one page of a library.
+type LibraryItemsRequest struct {
+	LibraryID string
+	Cursor    string // "" for the first page
+	Limit     int
+}
+
+// LibraryItemsPage is one page of library items.
+type LibraryItemsPage struct {
+	Items []LibraryItem
+	// Next is the cursor of the following page; "" when this was the last.
+	Next string
+	// Total is the number of items in the whole listing when the server
+	// reports it (nil otherwise). It is used for progress only.
+	Total *int64
+}
+
+// ProviderIDs are external metadata ids, used to find duplicate candidates.
+// Values are kept as the server reports them (IMDb "tt..." ids, numeric
+// TMDb and TVDB ids as strings).
+type ProviderIDs struct {
+	IMDb string `json:"imdb,omitempty"`
+	TMDb string `json:"tmdb,omitempty"`
+	TVDb string `json:"tvdb,omitempty"`
+}
+
+// LibraryItem is one item of a library with the metadata library analytics
+// use. Zero values and nil pointers mean "not reported".
+type LibraryItem struct {
+	ID   string   `json:"id"`
+	Type ItemType `json:"type"`
+	// LibraryID is the library the item was listed in. Adapters set it when
+	// the request had no LibraryID; otherwise the caller uses the request's.
+	LibraryID string `json:"library_id,omitempty"`
+	Title     string `json:"title"`
+	// ParentID and ParentTitle are the series of an episode or the album of
+	// a track.
+	ParentID      string    `json:"parent_id,omitempty"`
+	ParentTitle   string    `json:"parent_title,omitempty"`
+	SeasonNumber  *int      `json:"season_number,omitempty"`
+	EpisodeNumber *int      `json:"episode_number,omitempty"`
+	Year          *int      `json:"year,omitempty"`
+	AddedAt       time.Time `json:"added_at,omitzero"` // when the server added the item
+	RuntimeMS     int64     `json:"runtime_ms,omitempty"`
+	Container     string    `json:"container,omitempty"`
+	VideoCodec    string    `json:"video_codec,omitempty"`
+	Width         int       `json:"width,omitempty"`
+	Height        int       `json:"height,omitempty"`
+	HDR           string    `json:"hdr,omitempty"` // SDR, HDR10, HDR10+, HLG, DOVI or the server's raw value
+	// AudioCodecs lists the distinct codecs of the item's audio streams.
+	AudioCodecs []string `json:"audio_codecs,omitempty"`
+	Bitrate     int64    `json:"bitrate,omitempty"` // bits per second, the whole file
+	SizeBytes   *int64   `json:"size_bytes,omitempty"`
+	Genres      []string `json:"genres,omitempty"`
+	// Actors are cast names in credit order, at most a few dozen.
+	Actors      []string    `json:"actors,omitempty"`
+	ProviderIDs ProviderIDs `json:"provider_ids"`
+}
+
 // ImageFetcher streams artwork so the browser never needs server credentials.
 type ImageFetcher interface {
 	// Image returns the image body and content type. kind is "primary",
@@ -178,6 +270,9 @@ const (
 	ItemVideo     ItemType = "video"
 	ItemLiveTV    ItemType = "livetv"
 	ItemOther     ItemType = "other"
+	// ItemSeries is only used by LibraryItemLister: the series episodes
+	// belong to. It is never played and never appears in sessions.
+	ItemSeries ItemType = "series"
 )
 
 // MediaItem is a normalized library item.
