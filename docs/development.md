@@ -41,7 +41,9 @@ the multi-arch images and the agent container smoke test (below). The
 macOS runners (no race detector: it needs cgo), builds the agent there and
 runs `waywatch-agent check` on the runner. The Forgejo copy of the workflow
 is identical apart from the `cross` job, which it leaves out because Forgejo
-runners usually offer only Linux.
+runners usually offer only Linux. A separate workflow,
+`.github/workflows/macos-launchd.yml`, runs the macOS agent as a launchd
+daemon (below); it has no Forgejo copy.
 
 Tests must pass on all three systems: build paths with `filepath`, do not
 assume LF line endings in checked-out files (Windows runners convert text
@@ -94,6 +96,41 @@ named `live_*.json` were captured from the test servers listed in
 [research/live-verification.md](research/live-verification.md), with host
 names, server IDs and addresses replaced. Never describe an adapter as verified
 against a version or setup it has not been run against.
+
+### macOS launchd test
+
+`scripts/macos-launchd-smoke.sh` (workflow `macos-launchd`, GitHub-hosted
+`macos-latest` runner) checks the agent setup from
+[agent.md](agent.md#running-it-as-a-launchd-daemon) on a real macOS host. It
+builds the server (without the UI, which it does not need) and the agent from
+source, starts the server on port 19300 (`WAYWATCH_LAUNCHD_SMOKE_PORT`), runs
+`agentsmoke prepare` with a TCP probe check against the host's own private
+address, then installs and enrolls the agent with the documented commands and
+paths and bootstraps the property list, which it takes verbatim from the
+block in agent.md marked `launchd-plist`: changing that block changes what the
+test installs. It passes when:
+
+- launchd starts the agent as root and `agentsmoke verify` sees it online
+  with the host's name, `darwin`, memory total, uptime, load, disk usage and
+  the transcode count, and a successful probe result from it;
+- `agent.json` and its directory are root-only (0600 and 0700) and hold no
+  enrollment token;
+- after `kill -9`, launchd starts a new process, which reports again with the
+  saved credential (no second enrollment);
+- after `launchctl bootout` the process exits, logs a clean stop, the job is
+  gone and no agent process appears for 15 seconds (longer than launchd's
+  10-second spawn throttle);
+- the documented removal commands leave none of the files behind.
+
+The only difference from the documented setup is `--allow-http` at
+enrollment, because the test server has no TLS. The script installs a system
+daemon and needs passwordless `sudo`, so it runs only when `CI` is set or with
+`WAYWATCH_LAUNCHD_SMOKE=1`, and refuses to run when any of the documented
+paths or the job already exist. On a spare Mac:
+
+```sh
+WAYWATCH_LAUNCHD_SMOKE=1 bash scripts/macos-launchd-smoke.sh
+```
 
 ## Checking against a real server
 

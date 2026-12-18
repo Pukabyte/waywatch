@@ -115,17 +115,130 @@ Download `waywatch-agent-<version>-darwin-arm64` (Apple silicon) or
 notarized, so remove the download quarantine first:
 
 ```sh
-xattr -d com.apple.quarantine waywatch-agent-*-darwin-*
-sudo install -m 0755 waywatch-agent-*-darwin-* /usr/local/bin/waywatch-agent
-printf '%s' 'wwe_…' | sudo waywatch-agent enroll \
+xattr -d com.apple.quarantine waywatch-agent-*-darwin-*   # only if the browser set it
+sudo mkdir -p /usr/local/bin
+sudo install -m 0755 -o root -g wheel waywatch-agent-*-darwin-* /usr/local/bin/waywatch-agent
+# Only root may read the credential
+sudo mkdir -p -m 0700 /usr/local/etc/waywatch-agent
+printf '%s' 'wwe_…' | sudo /usr/local/bin/waywatch-agent enroll \
   --server https://waywatch.example.com \
   --config /usr/local/etc/waywatch-agent/agent.json --token-file /dev/stdin
-sudo waywatch-agent run --config /usr/local/etc/waywatch-agent/agent.json
 ```
 
-To keep it running, start it from a launchd daemon. Running the agent under
-launchd has not been tested. Which metrics macOS provides is listed in
+`enroll` writes the server URL and the agent's credential to `agent.json`
+(mode 0600, owned by root); the token is read from standard input, so it does
+not appear in the process list or the shell history of other users. To try the
+agent in the foreground first:
+`sudo /usr/local/bin/waywatch-agent run --config /usr/local/etc/waywatch-agent/agent.json`
+(stop it with Ctrl-C). Which metrics macOS provides is listed in
 [Host metrics by platform](#host-metrics-by-platform).
+
+#### Running it as a launchd daemon
+
+To start the agent at boot and restart it when it stops, install it as a
+**LaunchDaemon**: a job in the system domain, started by launchd before anyone
+logs in and run as root. Save this property list as
+`/Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist`:
+
+<!-- launchd-plist: scripts/macos-launchd-smoke.sh installs exactly this block -->
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.taakoofficial.waywatch-agent</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/waywatch-agent</string>
+    <string>run</string>
+    <string>--config</string>
+    <string>/usr/local/etc/waywatch-agent/agent.json</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>StandardOutPath</key>
+  <string>/Library/Logs/waywatch-agent.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Library/Logs/waywatch-agent.log</string>
+</dict>
+</plist>
+```
+
+Then load it:
+
+```sh
+sudo chown root:wheel /Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist
+sudo chmod 0644 /Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist
+plutil -lint /Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist
+sudo launchctl bootstrap system /Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist
+sudo launchctl print system/io.github.taakoofficial.waywatch-agent | grep -E 'state|pid'
+```
+
+- **Files**: the program in `/usr/local/bin/waywatch-agent` (root, 0755), its
+  configuration with the credential in
+  `/usr/local/etc/waywatch-agent/agent.json` (directory 0700, file 0600, both
+  root), the job definition in `/Library/LaunchDaemons/` (root:wheel, not
+  writable by group or others: launchd requires system jobs to be owned by root
+  and not group- or world-writable). The token is not in the property list; it
+  was used once by `enroll`.
+- **Why these keys**: `Label` and `ProgramArguments` are the required keys.
+  The agent stays in the foreground and does not fork, which is what launchd
+  expects of a daemon. `RunAtLoad` starts it when the job is loaded (at boot,
+  or by `bootstrap`), and `KeepAlive` set to true restarts it whenever it exits
+  or is killed. launchd spawns a job at most once every 10 seconds (the
+  default `ThrottleInterval`). No `UserName` is set, so the agent runs as root:
+  it only reads `sysctl` and `getfsstat` values, which do not need root, but
+  root can count every process when it looks for running transcodes and is
+  the only user that can read the credential file.
+- **Logs**: the agent logs to standard error, which launchd appends to
+  `/Library/Logs/waywatch-agent.log`. Credentials and tokens are never
+  logged. At the default `info` level the agent logs its start and stop, role
+  changes and failed requests, not every report; launchd does not rotate the
+  file. Add `--log-level debug` to `ProgramArguments` only while
+  troubleshooting.
+- **Restart, stop and remove**:
+
+  ```sh
+  # Restart (for example after replacing the program)
+  sudo launchctl kickstart -k system/io.github.taakoofficial.waywatch-agent
+  # Stop and unload (stays stopped until the next boot or bootstrap)
+  sudo launchctl bootout system/io.github.taakoofficial.waywatch-agent
+  # Remove completely
+  sudo rm /Library/LaunchDaemons/io.github.taakoofficial.waywatch-agent.plist \
+    /usr/local/bin/waywatch-agent /Library/Logs/waywatch-agent.log
+  sudo rm -r /usr/local/etc/waywatch-agent
+  ```
+
+  `bootout` stops the job with SIGTERM; the agent stops cleanly (exit code 0)
+  and launchd does not start it again until the next boot or `bootstrap`. The
+  older `launchctl load` and `unload` with the property list path still work;
+  `launchctl(1)` recommends `bootstrap` and `bootout` instead.
+- **Revoked agents**: launchd has no setting to leave a job stopped after a
+  particular exit code, so a revoked agent (exit code 3) is started again every
+  10 seconds and stops at once each time. After revoking an agent in Waywatch,
+  `bootout` its job on the host. To move a host to a new credential, `bootout`,
+  run `enroll` again with a new token, and `bootstrap`.
+- **Upgrading**: replace `/usr/local/bin/waywatch-agent` with the `install`
+  command above, then `kickstart -k`. The configuration and credential are
+  kept.
+
+CI installs the agent built from source with exactly this property list on a
+GitHub-hosted macOS runner (workflow `macos-launchd`,
+`scripts/macos-launchd-smoke.sh`): it checks that metrics reach Waywatch, that
+launchd restarts the agent after it is killed with SIGKILL and the restarted
+agent reports again with the saved credential, and that `bootout` stops it for
+good. See [development.md](development.md#macos-launchd-test).
+
+References: Apple, [Creating Launch Daemons and
+Agents](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html)
+(Daemons and Services Programming Guide: location of daemon property lists,
+required keys, ownership and permissions, no daemonizing), and the
+`launchd.plist(5)` and `launchctl(1)` manual pages shipped with macOS (`man
+launchd.plist`, `man launchctl`: `KeepAlive`, `RunAtLoad`, `ThrottleInterval`,
+`StandardErrorPath`, `bootstrap`, `bootout`, `kickstart`, `print`).
 
 ### Checking a host first
 

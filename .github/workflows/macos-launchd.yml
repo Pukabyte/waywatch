@@ -1,0 +1,29 @@
+# The native macOS agent as a launchd daemon, end to end, on a GitHub-hosted
+# macOS runner: builds the server and the agent from source, installs the
+# agent with the property list from docs/agent.md (sudo is available without
+# a password on hosted runners) and checks that metrics reach the server, that
+# launchd restarts the agent after SIGKILL and that bootout stops it. See
+# scripts/macos-launchd-smoke.sh. No secrets; nothing is published.
+#
+# A separate workflow rather than a job in ci.yml, which is mirrored to
+# .forgejo/workflows/ci.yml for Linux-only Forgejo runners.
+name: macos-launchd
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  launchd:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: agent under launchd
+        run: bash scripts/macos-launchd-smoke.sh
