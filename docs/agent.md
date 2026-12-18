@@ -52,7 +52,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   -v waywatch-agent:/config \
   -e WAYWATCH_AGENT_SERVER=https://waywatch.example.com \
   -e WAYWATCH_AGENT_TOKEN=wwe_… \
-  ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.2 \
+  ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.3 \
   run --proc-path /host/proc --sys-path /host/sys --rootfs /host
 ```
 
@@ -71,7 +71,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   `nvidia-smi`. Container metrics need cgroup v2 at `/host/sys/fs/cgroup`.
   Containers are labelled by short id: names would need the Docker API.
 - For a probe-only agent, none of the mounts or `--pid host` are needed:
-  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.2`.
+  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.3`.
 
 - To try it against a Waywatch without TLS (a local test only), add
   `-e WAYWATCH_AGENT_ALLOW_HTTP=true`; the agent refuses `http://` otherwise.
