@@ -136,7 +136,8 @@ Accounts can be limited to some servers. Lists and statistics then only
 include those servers, single items from other servers answer `404`, and
 settings that cover every server (metrics, status page, infrastructure,
 integrations, notification settings, reports and rules changes) answer
-`403`.
+`403`. Changing linked people, labels and groups also needs an account that
+is not limited to specific servers ([users.md](users.md#who-can-do-what)).
 
 Without `users.view_ip`, IP addresses are hidden or reduced to their network,
 depending on the privacy settings ([privacy.md](privacy.md#ip-addresses)).
@@ -167,7 +168,8 @@ There are two paging styles, depending on the endpoint:
   → {"total": 812, "limit": 50, "offset": 100, "items": [...]}
   ```
 
-  History filters: `server_id`, `user_id`, `from` / `to` (start time, Unix
+  History filters: `server_id`, `user_id`, `person_id` (every account linked
+  to a person), `label_id` (accounts with a label or group), `from` / `to` (start time, Unix
   ms), `provider`, `method`, `type`, `outcome`, `q` (text search, at most 100
   characters), `include_active=1`; `sort=started_asc` or `watched_desc`
   (default newest first). `limit` is 1–500 (default 50).

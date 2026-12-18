@@ -59,6 +59,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Playback history | `plays` | Who played what, when, on which device and client, how (direct play, transcode), progress, and the client IP address the media server reported |
 | Event timelines | `play_events` | Start, pause, resume, seek, stop and similar events of each play |
 | Media users | `media_users` | Each server's user accounts: id, name, admin and disabled flags, first and last seen |
+| People, labels and groups | `people`, `labels`, `media_user_labels`, `media_users.person_id` | Names and notes an administrator gave to linked people, which accounts are linked, and the labels and groups assigned to accounts. Created only by administrators; nothing is linked automatically ([users.md](users.md)) |
 | Devices | `devices` | Client devices: name, client, version, last user. No IP addresses |
 | Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
 | Reachability | `server_checks` | One row per poll of each server: success and latency |
