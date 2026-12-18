@@ -37,3 +37,37 @@ func TestWindowsCollectorLive(t *testing.T) {
 		}
 	}
 }
+
+// TestDXGIAdapterVendorsLive enumerates this machine's display adapters and
+// checks that their LUIDs are spelled like the GPU Engine counter instances.
+func TestDXGIAdapterVendorsLive(t *testing.T) {
+	m, err := dxgiAdapterVendors()
+	if err != nil {
+		t.Skipf("DXGI not usable here: %v", err)
+	}
+	t.Logf("adapters: %v", m)
+	for luid, vendor := range m {
+		if _, _, _, _, ok := parseGPUEngineInstance("pid_1_luid_" + luid + "_phys_0_eng_0_engtype_3D"); !ok || len(luid) != 21 {
+			t.Errorf("LUID %q (vendor 0x%04X) not in counter form", luid, vendor)
+		}
+	}
+	// Every adapter the GPU Engine counters name should be known to DXGI.
+	c := New(Options{NvidiaSMI: "off"}).(*winCollector)
+	c.Collect(context.Background())
+	for _, x := range c.Collect(context.Background()) {
+		if luid, ok := adapterLabelLUID(x.Label); ok && x.Metric == agentproto.GPUUtilPercent {
+			if _, known := m[luid]; !known {
+				t.Errorf("counter adapter %s not found by DXGI (%v)", luid, m)
+			}
+		}
+	}
+}
+
+func TestLUIDKey(t *testing.T) {
+	if got := luidKey(0, 0x13B2C); got != "0x00000000_0x00013B2C" {
+		t.Fatal(got)
+	}
+	if got := luidKey(-1, 1); got != "0xFFFFFFFF_0x00000001" {
+		t.Fatal(got)
+	}
+}

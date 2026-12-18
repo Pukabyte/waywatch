@@ -341,6 +341,35 @@ Notes:
   read from it. Intel and AMD video engine use is covered by DRM fdinfo.
 - **Rates** (CPU %, disk and network throughput) need two readings, so the first
   report after start has none.
+- **NVIDIA on Windows**: nvidia-smi and the GPU Engine counters both see an
+  NVIDIA card. To report it once, the agent asks DXGI for each adapter's PCI
+  vendor (`CreateDXGIFactory1`, `IDXGIAdapter::GetDesc`). For NVIDIA adapters
+  it then keeps only the per-engine busy time from the counters. Utilization,
+  encoder, decoder and memory come from nvidia-smi, labelled
+  `<index> <product name>`. If DXGI cannot be read, or nvidia-smi reports
+  nothing, the counters' values are kept, labelled `adapter <LUID> phys <n>`.
+
+### Checked on a real Windows host
+
+On 2026-12-18 the agent ran on a Windows 11 Pro PC (build 26300) with a
+GeForce RTX 2080 Ti, nvidia-smi present, three fixed drives and six network
+adapters. It ran as a normal user, not as a service.
+
+- **Reported:** CPU, memory, swap (paging file %), disk usage per drive, disk
+  I/O per physical disk, network rates and error counts per adapter, uptime,
+  `ffmpeg.exe` count, and the NVIDIA GPU from nvidia-smi: utilization,
+  encoder, decoder, memory and temperature. Per-engine busy time came from the
+  GPU Engine counters for the NVIDIA card and for Microsoft's Basic Render
+  Driver adapter.
+- **Unavailable**, with the reason on the agent page:
+  - Temperature sensors: the firmware exposes no ACPI thermal zones. Only the
+    GPU temperature from nvidia-smi was reported.
+  - Load average: Windows has none.
+  - Containers: not supported on Windows.
+  - VA-API: Linux only.
+
+Results of the alert checks on this host are in
+[research/live-verification.md](research/live-verification.md#infrastructure-alerts-on-a-real-windows-host).
 
 ## Probes
 

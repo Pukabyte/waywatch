@@ -143,7 +143,7 @@ func init() {
 	})
 	Register(ConditionDef{
 		Kind: CondHostGPU, Name: "GPU utilization", Category: "infrastructure", Available: true, Subject: "agent and GPU",
-		Description: "A GPU on a monitoring agent's host is busy at or above the limit. Only GPUs and engines the agent reports are evaluated; a host without a GPU never matches.",
+		Description: "A GPU on a monitoring agent's host is busy at or above the limit. Only GPUs and engines the agent reports are evaluated; a host without a GPU never matches. On Windows, an NVIDIA GPU is reported once, by nvidia-smi; the Windows GPU Engine counters add only its per-engine busy time.",
 		Params: []ParamDef{
 			pct("max_percent", "Busy at or above", "The rule fires when the chosen GPU measurement reaches this."),
 			{Key: "metric", Label: "Measurement", Type: ParamEnum, Default: "any",

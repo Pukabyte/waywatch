@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -153,7 +154,15 @@ type winCollector struct {
 	caps    caps
 	prevErr map[string]float64
 	first   bool
+
+	// PCI vendor per adapter LUID (DXGI), to drop the counters' duplicate
+	// of GPUs nvidia-smi reports. Refreshed when an unknown LUID shows up,
+	// at most every vendorRefresh.
+	vendors   map[string]uint32
+	vendorsAt time.Time
 }
+
+const vendorRefresh = 10 * time.Minute
 
 // New returns the Windows collector.
 func New(opt Options) Collector {
@@ -243,8 +252,19 @@ func (c *winCollector) Collect(ctx context.Context) []agentproto.Value {
 	c.diskIO(&v, get)
 	c.network(&v, get)
 	c.thermal(&v, get)
-	c.gpuEngines(&v, get)
-	c.nv.collect(ctx, &v, &c.caps)
+	var engines, nv values
+	c.gpuEngines(&engines, get)
+	c.nv.collect(ctx, &nv, &c.caps)
+	if len(nv) > 0 {
+		var dropped bool
+		engines, dropped = dropNvidiaAdapterTotals(engines, c.adapterVendors(engines))
+		if dropped {
+			c.caps.set(agentproto.CapWinGPU, true, "PDH GPU Engine, GPU Adapter Memory",
+				"works for Intel, AMD and NVIDIA adapters; labels use the adapter LUID; GPU temperature is not exposed by these counters; "+
+					"for NVIDIA adapters only per-engine busy time is reported here, utilization, encoder, decoder and memory come from nvidia-smi")
+		}
+	}
+	v = append(append(v, engines...), nv...)
 	c.processes(&v)
 	c.caps.set(agentproto.CapContainers, false, "",
 		"not supported on Windows: Docker Desktop runs containers inside a VM the agent cannot see; run the agent on the Linux host or VM instead")
@@ -441,6 +461,28 @@ func (c *winCollector) gpuEngines(v *values, get func(string) map[string]float64
 	}
 	c.caps.set(agentproto.CapWinGPU, true, "PDH GPU Engine, GPU Adapter Memory",
 		"works for Intel, AMD and NVIDIA adapters; labels use the adapter LUID; GPU temperature is not exposed by these counters")
+}
+
+// adapterVendors returns the cached LUID to PCI vendor map, refreshing it
+// when the counters name an adapter it does not know (adapters can appear
+// after a driver update; LUIDs change at boot).
+func (c *winCollector) adapterVendors(engines values) map[string]uint32 {
+	stale := c.vendors == nil
+	for _, x := range engines {
+		if luid, ok := adapterLabelLUID(x.Label); ok {
+			if _, known := c.vendors[luid]; !known {
+				stale = true
+				break
+			}
+		}
+	}
+	if stale && (c.vendorsAt.IsZero() || time.Since(c.vendorsAt) >= vendorRefresh) {
+		c.vendorsAt = time.Now()
+		if m, err := dxgiAdapterVendors(); err == nil || len(m) > 0 {
+			c.vendors = m
+		}
+	}
+	return c.vendors
 }
 
 func parseGPUEngineInstance(s string) (luid, phys, eng, typ string, ok bool) {

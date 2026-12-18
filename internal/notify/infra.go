@@ -116,7 +116,7 @@ func init() {
 		},
 		TriggerInfo{
 			ID: TrigGPU, Name: "High GPU utilization", Severity: SevWarning, Available: true, Infrastructure: true,
-			Description: "A GPU busy metric reported by a monitoring agent is at or above threshold_percent (default 90) for at least hold_minutes: overall utilization, the hardware video encoder or decoder, or per-engine busy time (gpu_metrics; all of them when empty). Each GPU and metric is tracked separately. Metrics the host's GPU or driver does not report never match.",
+			Description: "A GPU busy metric reported by a monitoring agent is at or above threshold_percent (default 90) for at least hold_minutes: overall utilization, the hardware video encoder or decoder, or per-engine busy time (gpu_metrics; all of them when empty). Each GPU and metric is tracked separately. Metrics the host's GPU or driver does not report never match. On Windows, an NVIDIA GPU is reported once, by nvidia-smi; the Windows GPU Engine counters add only its per-engine busy time (engine).",
 			Fields: with(agentFields,
 				Field{"GPU", "string", "GPU or engine label as reported by the agent"},
 				Field{"Metric", "string", "utilization, encoder, decoder or engine"},
