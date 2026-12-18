@@ -238,7 +238,12 @@ func (s *Service) analyze(ctx context.Context, j *job, imp *Import, opt Options)
 		_ = s.setStatus(cctx, id, status, msg)
 	}
 	if err := s.clearStaging(ctx, id); err != nil {
-		fail(StatusFailed, "Could not clear the previous analysis: "+err.Error())
+		if j.userCancel.Load() {
+			// Cancelled before reading started.
+			fail(StatusUploaded, "Analysis cancelled.")
+		} else {
+			fail(StatusFailed, "Could not clear the previous analysis: "+err.Error())
+		}
 		return
 	}
 	loc, _ := location(opt.TimeZone)

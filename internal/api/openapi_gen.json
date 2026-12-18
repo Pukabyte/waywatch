@@ -127,6 +127,21 @@
         "204": {}
       }
     },
+    "DELETE /api/v1/diagnostics/groups/{id}": {
+      "handler": "deleteGroup",
+      "path_params": {
+        "id": "integer"
+      },
+      "query": [
+        {
+          "name": "confirm",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "204": {}
+      }
+    },
     "DELETE /api/v1/history/{id}": {
       "handler": "deleteHistory",
       "path_params": {
@@ -190,6 +205,28 @@
           "content_type": "application/json",
           "schema": {
             "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "DELETE /api/v1/labels/{id}": {
+      "handler": "deleteLabel",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "members": {
+                "type": "integer"
+              },
               "ok": {
                 "type": "boolean"
               }
@@ -267,6 +304,43 @@
               }
             },
             "type": "object"
+          }
+        }
+      }
+    },
+    "DELETE /api/v1/people/{id}": {
+      "handler": "deletePerson",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "unlinked": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "DELETE /api/v1/people/{id}/accounts/{user}": {
+      "handler": "unlinkAccount",
+      "path_params": {
+        "id": "integer",
+        "user": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Person"
           }
         }
       }
@@ -859,6 +933,20 @@
         }
       }
     },
+    "GET /api/v1/diagnostics/comparisons/{id}": {
+      "handler": "getComparison",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/diagnostics.Comparison"
+          }
+        }
+      }
+    },
     "GET /api/v1/diagnostics/endpoints": {
       "handler": "diagListEndpoints",
       "query": [
@@ -905,6 +993,122 @@
                   "$ref": "#/components/schemas/diagnostics.ResultSummary"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/diagnostics/groups": {
+      "handler": "listGroups",
+      "query": [
+        {
+          "name": "server_id",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "groups": {
+                "items": {
+                  "$ref": "#/components/schemas/diagnostics.Group"
+                },
+                "type": "array"
+              },
+              "limits": {
+                "$ref": "#/components/schemas/diagnostics.GroupLimits"
+              },
+              "metrics": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "observed_from": {
+                "type": "string"
+              },
+              "probes_allowed": {
+                "type": "boolean"
+              },
+              "regional_probe_note": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/diagnostics/groups/{id}/comparisons": {
+      "handler": "listComparisons",
+      "path_params": {
+        "id": "integer"
+      },
+      "query": [
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "before",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "comparisons": {
+                "items": {
+                  "$ref": "#/components/schemas/diagnostics.ComparisonListItem"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/diagnostics/groups/{id}/trend": {
+      "handler": "groupTrend",
+      "path_params": {
+        "id": "integer"
+      },
+      "query": [
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "from": {
+                "type": "integer"
+              },
+              "observed_from": {
+                "type": "string"
+              },
+              "series": {
+                "items": {
+                  "$ref": "#/components/schemas/diagnostics.TrendSeries"
+                },
+                "type": "array"
+              },
+              "to": {
+                "type": "integer"
               }
             },
             "type": "object"
@@ -982,6 +1186,32 @@
         }
       }
     },
+    "GET /api/v1/diagnostics/probe-options": {
+      "handler": "probeOptions",
+      "query": [
+        {
+          "name": "server_id",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "checks": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/health": {
       "handler": "health",
       "responses": {
@@ -1010,6 +1240,14 @@
         },
         {
           "name": "user_id",
+          "type": "integer"
+        },
+        {
+          "name": "person_id",
+          "type": "integer"
+        },
+        {
+          "name": "label_id",
           "type": "integer"
         },
         {
@@ -1092,6 +1330,14 @@
         },
         {
           "name": "user_id",
+          "type": "integer"
+        },
+        {
+          "name": "person_id",
+          "type": "integer"
+        },
+        {
+          "name": "label_id",
           "type": "integer"
         },
         {
@@ -1317,6 +1563,7 @@
                       "enum": [
                         "emby",
                         "jellyfin",
+                        "plex",
                         "silo"
                       ],
                       "type": "string"
@@ -1550,6 +1797,25 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/integrations.Integration"
+          }
+        }
+      }
+    },
+    "GET /api/v1/labels": {
+      "handler": "listLabels",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Label"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
           }
         }
       }
@@ -1955,6 +2221,61 @@
         }
       }
     },
+    "GET /api/v1/people": {
+      "handler": "listPeople",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Person"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/people/suggestions": {
+      "handler": "personSuggestions",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Suggestion"
+                },
+                "type": "array"
+              },
+              "limit": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/people/{id}": {
+      "handler": "getPerson",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Person"
+          }
+        }
+      }
+    },
     "GET /api/v1/privacy/settings": {
       "handler": "getPrivacySettings",
       "responses": {
@@ -2115,6 +2436,7 @@
                       "enum": [
                         "emby",
                         "jellyfin",
+                        "plex",
                         "silo"
                       ],
                       "type": "string"
@@ -2975,6 +3297,18 @@
           "type": "string"
         },
         {
+          "name": "person_id",
+          "type": "integer"
+        },
+        {
+          "name": "label_id",
+          "type": "integer"
+        },
+        {
+          "name": "linked",
+          "type": "string"
+        },
+        {
           "name": "limit",
           "type": "integer"
         },
@@ -3043,6 +3377,12 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              "management": {
+                "$ref": "#/components/schemas/api.Management"
+              },
+              "person": {
+                "$ref": "#/components/schemas/people.Person"
               },
               "recent": {
                 "items": {
@@ -3122,6 +3462,26 @@
         }
       }
     },
+    "PATCH /api/v1/diagnostics/groups/{id}": {
+      "handler": "updateGroup",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/diagnostics.GroupInput"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/diagnostics.Group"
+          }
+        }
+      }
+    },
     "PATCH /api/v1/incidents/{id}": {
       "handler": "updateIncident",
       "path_params": {
@@ -3158,6 +3518,26 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/integrations.Integration"
+          }
+        }
+      }
+    },
+    "PATCH /api/v1/labels/{id}": {
+      "handler": "updateLabel",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/people.LabelInput"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Label"
           }
         }
       }
@@ -3218,6 +3598,40 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/notify.Rule"
+          }
+        }
+      }
+    },
+    "PATCH /api/v1/people/{id}": {
+      "handler": "updatePerson",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Person"
           }
         }
       }
@@ -3895,6 +4309,37 @@
         }
       }
     },
+    "POST /api/v1/diagnostics/groups": {
+      "handler": "createGroup",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/diagnostics.GroupInput"
+        }
+      },
+      "responses": {
+        "201": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/diagnostics.Group"
+          }
+        }
+      }
+    },
+    "POST /api/v1/diagnostics/groups/{id}/compare": {
+      "handler": "compareGroup",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/diagnostics.Comparison"
+          }
+        }
+      }
+    },
     "POST /api/v1/imports/pull": {
       "handler": "pullImport",
       "request_body": {
@@ -4134,6 +4579,23 @@
         }
       }
     },
+    "POST /api/v1/labels": {
+      "handler": "createLabel",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/people.LabelInput"
+        }
+      },
+      "responses": {
+        "201": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Label"
+          }
+        }
+      }
+    },
     "POST /api/v1/maintenance": {
       "handler": "createMaintenance",
       "request_body": {
@@ -4315,6 +4777,62 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/notify.Rule"
+          }
+        }
+      }
+    },
+    "POST /api/v1/people": {
+      "handler": "createPerson",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "notes": {
+              "type": "string"
+            },
+            "user_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "201": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Person"
+          }
+        }
+      }
+    },
+    "POST /api/v1/people/{id}/accounts": {
+      "handler": "linkAccount",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "user_id": {
+              "type": "integer"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/people.Person"
           }
         }
       }
@@ -4773,6 +5291,72 @@
         }
       }
     },
+    "POST /api/v1/users/{id}/disable": {
+      "handler": "disableMediaUser",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "confirm": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "is_disabled": {
+                "type": "boolean"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "POST /api/v1/users/{id}/enable": {
+      "handler": "enableMediaUser",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "confirm": {
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "is_disabled": {
+                "type": "boolean"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "PUT /api/v1/dashboard": {
       "handler": "putDashboard",
       "request_body": {},
@@ -4798,6 +5382,42 @@
               },
               "ok": {
                 "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/users/{id}/labels": {
+      "handler": "setUserLabels",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "label_ids": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "labels": {
+                "items": {
+                  "$ref": "#/components/schemas/people.LabelRef"
+                },
+                "type": "array"
               }
             },
             "type": "object"
@@ -5472,6 +6092,20 @@
       },
       "type": "object"
     },
+    "api.Management": {
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "api.MediaUser": {
       "properties": {
         "first_seen_at": {
@@ -5486,6 +6120,12 @@
         "is_disabled": {
           "type": "boolean"
         },
+        "labels": {
+          "items": {
+            "$ref": "#/components/schemas/people.LabelRef"
+          },
+          "type": "array"
+        },
         "last_activity_at": {
           "type": [
             "integer",
@@ -5498,6 +6138,12 @@
         "person_id": {
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "person_name": {
+          "type": [
+            "string",
             "null"
           ]
         },
@@ -5543,6 +6189,7 @@
           "enum": [
             "emby",
             "jellyfin",
+            "plex",
             "silo"
           ],
           "type": "string"
@@ -5849,6 +6496,7 @@
           "enum": [
             "emby",
             "jellyfin",
+            "plex",
             "silo"
           ],
           "type": "string"
@@ -6217,6 +6865,9 @@
               "type": "null"
             }
           ]
+        },
+        "verdict": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -6256,6 +6907,154 @@
           "type": "string"
         },
         "total": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.Comparison": {
+      "properties": {
+        "bytes_total": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": "integer"
+        },
+        "endpoints": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.ComparisonEndpoint"
+          },
+          "type": "array"
+        },
+        "findings": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.Finding"
+          },
+          "type": "array"
+        },
+        "group_id": {
+          "type": "integer"
+        },
+        "group_name": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "string"
+        },
+        "observed_from": {
+          "type": "string"
+        },
+        "regional": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.RegionalRow"
+          },
+          "type": "array"
+        },
+        "regional_hidden": {
+          "type": "boolean"
+        },
+        "regional_note": {
+          "type": "string"
+        },
+        "sequential": {
+          "type": "boolean"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.ComparisonEndpoint": {
+      "properties": {
+        "cache_verdict": {
+          "type": "string"
+        },
+        "cdn": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/diagnostics.CDNInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "endpoint_id": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "point": {
+          "$ref": "#/components/schemas/diagnostics.Point"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/diagnostics.Result"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "test_path": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.ComparisonListItem": {
+      "properties": {
+        "duration_ms": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.ListPoint"
+          },
+          "type": "array"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ts": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.ComparisonRef": {
+      "properties": {
+        "duration_ms": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "source": {
+          "type": "string"
+        },
+        "ts": {
           "type": "integer"
         }
       },
@@ -6468,6 +7267,112 @@
       },
       "type": "object"
     },
+    "diagnostics.Group": {
+      "properties": {
+        "created_at": {
+          "type": "integer"
+        },
+        "endpoint_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "last_comparison": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/diagnostics.ComparisonRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "next_run_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "probe_check_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "schedule_minutes": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "updated_at": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.GroupInput": {
+      "properties": {
+        "endpoint_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "probe_check_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "schedule_minutes": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.GroupLimits": {
+      "properties": {
+        "compare_cooldown_seconds": {
+          "type": "integer"
+        },
+        "default_schedule_minutes": {
+          "type": "integer"
+        },
+        "max_groups_per_server": {
+          "type": "integer"
+        },
+        "max_members": {
+          "type": "integer"
+        },
+        "max_probes": {
+          "type": "integer"
+        },
+        "max_schedule_minutes": {
+          "type": "integer"
+        },
+        "min_members": {
+          "type": "integer"
+        },
+        "min_schedule_minutes": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "diagnostics.HTTPResult": {
       "properties": {
         "cdn": {
@@ -6513,6 +7418,29 @@
         },
         "parallel": {
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.ListPoint": {
+      "properties": {
+        "endpoint_id": {
+          "type": "integer"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "single_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ttfb_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -6764,9 +7692,95 @@
       },
       "type": "object"
     },
+    "diagnostics.Point": {
+      "properties": {
+        "cache_first": {
+          "type": "string"
+        },
+        "cache_second": {
+          "type": "string"
+        },
+        "capped": {
+          "type": "boolean"
+        },
+        "connect_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dns_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "error": {
+          "type": "string"
+        },
+        "error_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "failed_requests": {
+          "type": "integer"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "parallel_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "range_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "range_supported": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "requests": {
+          "type": "integer"
+        },
+        "single_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tls_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ttfb_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "diagnostics.Probe": {
       "properties": {
         "age": {
+          "type": "string"
+        },
+        "cache_class": {
+          "type": "string"
+        },
+        "cache_header": {
           "type": "string"
         },
         "cache_status": {
@@ -6803,6 +7817,68 @@
         },
         "total_bytes": {
           "type": "integer"
+        },
+        "ttfb_ms": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.RegionalRow": {
+      "properties": {
+        "agent_id": {
+          "type": "integer"
+        },
+        "agent_name": {
+          "type": "string"
+        },
+        "check_id": {
+          "type": "integer"
+        },
+        "check_name": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "latency_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "location": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "status_code": {
+          "type": "integer"
+        },
+        "target": {
+          "type": "string"
+        },
+        "throughput_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "ttfb_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -6830,6 +7906,9 @@
           },
           "type": "array"
         },
+        "failed_requests": {
+          "type": "integer"
+        },
         "http": {
           "$ref": "#/components/schemas/diagnostics.HTTPResult"
         },
@@ -6847,6 +7926,9 @@
         },
         "range": {
           "$ref": "#/components/schemas/diagnostics.RangeResult"
+        },
+        "requests": {
+          "type": "integer"
         },
         "started_at": {
           "type": "integer"
@@ -7056,6 +8138,97 @@
       },
       "type": "object"
     },
+    "diagnostics.TrendPoint": {
+      "properties": {
+        "cache_second": {
+          "type": "string"
+        },
+        "capped": {
+          "type": "boolean"
+        },
+        "comparison_id": {
+          "type": "integer"
+        },
+        "connect_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "dns_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "error_rate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "parallel_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "range_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "single_mbps": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "tls_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "ts": {
+          "type": "integer"
+        },
+        "ttfb_ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.TrendSeries": {
+      "properties": {
+        "endpoint_id": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "points": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.TrendPoint"
+          },
+          "type": "array"
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
     "imports.CSVOptions": {
       "properties": {
         "columns": {
@@ -7165,6 +8338,7 @@
             "jellystat",
             "playback_reporting_tsv",
             "server_pull",
+            "tautulli",
             "waywatch_csv",
             "waywatch_json"
           ],
@@ -7518,6 +8692,7 @@
             "jellystat",
             "playback_reporting_tsv",
             "server_pull",
+            "tautulli",
             "waywatch_csv",
             "waywatch_json"
           ],
@@ -9157,6 +10332,15 @@
           },
           "type": "array"
         },
+        "cdn_limit": {
+          "type": "number"
+        },
+        "cdn_metric": {
+          "type": "string"
+        },
+        "cdn_slower_percent": {
+          "type": "number"
+        },
         "checks": {
           "items": {
             "type": "integer"
@@ -9169,8 +10353,23 @@
           },
           "type": "array"
         },
+        "consecutive_runs": {
+          "type": "integer"
+        },
+        "containers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "days_before": {
           "type": "integer"
+        },
+        "directions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "exclude_users": {
           "items": {
@@ -9187,6 +10386,15 @@
         "hold_minutes": {
           "type": "integer"
         },
+        "hysteresis": {
+          "type": "number"
+        },
+        "interfaces": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "item_types": {
           "items": {
             "type": "string"
@@ -9198,6 +10406,9 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "min_errors_per_minute": {
+          "type": "number"
         },
         "min_free_gib": {
           "type": "number"
@@ -9228,6 +10439,24 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "sensors": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "temp_sources": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "threshold_celsius": {
+          "type": "number"
+        },
+        "threshold_mib": {
+          "type": "number"
         },
         "threshold_percent": {
           "type": "number"
@@ -9573,11 +10802,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -9626,11 +10863,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -9824,11 +11069,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -9902,11 +11155,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -9955,11 +11216,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -10031,11 +11300,19 @@
             "agent_offline",
             "agent_online",
             "bandwidth_exceeded",
+            "cdn_degraded",
+            "cdn_recovered",
+            "container_cpu",
+            "container_memory",
             "excessive_transcoding",
             "high_cpu",
             "high_gpu",
             "high_memory",
+            "high_swap",
+            "high_temperature",
             "low_disk",
+            "network_errors",
+            "network_throughput",
             "new_device",
             "new_user",
             "play_completed",
@@ -10064,6 +11341,197 @@
         },
         "supports_escalation": {
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "people.Account": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "is_admin": {
+          "type": "boolean"
+        },
+        "is_disabled": {
+          "type": "boolean"
+        },
+        "last_activity_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.Label": {
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "members": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "people.LabelInput": {
+      "properties": {
+        "color": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "people.LabelRef": {
+      "properties": {
+        "color": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "people.Person": {
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/components/schemas/people.Account"
+          },
+          "type": "array"
+        },
+        "created_at": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "last_activity_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.SuggestedAccount": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "provider": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "people.Suggestion": {
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/components/schemas/people.SuggestedAccount"
+          },
+          "type": "array"
+        },
+        "person_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "person_name": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -11403,12 +12871,20 @@
         },
         "id": {
           "enum": [
+            "cdn_degraded",
             "concurrent_addresses",
             "concurrent_streams",
+            "container_cpu",
+            "container_memory",
+            "container_state",
             "disk_space",
             "host_cpu",
             "host_gpu",
             "host_memory",
+            "host_swap",
+            "host_temperature",
+            "network_errors",
+            "network_throughput",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
@@ -11576,12 +13052,20 @@
         },
         "condition": {
           "enum": [
+            "cdn_degraded",
             "concurrent_addresses",
             "concurrent_streams",
+            "container_cpu",
+            "container_memory",
+            "container_state",
             "disk_space",
             "host_cpu",
             "host_gpu",
             "host_memory",
+            "host_swap",
+            "host_temperature",
+            "network_errors",
+            "network_throughput",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
@@ -11690,12 +13174,20 @@
         },
         "condition": {
           "enum": [
+            "cdn_degraded",
             "concurrent_addresses",
             "concurrent_streams",
+            "container_cpu",
+            "container_memory",
+            "container_state",
             "disk_space",
             "host_cpu",
             "host_gpu",
             "host_memory",
+            "host_swap",
+            "host_temperature",
+            "network_errors",
+            "network_throughput",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
@@ -11766,12 +13258,20 @@
         },
         "condition": {
           "enum": [
+            "cdn_degraded",
             "concurrent_addresses",
             "concurrent_streams",
+            "container_cpu",
+            "container_memory",
+            "container_state",
             "disk_space",
             "host_cpu",
             "host_gpu",
             "host_memory",
+            "host_swap",
+            "host_temperature",
+            "network_errors",
+            "network_throughput",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
@@ -12016,6 +13516,7 @@
           "enum": [
             "emby",
             "jellyfin",
+            "plex",
             "silo"
           ],
           "type": "string"
@@ -12062,6 +13563,7 @@
           "enum": [
             "emby",
             "jellyfin",
+            "plex",
             "silo"
           ],
           "type": "string"
