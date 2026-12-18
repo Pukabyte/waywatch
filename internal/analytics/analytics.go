@@ -11,19 +11,25 @@
 //
 // Time bucketing is done in Go in the caller's IANA time zone, because
 // SQLite has no time zone support.
+//
+// Summary, time series, breakdowns and top lists combine play rollups
+// (internal/rollups) for whole UTC days and months with the plays
+// themselves for the rest of the range; see rollups.go in this package.
 package analytics
 
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/rollups"
 )
 
 // Filter selects plays.
@@ -58,7 +64,12 @@ func (f Filter) where(alias string) (string, []any) {
 }
 
 // Service runs analytics queries on the read pool.
-type Service struct{ db *database.DB }
+type Service struct {
+	db *database.DB
+	// direct disables rollups: every statistic is computed from the plays.
+	// The equivalence tests compare both ways.
+	direct bool
+}
 
 // New creates the service.
 func New(db *database.DB) *Service { return &Service{db: db} }
@@ -80,19 +91,87 @@ type Summary struct {
 	To            int64 `json:"to"`
 }
 
+func (a *Summary) add(b Summary) {
+	a.Plays += b.Plays
+	a.WatchedMS += b.WatchedMS
+	a.PausedMS += b.PausedMS
+	a.DirectPlay += b.DirectPlay
+	a.DirectStream += b.DirectStream
+	a.Transcode += b.Transcode
+	a.UnknownMethod += b.UnknownMethod
+	a.EstBytes += b.EstBytes
+	a.Completed += b.Completed
+	a.Abandoned += b.Abandoned
+}
+
+const summarySQL = `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(paused_ms),0),
+	COUNT(DISTINCT media_user_id),
+	COALESCE(SUM(play_method='direct_play'),0), COALESCE(SUM(play_method='direct_stream'),0),
+	COALESCE(SUM(play_method='transcode'),0), COALESCE(SUM(play_method='unknown'),0),
+	COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0), COALESCE(SUM(outcome='abandoned'),0)
+	FROM plays p WHERE `
+
 // Summary computes headline totals.
 func (s *Service) Summary(ctx context.Context, f Filter) (*Summary, error) {
-	w, args := f.where("p")
-	var out Summary
-	err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(paused_ms),0),
-		COUNT(DISTINCT media_user_id),
-		COALESCE(SUM(play_method='direct_play'),0), COALESCE(SUM(play_method='direct_stream'),0),
-		COALESCE(SUM(play_method='transcode'),0), COALESCE(SUM(play_method='unknown'),0),
-		COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0), COALESCE(SUM(outcome='abandoned'),0)
-		FROM plays p WHERE `+w, args...).Scan(&out.Plays, &out.WatchedMS, &out.PausedMS, &out.UniqueUsers, &out.DirectPlay,
-		&out.DirectStream, &out.Transcode, &out.UnknownMethod, &out.EstBytes, &out.Completed, &out.Abandoned)
-	out.From, out.To = f.From.UnixMilli(), f.To.UnixMilli()
-	return &out, err
+	out := Summary{From: f.From.UnixMilli(), To: f.To.UnixMilli()}
+	err := s.read(ctx, func(q *sql.Tx) error {
+		p, err := s.plan(ctx, q, f)
+		if err != nil {
+			return err
+		}
+		cov := p.Covered()
+		if len(cov) == 0 && len(p.Direct) == 1 {
+			// Entirely from the plays: one query, as before rollups.
+			w, args := f.span(p.Direct[0]).where("p")
+			return q.QueryRowContext(ctx, summarySQL+w, args...).Scan(&out.Plays, &out.WatchedMS, &out.PausedMS, &out.UniqueUsers, &out.DirectPlay,
+				&out.DirectStream, &out.Transcode, &out.UnknownMethod, &out.EstBytes, &out.Completed, &out.Abandoned)
+		}
+		users := map[int64]bool{}
+		for _, sp := range p.Direct {
+			w, args := f.span(sp).where("p")
+			var part Summary
+			if err := q.QueryRowContext(ctx, summarySQL+w, args...).Scan(&part.Plays, &part.WatchedMS, &part.PausedMS, &part.UniqueUsers, &part.DirectPlay,
+				&part.DirectStream, &part.Transcode, &part.UnknownMethod, &part.EstBytes, &part.Completed, &part.Abandoned); err != nil {
+				return err
+			}
+			out.add(part)
+		}
+		sc, sargs := f.serverCond("server_id")
+		for _, sp := range cov {
+			var part Summary
+			if err := q.QueryRowContext(ctx, `SELECT COALESCE(SUM(plays),0), COALESCE(SUM(watched_ms),0), COALESCE(SUM(paused_ms),0),
+				COALESCE(SUM(direct_play),0), COALESCE(SUM(direct_stream),0), COALESCE(SUM(transcode),0), COALESCE(SUM(unknown_method),0),
+				COALESCE(SUM(est_bytes),0), COALESCE(SUM(completed),0), COALESCE(SUM(abandoned),0)
+				FROM play_rollup_hours WHERE hour>=? AND hour<?`+sc, append([]any{sp.From, sp.To}, sargs...)...).Scan(&part.Plays, &part.WatchedMS,
+				&part.PausedMS, &part.DirectPlay, &part.DirectStream, &part.Transcode, &part.UnknownMethod, &part.EstBytes, &part.Completed, &part.Abandoned); err != nil {
+				return err
+			}
+			out.add(part)
+		}
+		// Unique users: the union of users seen in each part. Key 0 is
+		// plays without a user, which COUNT(DISTINCT) does not count. User
+		// rollups are per month, so days are read from the plays too.
+		up := p.ForDim(rollups.DimUser)
+		for _, sp := range up.Direct {
+			w, args := f.span(sp).where("p")
+			if err := scanInts(ctx, q, `SELECT DISTINCT media_user_id FROM plays p WHERE `+w+` AND p.media_user_id IS NOT NULL`, args, func(id int64) {
+				users[id] = true
+			}); err != nil {
+				return err
+			}
+		}
+		err = s.rollupRows(ctx, q, f, up, rollups.DimUser, func(_ int64, key, _, _ string, _, _ int64) {
+			if id, err := strconv.ParseInt(key, 10, 64); err == nil && id != 0 {
+				users[id] = true
+			}
+		})
+		out.UniqueUsers = int64(len(users))
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
 
 // Point is one time-series bucket.
@@ -155,36 +234,69 @@ func (s *Service) Timeseries(ctx context.Context, f Filter, bucket string) ([]Po
 		index[t.UnixMilli()] = len(points)
 		points = append(points, Point{T: t.UnixMilli()})
 	}
-	w, args := f.where("p")
-	rows, err := s.db.R.QueryContext(ctx, `SELECT started_at, watched_ms, play_method FROM plays p WHERE `+w, args...)
+	err = s.read(ctx, func(q *sql.Tx) error {
+		p, err := s.plan(ctx, q, f)
+		if err != nil {
+			return err
+		}
+		bucketOf := func(ms int64) int64 {
+			b, _ := BucketStart(time.UnixMilli(ms), bucket, f.Loc)
+			return b.UnixMilli()
+		}
+		direct, err := s.hourRows(ctx, q, f, p, func(h int64) bool { return bucketOf(h) == bucketOf(h+rollups.Hour-1) },
+			func(h int64, r hourRow) {
+				if i, ok := index[bucketOf(h)]; ok {
+					pt := &points[i]
+					pt.Plays += r.plays
+					pt.WatchedMS += r.watched
+					pt.DirectPlay += r.directPlay
+					pt.DirectStream += r.directStream
+					pt.Transcode += r.transcode
+				}
+			})
+		if err != nil {
+			return err
+		}
+		for _, sp := range direct {
+			w, args := f.span(sp).where("p")
+			rows, err := q.QueryContext(ctx, `SELECT started_at, watched_ms, play_method FROM plays p WHERE `+w, args...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var started, watched int64
+				var method string
+				if err := rows.Scan(&started, &watched, &method); err != nil {
+					rows.Close()
+					return err
+				}
+				i, ok := index[bucketOf(started)]
+				if !ok {
+					continue
+				}
+				pt := &points[i]
+				pt.Plays++
+				pt.WatchedMS += watched
+				switch method {
+				case "direct_play":
+					pt.DirectPlay++
+				case "direct_stream":
+					pt.DirectStream++
+				case "transcode":
+					pt.Transcode++
+				}
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var started, watched int64
-		var method string
-		if err := rows.Scan(&started, &watched, &method); err != nil {
-			return nil, err
-		}
-		b, _ := BucketStart(time.UnixMilli(started), bucket, f.Loc)
-		i, ok := index[b.UnixMilli()]
-		if !ok {
-			continue
-		}
-		p := &points[i]
-		p.Plays++
-		p.WatchedMS += watched
-		switch method {
-		case "direct_play":
-			p.DirectPlay++
-		case "direct_stream":
-			p.DirectStream++
-		case "transcode":
-			p.Transcode++
-		}
-	}
-	return points, rows.Err()
+	return points, nil
 }
 
 // Item is one row of a breakdown.
@@ -207,100 +319,44 @@ var sqlDimensions = map[string]struct{ key, label string }{
 	"outcome":     {"COALESCE(p.outcome,'')", "COALESCE(p.outcome,'unknown')"},
 }
 
+// items accumulates breakdown rows by key; labels keep the largest seen,
+// like MAX() in SQL.
+type items map[string]*Item
+
+func (m items) add(key, label string, plays, watched int64) {
+	it, ok := m[key]
+	if !ok {
+		it = &Item{Key: key, Label: label}
+		m[key] = it
+	}
+	it.Label = max(it.Label, label)
+	it.Plays += plays
+	it.WatchedMS += watched
+}
+
 // Breakdown groups plays by a dimension.
 func (s *Service) Breakdown(ctx context.Context, f Filter, dim string, limit int) ([]Item, error) {
-	w, args := f.where("p")
-	if d, ok := sqlDimensions[dim]; ok {
-		rows, err := s.db.R.QueryContext(ctx, `SELECT `+d.key+`, MAX(`+d.label+`), COUNT(*), COALESCE(SUM(p.watched_ms),0)
-			FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+w+` GROUP BY 1 ORDER BY 3 DESC, 4 DESC LIMIT ?`, append(args, limit)...)
+	if _, ok := sqlDimensions[dim]; !ok {
+		switch dim {
+		case "hour_of_day", "day_of_week", "source_resolution", "stream_resolution", "transcode_reason":
+		default:
+			return nil, fmt.Errorf("%w: unknown dimension %q", ErrBadRequest, dim)
+		}
+	}
+	agg := items{}
+	err := s.read(ctx, func(q *sql.Tx) error {
+		p, err := s.plan(ctx, q, f)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		defer rows.Close()
-		out := []Item{}
-		for rows.Next() {
-			var it Item
-			var key any
-			if err := rows.Scan(&key, &it.Label, &it.Plays, &it.WatchedMS); err != nil {
-				return nil, err
-			}
-			it.Key = fmt.Sprint(key)
-			if b, ok := key.([]byte); ok {
-				it.Key = string(b)
-			}
-			out = append(out, it)
+		p = p.ForDim(dim)
+		if d, ok := sqlDimensions[dim]; ok {
+			return s.breakdownSQL(ctx, q, f, p, dim, d.key, d.label, agg)
 		}
-		return out, rows.Err()
-	}
-	switch dim {
-	case "hour_of_day", "day_of_week", "source_resolution", "stream_resolution", "transcode_reason":
-	default:
-		return nil, fmt.Errorf("%w: unknown dimension %q", ErrBadRequest, dim)
-	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT p.started_at, p.watched_ms, p.source_width, p.source_height, p.stream_width, p.stream_height,
-		p.transcode_reasons, p.play_method FROM plays p WHERE `+w, args...)
+		return s.breakdownGo(ctx, q, f, p, dim, agg)
+	})
 	if err != nil {
 		return nil, err
-	}
-	defer rows.Close()
-	agg := map[string]*Item{}
-	add := func(key, label string, watched int64) {
-		it, ok := agg[key]
-		if !ok {
-			it = &Item{Key: key, Label: label}
-			agg[key] = it
-		}
-		it.Plays++
-		it.WatchedMS += watched
-	}
-	for rows.Next() {
-		var started, watched int64
-		var sw, sh, ow, oh sql.NullInt64
-		var reasons, method string
-		if err := rows.Scan(&started, &watched, &sw, &sh, &ow, &oh, &reasons, &method); err != nil {
-			return nil, err
-		}
-		t := time.UnixMilli(started).In(f.Loc)
-		switch dim {
-		case "hour_of_day":
-			add(fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d:00", t.Hour()), watched)
-		case "day_of_week":
-			wd := (int(t.Weekday()) + 6) % 7 // Monday = 0
-			add(fmt.Sprint(wd), t.Weekday().String(), watched)
-		case "source_resolution", "stream_resolution":
-			w, h := sw, sh
-			if dim == "stream_resolution" {
-				if method != "transcode" {
-					w, h = sw, sh // not transcoded: delivered as stored
-				} else {
-					w, h = ow, oh
-				}
-			}
-			r := ResolutionLabel(w, h)
-			if r == "" {
-				r = "Unknown"
-			}
-			add(r, r, watched)
-		case "transcode_reason":
-			if method != "transcode" {
-				continue
-			}
-			var rs []string
-			_ = json.Unmarshal([]byte(reasons), &rs)
-			if len(rs) == 0 {
-				add("unreported", "Not reported", watched)
-			}
-			for _, r := range rs {
-				add(r, r, watched)
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	out := make([]Item, 0, len(agg))
-	for _, it := range agg {
-		out = append(out, *it)
 	}
 	switch dim {
 	case "hour_of_day", "day_of_week":
@@ -324,9 +380,17 @@ func (s *Service) Breakdown(ctx context.Context, f Filter, dim string, limit int
 		}
 		return full, nil
 	}
+	out := make([]Item, 0, len(agg))
+	for _, it := range agg {
+		out = append(out, *it)
+	}
+	_, byWatched := sqlDimensions[dim]
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Plays != out[j].Plays {
 			return out[i].Plays > out[j].Plays
+		}
+		if byWatched && out[i].WatchedMS != out[j].WatchedMS {
+			return out[i].WatchedMS > out[j].WatchedMS
 		}
 		return out[i].Key < out[j].Key
 	})
@@ -336,27 +400,160 @@ func (s *Service) Breakdown(ctx context.Context, f Filter, dim string, limit int
 	return out, nil
 }
 
-// ResolutionLabel names a frame size by its common label.
-func ResolutionLabel(w, h sql.NullInt64) string {
-	if !h.Valid || h.Int64 <= 0 {
-		return ""
+// breakdownSQL handles the dimensions grouped in SQL: ties in plays and
+// watched time are ordered by key.
+func (s *Service) breakdownSQL(ctx context.Context, q *sql.Tx, f Filter, p rollups.Plan, dim, keyExpr, labelExpr string, agg items) error {
+	for _, sp := range p.Direct {
+		w, args := f.span(sp).where("p")
+		rows, err := q.QueryContext(ctx, `SELECT `+keyExpr+`, MAX(`+labelExpr+`), COUNT(*), COALESCE(SUM(p.watched_ms),0)
+			FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+w+` GROUP BY 1`, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var key any
+			var label string
+			var plays, watched int64
+			if err := rows.Scan(&key, &label, &plays, &watched); err != nil {
+				rows.Close()
+				return err
+			}
+			k := fmt.Sprint(key)
+			if b, ok := key.([]byte); ok {
+				k = string(b)
+			}
+			agg.add(k, label, plays, watched)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
 	}
-	width, height := w.Int64, h.Int64
-	switch {
-	case width >= 3800 || height >= 2000:
-		return "4K"
-	case width >= 1900 || height >= 1000:
-		return "1080p"
-	case width >= 1260 || height >= 700:
-		return "720p"
-	case height >= 560:
-		return "576p"
-	case height >= 470:
-		return "480p"
-	default:
-		return "SD"
+	switch dim {
+	case "server", "provider":
+		col := "h.server_id"
+		if dim == "provider" {
+			col = "s.provider"
+		}
+		label := "s.name"
+		if dim == "provider" {
+			label = "s.provider"
+		}
+		sc, sargs := f.serverCond("h.server_id")
+		for _, sp := range p.Covered() {
+			rows, err := q.QueryContext(ctx, `SELECT `+col+`, MAX(`+label+`), SUM(h.plays), SUM(h.watched_ms)
+				FROM play_rollup_hours h JOIN servers s ON s.id=h.server_id WHERE h.hour>=? AND h.hour<?`+sc+` GROUP BY 1`,
+				append([]any{sp.From, sp.To}, sargs...)...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var key any
+				var label string
+				var plays, watched int64
+				if err := rows.Scan(&key, &label, &plays, &watched); err != nil {
+					rows.Close()
+					return err
+				}
+				agg.add(fmt.Sprint(key), label, plays, watched)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
+	return s.rollupRows(ctx, q, f, p, dim, func(_ int64, key, label, _ string, plays, watched int64) {
+		agg.add(key, label, plays, watched)
+	})
 }
+
+// breakdownGo handles the dimensions computed in Go from each play.
+func (s *Service) breakdownGo(ctx context.Context, q *sql.Tx, f Filter, p rollups.Plan, dim string, agg items) error {
+	direct := p.Direct
+	switch dim {
+	case "hour_of_day", "day_of_week":
+		slot := func(ms int64) (string, string) {
+			t := time.UnixMilli(ms).In(f.Loc)
+			if dim == "hour_of_day" {
+				return fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d:00", t.Hour())
+			}
+			return fmt.Sprint((int(t.Weekday()) + 6) % 7), t.Weekday().String() // Monday = 0
+		}
+		var err error
+		direct, err = s.hourRows(ctx, q, f, p, func(h int64) bool {
+			a, _ := slot(h)
+			b, _ := slot(h + rollups.Hour - 1)
+			return a == b
+		}, func(h int64, r hourRow) {
+			k, l := slot(h)
+			agg.add(k, l, r.plays, r.watched)
+		})
+		if err != nil {
+			return err
+		}
+	default:
+		if err := s.rollupRows(ctx, q, f, p, dim, func(_ int64, key, label, _ string, plays, watched int64) {
+			agg.add(key, label, plays, watched)
+		}); err != nil {
+			return err
+		}
+	}
+	for _, sp := range direct {
+		w, args := f.span(sp).where("p")
+		rows, err := q.QueryContext(ctx, `SELECT p.started_at, p.watched_ms, p.source_width, p.source_height, p.stream_width, p.stream_height,
+			p.transcode_reasons, p.play_method FROM plays p WHERE `+w, args...)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var started, watched int64
+			var sw, sh, ow, oh sql.NullInt64
+			var reasons, method string
+			if err := rows.Scan(&started, &watched, &sw, &sh, &ow, &oh, &reasons, &method); err != nil {
+				rows.Close()
+				return err
+			}
+			t := time.UnixMilli(started).In(f.Loc)
+			switch dim {
+			case "hour_of_day":
+				agg.add(fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d:00", t.Hour()), 1, watched)
+			case "day_of_week":
+				wd := (int(t.Weekday()) + 6) % 7 // Monday = 0
+				agg.add(fmt.Sprint(wd), t.Weekday().String(), 1, watched)
+			case "source_resolution", "stream_resolution":
+				r := ResolutionLabel(sw, sh)
+				if dim == "stream_resolution" {
+					r = rollups.StreamResolution(method, sw, sh, ow, oh)
+				}
+				if r == "" {
+					r = "Unknown"
+				}
+				agg.add(r, r, 1, watched)
+			case "transcode_reason":
+				if method != "transcode" {
+					continue
+				}
+				rs := rollups.TranscodeReasons(reasons)
+				if len(rs) == 0 {
+					agg.add("unreported", "Not reported", 1, watched)
+				}
+				for _, r := range rs {
+					agg.add(r, r, 1, watched)
+				}
+			}
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ResolutionLabel names a frame size by its common label.
+func ResolutionLabel(w, h sql.NullInt64) string { return rollups.ResolutionLabel(w, h) }
 
 // TopItem is one entry of a top-media list.
 type TopItem struct {
@@ -371,40 +568,122 @@ type TopItem struct {
 }
 
 // Top returns the most played items. kind "show" groups episodes by series.
+// Ties in plays and watched time are ordered by server and item.
 func (s *Service) Top(ctx context.Context, f Filter, kind string, limit int) ([]TopItem, error) {
-	w, args := f.where("p")
-	var q string
+	var dim, directQ, usersQ string
 	switch kind {
 	case "movie", "episode", "track":
-		q = `SELECT p.server_id, p.item_remote_id, MAX(p.title), MAX(p.series_title), COUNT(*), COALESCE(SUM(p.watched_ms),0), COUNT(DISTINCT p.media_user_id)
-			FROM plays p WHERE ` + w + ` AND p.item_type=? GROUP BY p.server_id, p.item_remote_id ORDER BY 5 DESC, 6 DESC LIMIT ?`
-		args = append(args, kind, limit)
+		dim = rollups.DimItemPrefix + kind
+		directQ = `SELECT p.server_id, p.item_remote_id, MAX(p.title), MAX(p.series_title), COUNT(*), COALESCE(SUM(p.watched_ms),0)
+			FROM plays p WHERE %s AND p.item_type=? GROUP BY p.server_id, p.item_remote_id`
+		usersQ = `SELECT COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type=? AND p.server_id=? AND p.item_remote_id=?`
 	case "show":
 		// Series have no item id in history rows; image id comes from a representative episode.
-		q = `SELECT p.server_id, MAX(p.item_remote_id), p.series_title, p.series_title, COUNT(*), COALESCE(SUM(p.watched_ms),0), COUNT(DISTINCT p.media_user_id)
-			FROM plays p WHERE ` + w + ` AND p.item_type='episode' AND p.series_title<>'' GROUP BY p.server_id, p.series_title ORDER BY 5 DESC, 6 DESC LIMIT ?`
-		args = append(args, limit)
+		dim = rollups.DimShow
+		directQ = `SELECT p.server_id, p.series_title, MAX(p.item_remote_id), '', COUNT(*), COALESCE(SUM(p.watched_ms),0)
+			FROM plays p WHERE %s AND p.item_type=? AND p.series_title<>'' GROUP BY p.server_id, p.series_title`
+		usersQ = `SELECT COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type='episode' AND p.series_title<>'' AND p.server_id=? AND p.series_title=?`
 	default:
 		return nil, fmt.Errorf("%w: kind must be movie, show, episode or track", ErrBadRequest)
 	}
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+	itemType := kind
+	if kind == "show" {
+		itemType = "episode"
+	}
+	type topKey struct {
+		server int64
+		key    string
+	}
+	agg := map[topKey]*TopItem{}
+	add := func(server int64, key, label, extra string, plays, watched int64) {
+		k := topKey{server, key}
+		t := agg[k]
+		if t == nil {
+			t = &TopItem{ServerID: server, Title: label, SeriesTitle: extra}
+			agg[k] = t
+		}
+		t.Title, t.SeriesTitle = max(t.Title, label), max(t.SeriesTitle, extra)
+		t.Plays += plays
+		t.WatchedMS += watched
+	}
+	out := []TopItem{}
+	err := s.read(ctx, func(q *sql.Tx) error {
+		p, err := s.plan(ctx, q, f)
+		if err != nil {
+			return err
+		}
+		p = p.ForDim(dim)
+		for _, sp := range p.Direct {
+			w, args := f.span(sp).where("p")
+			rows, err := q.QueryContext(ctx, fmt.Sprintf(directQ, w), append(args, itemType)...)
+			if err != nil {
+				return err
+			}
+			for rows.Next() {
+				var server, plays, watched int64
+				var key, label, extra string
+				if err := rows.Scan(&server, &key, &label, &extra, &plays, &watched); err != nil {
+					rows.Close()
+					return err
+				}
+				add(server, key, label, extra, plays, watched)
+			}
+			rows.Close()
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
+		if err := s.rollupRows(ctx, q, f, p, dim, func(server int64, key, label, extra string, plays, watched int64) {
+			add(server, key, label, extra, plays, watched)
+		}); err != nil {
+			return err
+		}
+		keys := make([]topKey, 0, len(agg))
+		for k := range agg {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool {
+			a, b := agg[keys[i]], agg[keys[j]]
+			if a.Plays != b.Plays {
+				return a.Plays > b.Plays
+			}
+			if a.WatchedMS != b.WatchedMS {
+				return a.WatchedMS > b.WatchedMS
+			}
+			if keys[i].server != keys[j].server {
+				return keys[i].server < keys[j].server
+			}
+			return keys[i].key < keys[j].key
+		})
+		if len(keys) > limit {
+			keys = keys[:limit]
+		}
+		// Distinct users cannot be added up across periods: count them
+		// for the chosen items only, over the whole range.
+		w, args := f.where("p")
+		if kind != "show" {
+			args = append(args, itemType)
+		}
+		for _, k := range keys {
+			t := agg[k]
+			if err := q.QueryRowContext(ctx, fmt.Sprintf(usersQ, w), append(slices.Clip(args), k.server, k.key)...).Scan(&t.Users); err != nil {
+				return err
+			}
+			if kind == "show" {
+				t.ImageItemID, t.ItemID = t.Title, ""
+				t.Title, t.SeriesTitle = k.key, k.key
+			} else {
+				t.ItemID = k.key
+				t.ImageItemID = k.key
+			}
+			out = append(out, *t)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []TopItem{}
-	for rows.Next() {
-		var t TopItem
-		if err := rows.Scan(&t.ServerID, &t.ItemID, &t.Title, &t.SeriesTitle, &t.Plays, &t.WatchedMS, &t.Users); err != nil {
-			return nil, err
-		}
-		t.ImageItemID = t.ItemID
-		if kind == "show" {
-			t.ItemID = ""
-		}
-		out = append(out, t)
-	}
-	return out, rows.Err()
+	return out, nil
 }
 
 // ConcurrencyPoint is the peak number of simultaneous plays in a bucket.
@@ -431,7 +710,8 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 		points = append(points, ConcurrencyPoint{T: t.UnixMilli()})
 	}
 	// Plays overlapping the range, including ones still active. The search
-	// runs on the plays_end index (when each play ended); the unary + keeps
+	// runs on the plays_end_cover index (when each play ended, with its
+	// start and server, so the table is not read); the unary + keeps
 	// SQLite from choosing the started_at or server indexes instead, whose
 	// "started before the end of the range" side covers the whole history.
 	w := []string{"+p.started_at<?", "COALESCE(p.stopped_at, p.last_seen_at)>=?"}
@@ -453,11 +733,10 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 	if err != nil {
 		return nil, err
 	}
-	type edge struct {
-		t int64
-		d int
-	}
-	var edges []edge
+	// Edges are packed into one integer, time*2 plus 1 for a start, so a
+	// plain integer sort orders them by time with stops before starts at
+	// the same instant (back-to-back plays are not concurrent).
+	var edges []int64
 	for rows.Next() {
 		var a, b int64
 		if err := rows.Scan(&a, &b); err != nil {
@@ -467,19 +746,13 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 		if b < a {
 			b = a
 		}
-		edges = append(edges, edge{a, +1}, edge{b, -1})
+		edges = append(edges, a*2+1, b*2)
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	// Stops sort before starts at the same instant (back-to-back plays are not concurrent).
-	sort.Slice(edges, func(i, j int) bool {
-		if edges[i].t != edges[j].t {
-			return edges[i].t < edges[j].t
-		}
-		return edges[i].d < edges[j].d
-	})
+	slices.Sort(edges)
 	if len(points) == 0 {
 		return points, nil
 	}
@@ -490,8 +763,12 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 	}
 	cur := 0
 	lastIdx := -1 // last bucket whose running level has been applied
-	for _, e := range edges {
-		idx := bucketOf(e.t) // -1 when before the first bucket
+	for _, packed := range edges {
+		t, d := packed>>1, -1
+		if packed&1 == 1 {
+			d = +1
+		}
+		idx := bucketOf(t) // -1 when before the first bucket
 		if idx >= len(points) {
 			idx = len(points) - 1
 		}
@@ -504,7 +781,7 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 		if idx > lastIdx {
 			lastIdx = idx
 		}
-		cur += e.d
+		cur += d
 		if idx >= 0 && cur > points[idx].Peak {
 			points[idx].Peak = cur
 		}

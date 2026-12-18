@@ -11,8 +11,8 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 )
 
-// perfIndexes are the indexes migration 0014 adds for performance only.
-var perfIndexes = []string{"plays_end", "plays_ended_watched", "plays_ended_stats", "plays_ended_user"}
+// perfIndexes are the indexes migrations 0014 and 0020 add for performance only.
+var perfIndexes = []string{"plays_end_cover", "plays_ended_watched", "plays_ended_stats", "plays_ended_user", "plays_ended_item", "plays_ended_series"}
 
 // TestPerformanceIndexesGiveSameResults computes every statistic with the
 // indexes of migration 0014, drops them, and checks that the results are

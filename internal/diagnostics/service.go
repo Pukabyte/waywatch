@@ -660,9 +660,7 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 		where, args = append(where, w), append(args, a...)
 	}
 	q := `SELECT ` + playCols + `,
-		(SELECT COUNT(*) FROM play_events e WHERE e.play_id=p.id AND e.kind='stall_suspected'),
-		(SELECT COUNT(*) FROM play_events e WHERE e.play_id=p.id AND e.kind='gap'),
-		(SELECT COUNT(*) FROM play_events e WHERE e.play_id=p.id AND e.kind='method_change'),
+		(SELECT group_concat(e.kind) FROM play_events e WHERE e.play_id=p.id AND e.kind IN ('stall_suspected', 'gap', 'method_change')),
 		d.speed_samples, d.slow_samples, d.min_speed, d.sum_speed, d.min_lead_ms, d.max_cpu, d.hw_accel, d.slow_first_ts, d.slow_last_ts
 		FROM plays p LEFT JOIN servers s ON s.id=p.server_id LEFT JOIN diag_play_samples d ON d.play_id=p.id
 		WHERE ` + strings.Join(where, " AND ") + ` ORDER BY p.started_at DESC LIMIT ?`
@@ -676,13 +674,27 @@ func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, er
 		var speedN, slowN sql.NullInt64
 		var minSpeed, sum, maxCPU sql.NullFloat64
 		var minLead, slowFirst, slowLast sql.NullInt64
-		var hw sql.NullString
-		p, err := scanPlay(rows, &r.Stalls, &r.Gaps, &r.MethodChanges, &speedN, &slowN, &minSpeed, &sum, &minLead, &maxCPU, &hw, &slowFirst, &slowLast)
+		var hw, flags sql.NullString
+		p, err := scanPlay(rows, &flags, &speedN, &slowN, &minSpeed, &sum, &minLead, &maxCPU, &hw, &slowFirst, &slowLast)
 		if err != nil {
 			rows.Close()
 			return nil, err
 		}
 		r.Play = *p
+		// One read of the play's flagged events (index play_events_flags)
+		// instead of one per kind.
+		if flags.Valid {
+			for _, k := range strings.Split(flags.String, ",") {
+				switch k {
+				case "stall_suspected":
+					r.Stalls++
+				case "gap":
+					r.Gaps++
+				case "method_change":
+					r.MethodChanges++
+				}
+			}
+		}
 		if speedN.Valid {
 			sm := &Samples{SpeedSamples: int(speedN.Int64), SlowSamples: int(slowN.Int64), HWAccel: hw.String}
 			if minSpeed.Valid {

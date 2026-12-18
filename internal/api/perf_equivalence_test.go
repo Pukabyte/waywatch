@@ -44,6 +44,8 @@ func TestHistoryQueriesMatchReference(t *testing.T) {
 	queries := []string{"", "include_active=1", fmt.Sprintf("server_id=%d", res.ServerIDs[1]), fmt.Sprintf("server_id=%d&include_active=1", res.ServerIDs[0]),
 		"user_id=3", "user_id=3&include_active=1", fmt.Sprintf("from=%d", from), fmt.Sprintf("from=%d&to=%d&include_active=1", from, now.UnixMilli()),
 		"provider=emby", "provider=silo&include_active=1", "method=transcode", "type=episode&outcome=completed", "q=Film+00", "q=bench-user-000&include_active=1",
+		"method=direct_stream&server_id=2", "outcome=abandoned", "outcome=interrupted&include_active=1", fmt.Sprintf("type=track&from=%d", from),
+		"user_id=3&method=transcode", "type=movie&offset=40", "method=nothing",
 		"sort=watched_desc", "sort=watched_desc&offset=100", "sort=watched_desc&server_id=2", "sort=watched_desc&include_active=1", "sort=started_asc&limit=500"}
 
 	list := func(p *auth.Principal, q string) (total int64, ids []int64) {
@@ -93,8 +95,9 @@ func TestHistoryQueriesMatchReference(t *testing.T) {
 			before[fmt.Sprint(p.AccountID, q)] = result{total, ids}
 		}
 	}
-	// Without the indexes of migration 0014 the same pages come back.
-	for _, ix := range []string{"plays_end", "plays_ended_watched", "plays_ended_stats", "plays_ended_user"} {
+	// Without the indexes of migrations 0014 and 0020 the same pages come back.
+	for _, ix := range []string{"plays_end_cover", "plays_ended_watched", "plays_ended_stats", "plays_ended_user",
+		"plays_ended_method", "plays_ended_type", "plays_ended_outcome", "plays_ended_item", "plays_ended_series"} {
 		if _, err := db.W.Exec(`DROP INDEX ` + ix); err != nil {
 			t.Fatal(err)
 		}
