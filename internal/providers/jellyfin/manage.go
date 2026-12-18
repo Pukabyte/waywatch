@@ -95,6 +95,8 @@ func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
 // fields this adapter does not know about survive). Administrators are
 // refused before any write, matching the server's own rule. Disabling a user
 // makes Jellyfin revoke that user's tokens, ending their sessions.
+// Endpoint and server rules: Jellyfin OpenAPI UpdateUserPolicy and
+// UserController.cs (docs/research/jellyfin-api.md section 8.2).
 func (p *Provider) SetUserDisabled(ctx context.Context, userID string, disabled bool) error {
 	const op = "POST /Users/{id}/Policy"
 	if err := checkID(op, userID); err != nil {

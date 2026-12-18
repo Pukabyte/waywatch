@@ -148,6 +148,9 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 	for _, f := range []struct{ name, clause string }{
 		{"server_id", "p.server_id=?"},
 		{"user_id", "p.media_user_id=?"},
+		// Every account linked to a person, or carrying a label or group.
+		{"person_id", "p.media_user_id IN (SELECT id FROM media_users WHERE person_id=?)"},
+		{"label_id", "p.media_user_id IN (SELECT media_user_id FROM media_user_labels WHERE label_id=?)"},
 		{"from", "p.started_at>=?"},
 		{"to", "p.started_at<?"},
 	} {

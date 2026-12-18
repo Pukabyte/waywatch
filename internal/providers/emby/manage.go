@@ -76,7 +76,9 @@ func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
 // takes a full UserPolicy, and whether a partial body resets other fields is
 // UNVERIFIED, so the current policy is read and posted back whole with only
 // IsDisabled changed. Unknown policy fields are preserved byte for byte.
-// Administrators are never disabled.
+// Administrators are never disabled, and nothing is written when the account
+// is already in the requested state. Endpoint: Emby REST API reference,
+// UserService postUsersByIdPolicy (docs/research/emby-api.md).
 func (p *Provider) SetUserDisabled(ctx context.Context, userID string, disabled bool) error {
 	const op = "set user disabled"
 	if userID == "" {
@@ -103,6 +105,15 @@ func (p *Provider) SetUserDisabled(ctx context.Context, userID string, disabled 
 	if isAdmin && disabled {
 		return &providers.Error{Kind: providers.ErrUnsupported, Op: op,
 			Hint: "Waywatch never disables administrator accounts. Remove administrator rights in Emby first if this is intended."}
+	}
+	var isDisabled bool
+	if raw, ok := u.Policy["IsDisabled"]; ok {
+		if err := json.Unmarshal(raw, &isDisabled); err != nil {
+			return &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("unreadable IsDisabled flag")}
+		}
+	}
+	if isDisabled == disabled {
+		return nil // already in the requested state; nothing is written
 	}
 	u.Policy["IsDisabled"] = json.RawMessage(strconv.FormatBool(disabled))
 	return p.client.Do(ctx, http.MethodPost, path+"/Policy", nil, u.Policy, nil)
