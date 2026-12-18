@@ -20,11 +20,13 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/benchdata"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/rollups"
 )
 
 // TestHistorySearchMatchesLike checks history text search through the
 // trigram index (plays_search, migration 0020) against a plain LIKE scan,
-// before and after plays are inserted, renamed and deleted, including text
+// before and after plays are inserted, renamed and deleted, both while the
+// changed plays wait in plays_search_queue and once they are indexed, with text
 // with mixed case, non-ASCII letters, LIKE wildcards and quotes.
 func TestHistorySearchMatchesLike(t *testing.T) {
 	ctx := context.Background()
@@ -120,32 +122,58 @@ func TestHistorySearchMatchesLike(t *testing.T) {
 			t.Fatalf("%s: only %d searches matched anything", stage, matched)
 		}
 	}
+	queued := func() int {
+		t.Helper()
+		var n int
+		if err := db.R.QueryRow(`SELECT COUNT(*) FROM plays_search_queue`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	// The plays added above are queued, the generated ones indexed.
+	if queued() != len(texts) {
+		t.Fatalf("queued %d plays, want %d", queued(), len(texts))
+	}
 	check("generated")
 
 	r := rand.New(rand.NewPCG(1, 2))
-	for range 200 {
-		id := 1 + r.Int64N(2000)
-		var err error
-		switch r.IntN(4) {
-		case 0:
-			_, err = db.W.Exec(`UPDATE plays SET title=? WHERE id=?`, texts[r.IntN(len(texts))], id)
-		case 1:
-			_, err = db.W.Exec(`UPDATE plays SET user_name=?, device_name=device_name WHERE id=?`, "Renamed "+texts[r.IntN(len(texts))], id)
-		case 2:
-			_, err = db.W.Exec(`DELETE FROM plays WHERE id=?`, id)
-		case 3:
-			_, err = db.W.Exec(`INSERT INTO plays(server_id,started_at,last_seen_at,state,title,series_title,user_name,device_name)
-				SELECT server_id,started_at+1,last_seen_at,state,series_title,title,device_name,user_name FROM plays WHERE id=?`, id)
+	for round := range 2 {
+		for range 200 {
+			id := 1 + r.Int64N(2000)
+			var err error
+			switch r.IntN(4) {
+			case 0:
+				_, err = db.W.Exec(`UPDATE plays SET title=? WHERE id=?`, texts[r.IntN(len(texts))], id)
+			case 1:
+				_, err = db.W.Exec(`UPDATE plays SET user_name=?, device_name=device_name WHERE id=?`, "Renamed "+texts[r.IntN(len(texts))], id)
+			case 2:
+				_, err = db.W.Exec(`DELETE FROM plays WHERE id=?`, id)
+			case 3:
+				_, err = db.W.Exec(`INSERT INTO plays(server_id,started_at,last_seen_at,state,title,series_title,user_name,device_name)
+					SELECT server_id,started_at+1,last_seen_at,state,series_title,title,device_name,user_name FROM plays WHERE id=?`, id)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
 		}
-		if err != nil {
+		if round == 0 {
+			// Removing a server deletes its plays by cascade.
+			if _, err := db.W.Exec(`DELETE FROM servers WHERE id=?`, res.ServerIDs[1]); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if queued() == 0 {
+			t.Fatal("no play queued after edits")
+		}
+		check(fmt.Sprintf("edited %d, queued", round))
+		if _, err := rollups.IndexSearch(ctx, db); err != nil {
 			t.Fatal(err)
 		}
+		if queued() != 0 {
+			t.Fatalf("%d plays still queued", queued())
+		}
+		check(fmt.Sprintf("edited %d, indexed", round))
 	}
-	// Removing a server deletes its plays by cascade.
-	if _, err := db.W.Exec(`DELETE FROM servers WHERE id=?`, res.ServerIDs[1]); err != nil {
-		t.Fatal(err)
-	}
-	check("edited")
 	// Every play is found by its own current title.
 	rows, err := db.R.Query(`SELECT id, title FROM plays WHERE length(title) >= 3`)
 	if err != nil {

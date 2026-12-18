@@ -113,28 +113,40 @@ CREATE VIRTUAL TABLE plays_search USING fts5(
     tokenize = 'trigram', detail = 'none', content = '', columnsize = 0
 );
 
+-- Plays not yet in plays_search. Adding to the trigram index row by row
+-- writes a new index segment for every play (FTS5 flushes at each
+-- statement), which made imports much slower; new and changed plays are
+-- queued here instead and the rollup worker indexes the queue in batches
+-- (internal/rollups). Searches also check every queued play, so results
+-- never depend on the worker having run.
+CREATE TABLE plays_search_queue (id INTEGER PRIMARY KEY);
+
 CREATE TRIGGER plays_search_insert AFTER INSERT ON plays
 BEGIN
-    INSERT INTO plays_search(rowid, title, series_title, user_name, device_name)
-        VALUES (NEW.id, NEW.title, NEW.series_title, NEW.user_name, NEW.device_name);
+    INSERT INTO plays_search_queue(id) SELECT NEW.id
+        WHERE NOT EXISTS (SELECT 1 FROM plays_search_queue WHERE id = NEW.id);
 END;
 
+-- A queued play is not in the index yet: only an indexed one is removed.
 CREATE TRIGGER plays_search_delete AFTER DELETE ON plays
 BEGIN
     INSERT INTO plays_search(plays_search, rowid, title, series_title, user_name, device_name)
-        VALUES ('delete', OLD.id, OLD.title, OLD.series_title, OLD.user_name, OLD.device_name);
+        SELECT 'delete', OLD.id, OLD.title, OLD.series_title, OLD.user_name, OLD.device_name
+        WHERE NOT EXISTS (SELECT 1 FROM plays_search_queue WHERE id = OLD.id);
+    DELETE FROM plays_search_queue WHERE id = OLD.id;
 END;
 
 -- Polls rewrite user and device names on every update; only real changes
--- touch the index.
+-- touch the index: the old text is removed and the play queued again.
 CREATE TRIGGER plays_search_update AFTER UPDATE OF title, series_title, user_name, device_name ON plays
     WHEN OLD.title IS NOT NEW.title OR OLD.series_title IS NOT NEW.series_title
       OR OLD.user_name IS NOT NEW.user_name OR OLD.device_name IS NOT NEW.device_name
 BEGIN
     INSERT INTO plays_search(plays_search, rowid, title, series_title, user_name, device_name)
-        VALUES ('delete', OLD.id, OLD.title, OLD.series_title, OLD.user_name, OLD.device_name);
-    INSERT INTO plays_search(rowid, title, series_title, user_name, device_name)
-        VALUES (NEW.id, NEW.title, NEW.series_title, NEW.user_name, NEW.device_name);
+        SELECT 'delete', OLD.id, OLD.title, OLD.series_title, OLD.user_name, OLD.device_name
+        WHERE NOT EXISTS (SELECT 1 FROM plays_search_queue WHERE id = OLD.id);
+    INSERT INTO plays_search_queue(id) SELECT NEW.id
+        WHERE NOT EXISTS (SELECT 1 FROM plays_search_queue WHERE id = NEW.id);
 END;
 
 INSERT INTO plays_search(rowid, title, series_title, user_name, device_name)

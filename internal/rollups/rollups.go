@@ -137,7 +137,11 @@ func TranscodeReasons(raw string) []string {
 // date. It works in short write transactions so polls are not held up, and
 // returns how many days and months it recomputed. now decides which months
 // are complete: the current month is left to day rows until it ends.
+// It first indexes the plays queued for history search (IndexSearch).
 func Refresh(ctx context.Context, db *database.DB, now time.Time) (int, error) {
+	if _, err := IndexSearch(ctx, db); err != nil {
+		return 0, err
+	}
 	total := 0
 	for {
 		if err := ctx.Err(); err != nil {

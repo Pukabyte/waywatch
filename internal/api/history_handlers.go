@@ -181,8 +181,10 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 		cond := `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`
 		if m := searchMatch(v); m != "" {
 			// The trigram index (plays_search) narrows the candidates; the
-			// LIKE condition still decides, so results are unchanged.
-			cond = `p.id IN (SELECT rowid FROM plays_search WHERE plays_search MATCH ?) AND ` + cond
+			// LIKE condition still decides, so results are unchanged. Plays
+			// not indexed yet wait in plays_search_queue and are always
+			// candidates.
+			cond = `p.id IN (SELECT rowid FROM plays_search WHERE plays_search MATCH ? UNION ALL SELECT id FROM plays_search_queue) AND ` + cond
 			args = append(args, m)
 		}
 		where = append(where, cond)
