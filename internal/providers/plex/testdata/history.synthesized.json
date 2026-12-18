@@ -1,0 +1,5 @@
+{"MediaContainer":{"size":3,"totalSize":3,"offset":0,"Metadata":[
+ {"historyKey":"/status/sessions/history/903","key":"/library/metadata/4001","ratingKey":"4001","librarySectionID":"2","parentKey":"/library/metadata/3990","grandparentKey":"/library/metadata/3980","title":"The Long Night","grandparentTitle":"Harbour Lights","type":"episode","thumb":"/library/metadata/4001/thumb/1765000000","originallyAvailableAt":"2025-03-02","viewedAt":1765800000,"accountID":1,"deviceID":12,"index":3,"parentIndex":2},
+ {"historyKey":"/status/sessions/history/902","key":"/library/metadata/3001","ratingKey":"3001","librarySectionID":"1","title":"Quiet Orbit","type":"movie","viewedAt":"1765700000","accountID":"8008135","deviceID":"7"},
+ {"historyKey":"/status/sessions/history/901","key":"/library/metadata/3002","ratingKey":"3002","librarySectionID":"1","title":"Broken Row","type":"movie","accountID":8008135,"deviceID":7}
+]}}

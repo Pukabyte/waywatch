@@ -95,5 +95,5 @@ func Detect(ctx context.Context, client *http.Client, baseURL string) (*Detectio
 	if firstErr != nil {
 		return nil, firstErr
 	}
-	return nil, &Error{Kind: ErrWrongServer, Op: "detect", Hint: "The URL answered, but did not look like Emby, Jellyfin or Silo. Check the URL and base path, or choose the platform manually."}
+	return nil, &Error{Kind: ErrWrongServer, Op: "detect", Hint: "The URL answered, but did not look like Emby, Jellyfin, Plex or Silo. Check the URL and base path, or choose the platform manually."}
 }

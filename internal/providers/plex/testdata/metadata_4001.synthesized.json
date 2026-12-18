@@ -1,0 +1,9 @@
+{"MediaContainer":{"size":1,"identifier":"com.plexapp.plugins.library","Metadata":[{"ratingKey":"4001","key":"/library/metadata/4001","type":"episode","title":"The Long Night","grandparentTitle":"Harbour Lights","grandparentRatingKey":"3980","index":3,"parentIndex":2,"duration":2700000,"thumb":"/library/metadata/4001/thumb/1765000000","art":"/library/metadata/3980/art/1765000000",
+ "Media":[{"id":"221632","container":"mkv","videoCodec":"hevc","audioCodec":"eac3","audioChannels":6,"bitrate":18500,"width":3840,"height":2160,"videoResolution":"4k",
+  "Part":[{"id":"221638","container":"mkv","duration":2700000,"Stream":[
+   {"id":"1","streamType":1,"codec":"hevc","bitrate":17800,"width":3840,"height":2160,"frameRate":23.976,"colorTrc":"smpte2084","default":true},
+   {"id":"2","streamType":2,"codec":"eac3","channels":6,"bitrate":640,"default":true,"selected":true},
+   {"id":"3","streamType":3,"codec":"pgs","default":false}
+  ]}]},
+  {"id":"221700","container":"mp4","videoCodec":"h264","audioCodec":"aac","width":1920,"height":1080,"bitrate":8000,"Part":[]}
+ ]}]}}

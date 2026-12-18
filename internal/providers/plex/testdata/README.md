@@ -1,0 +1,25 @@
+# Plex fixtures
+
+Every file here is **synthesized**: written by hand for Waywatch's tests from
+the Plex Media Server API reference (developer.plex.tv/pms, OpenAPI 3.1,
+API version 1.2.5), its schemas and its published examples. None was recorded
+from a live server. Values (names, ids, addresses) are invented.
+
+Deliberate quirks, taken from the reference's own examples:
+
+- ids, flags and numbers appear both as JSON numbers and as strings
+  (`"id": "221632"`, `"selected": "1"`);
+- `TranscodeSession` on sessions is not in the documented `/status/sessions`
+  schema. Its documented fields come from the download queue schema; the
+  `videoDecision`, `audioDecision`, `subtitleDecision`, `transcodeHwDecoding`
+  and `transcodeHwEncoding` fields are community-documented
+  (python-plexapi's `TranscodeSession` attributes).
+
+| File | Endpoint |
+| --- | --- |
+| `identity.synthesized.json` | `GET /identity` |
+| `root.synthesized.json` | `GET /` |
+| `sessions.synthesized.json` | `GET /status/sessions` |
+| `metadata_4001.synthesized.json` | `GET /library/metadata/4001` (source of the transcoded episode) |
+| `sections.synthesized.json` | `GET /library/sections/all` |
+| `history.synthesized.json` | `GET /status/sessions/history/all` |
