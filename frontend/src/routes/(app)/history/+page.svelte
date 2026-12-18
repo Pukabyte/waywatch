@@ -31,13 +31,17 @@
 	import DeleteHistoryDialog from '#lib/components/privacy/DeleteHistoryDialog.svelte';
 
 	const LIMIT = 50;
-	const FILTER_KEYS = ['provider', 'user_id', 'user_name', 'type', 'method', 'outcome', 'from', 'to', 'q', 'sort'] as const;
+	const FILTER_KEYS = ['provider', 'user_id', 'user_name', 'person_id', 'person_name', 'label_id', 'label_name', 'type', 'method', 'outcome', 'from', 'to', 'q', 'sort'] as const;
 
 	const sp = $derived(page.url.searchParams);
 	const f = $derived({
 		provider: sp.get('provider') ?? '',
 		user_id: sp.get('user_id') ?? '',
 		user_name: sp.get('user_name') ?? '',
+		person_id: sp.get('person_id') ?? '',
+		person_name: sp.get('person_name') ?? '',
+		label_id: sp.get('label_id') ?? '',
+		label_name: sp.get('label_name') ?? '',
 		type: sp.get('type') ?? '',
 		method: sp.get('method') ?? '',
 		outcome: sp.get('outcome') ?? '',
@@ -77,6 +81,8 @@
 			server_id: scope.serverId,
 			provider: f.provider,
 			user_id: f.user_id,
+			person_id: f.person_id,
+			label_id: f.label_id,
 			type: f.type,
 			method: f.method,
 			outcome: f.outcome,
@@ -93,7 +99,7 @@
 		void list.run((signal) => api.get<HistoryList>('/api/v1/history', { query, signal }), { keep: true });
 	}
 	$effect(() => {
-		void [f.provider, f.user_id, f.type, f.method, f.outcome, f.from, f.to, f.q, f.sort, f.offset, scope.serverId];
+		void [f.provider, f.user_id, f.person_id, f.label_id, f.type, f.method, f.outcome, f.from, f.to, f.q, f.sort, f.offset, scope.serverId];
 		load();
 	});
 
@@ -111,7 +117,7 @@
 	const dateError = $derived(
 		f.from && f.to && f.from > f.to ? 'The start date is after the end date.' : ''
 	);
-	const activeFilters = $derived(FILTER_KEYS.filter((k) => k !== 'sort' && k !== 'user_name' && f[k]).length);
+	const activeFilters = $derived(FILTER_KEYS.filter((k) => k !== 'sort' && k !== 'user_name' && k !== 'person_name' && k !== 'label_name' && f[k]).length);
 	const providers = $derived([...new Set(directory.options.map((o) => o.provider))]);
 
 	function sortBy(col: 'started' | 'watched') {
@@ -214,7 +220,7 @@
 		<label class="label" for="h-to">To</label>
 		<input id="h-to" class="input" type="date" value={f.to} onchange={(e) => update({ to: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} aria-describedby={dateError ? 'h-date-err' : undefined} />
 	</div>
-	{#if dateError || f.user_id || activeFilters}
+	{#if dateError || f.user_id || f.person_id || f.label_id || activeFilters}
 		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-4 2xl:col-span-8">
 			{#if dateError}<p id="h-date-err" class="text-xs text-bad">{dateError}</p>{/if}
 			{#if f.user_id}
@@ -222,6 +228,22 @@
 					User: {f.user_name || `#${f.user_id}`}
 					<button type="button" class="ml-0.5 text-subtle hover:text-fg" onclick={() => update({ user_id: null, user_name: null })}>
 						<Icon name="close" size={11} /><span class="sr-only">Remove user filter</span>
+					</button>
+				</span>
+			{/if}
+			{#if f.person_id}
+				<span class="badge text-fg">
+					Person (all linked accounts): {f.person_name || `#${f.person_id}`}
+					<button type="button" class="ml-0.5 text-subtle hover:text-fg" onclick={() => update({ person_id: null, person_name: null })}>
+						<Icon name="close" size={11} /><span class="sr-only">Remove person filter</span>
+					</button>
+				</span>
+			{/if}
+			{#if f.label_id}
+				<span class="badge text-fg">
+					Label or group: {f.label_name || `#${f.label_id}`}
+					<button type="button" class="ml-0.5 text-subtle hover:text-fg" onclick={() => update({ label_id: null, label_name: null })}>
+						<Icon name="close" size={11} /><span class="sr-only">Remove label filter</span>
 					</button>
 				</span>
 			{/if}

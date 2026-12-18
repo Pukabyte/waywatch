@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
 	import { Async } from '#lib/async.svelte.ts';
-	import { can } from '#lib/session.svelte.ts';
+	import { can, session } from '#lib/session.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import {
 		formatBytes,
@@ -18,7 +18,13 @@
 		percentOf,
 		relativeTime
 	} from '#lib/format.ts';
-	import type { UserProfile } from '#lib/types.ts';
+	import { toast } from '#lib/toast.svelte.ts';
+	import { combinedCaption, managesPeople, managesServerAccounts, type PeopleUserProfile as UserProfile } from '#lib/people.ts';
+	import LabelChips from '#lib/components/people/LabelChips.svelte';
+	import UserLabelsDialog from '#lib/components/people/UserLabelsDialog.svelte';
+	import LinkToPersonDialog from '#lib/components/people/LinkToPersonDialog.svelte';
+	import AccountStatusDialog from '#lib/components/people/AccountStatusDialog.svelte';
+	import ConfirmDialog from '#lib/components/people/ConfirmDialog.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -46,6 +52,20 @@
 	const maxDevice = $derived(Math.max(1, ...(p?.devices ?? []).map((d) => d.plays)));
 	const maxClient = $derived(Math.max(1, ...(p?.clients ?? []).map((c) => c.plays)));
 	let forgetOpen = $state(false);
+	let labelsOpen = $state(false);
+	let linkOpen = $state(false);
+	let statusOpen = $state(false);
+	let unlinkOpen = $state(false);
+	const managePeople = $derived(managesPeople(session.principal));
+	const manageAccount = $derived(managesServerAccounts(session.principal));
+	const others = $derived(p?.person ? p.person.accounts.filter((a) => a.id !== p.user.id) : []);
+
+	async function unlinkSelf() {
+		if (!p?.person) return;
+		await api.del(`/api/v1/people/${p.person.id}/accounts/${p.user.id}`);
+		toast(`Unlinked ${p.user.name} from ${p.person.name}.`);
+		load();
+	}
 	const historyHref = $derived(
 		p ? resolve('history') + `?user_id=${p.user.id}&user_name=${encodeURIComponent(p.user.name)}` : resolve('history')
 	);
@@ -82,10 +102,17 @@
 			{#if p.user.is_admin}<span class="badge text-info">Admin</span>{/if}
 			{#if p.user.is_disabled}<span class="badge text-subtle">Disabled</span>{/if}
 			<span class="text-subtle">· Active {relativeTime(p.user.last_activity_at, clock.now)} · First seen {formatDate(p.user.first_seen_at)}</span>
+			<LabelChips labels={p.user.labels} />
 		</div>
 		{#snippet actions()}
 			{#if can('history.view')}
 				<a class="btn" href={historyHref}><Icon name="history" size={14} /> All history for this user</a>
+			{/if}
+			{#if managePeople}
+				<button type="button" class="btn" onclick={() => (labelsOpen = true)}>Labels…</button>
+				{#if !p.person}
+					<button type="button" class="btn" onclick={() => (linkOpen = true)}><Icon name="link" size={14} /> Link to person…</button>
+				{/if}
 			{/if}
 			{#if can('history.delete')}
 				<button type="button" class="btn" onclick={() => (forgetOpen = true)}>
@@ -116,6 +143,69 @@
 			sub={p.stats.plays ? `${formatPercent(percentOf(p.stats.completed, p.stats.plays))} of plays` : ''}
 		/>
 	</div>
+
+	{#if p.person}
+		<section class="card card-pad mb-5" aria-labelledby="person-h">
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div>
+					<h2 id="person-h" class="text-sm font-semibold">Linked person: {p.person.name}</h2>
+					<p class="text-xs text-muted">
+						{combinedCaption(p.person.accounts.length)}{#if session.principal?.server_scope} on the servers you can see{/if}. Linked by an administrator.
+					</p>
+				</div>
+				<div class="flex flex-wrap gap-2">
+					<a class="btn btn-sm" href={resolve('users/people')}>People</a>
+					{#if can('history.view')}
+						<a class="btn btn-sm" href={resolve('history') + `?person_id=${p.person.id}&person_name=${encodeURIComponent(p.person.name)}`}>Combined history</a>
+					{/if}
+					{#if managePeople}
+						<button type="button" class="btn btn-sm" onclick={() => (unlinkOpen = true)}>Unlink this account…</button>
+					{/if}
+				</div>
+			</div>
+			<div class="mt-3 grid grid-cols-2 gap-gutter sm:grid-cols-3">
+				<StatTile label="Combined plays" value={formatNumber(p.person.plays)} sub="all linked accounts" />
+				<StatTile label="Combined watch time" value={formatHours(p.person.watched_ms)} sub="all linked accounts" />
+				<StatTile label="Linked accounts" value={formatNumber(p.person.accounts.length)} />
+			</div>
+			{#if others.length}
+				<ul class="mt-3 divide-y divide-line text-sm">
+					{#each others as a (a.id)}
+						<li class="flex flex-wrap items-center justify-between gap-2 py-2">
+							<span class="flex items-center gap-2">
+								<a class="font-medium text-fg hover:underline" href={resolve(`users/${a.id}`)}>{a.name}</a>
+								<span class="text-muted">{a.server_name}</span>
+								<ProviderBadge provider={a.provider} />
+							</span>
+							<span class="num text-xs text-muted">{formatNumber(a.plays)} plays · {formatHours(a.watched_ms)}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
+		</section>
+	{/if}
+
+	<section class="card card-pad mb-5" aria-labelledby="acct-h">
+		<div class="flex flex-wrap items-start justify-between gap-3">
+			<div>
+				<h2 id="acct-h" class="text-sm font-semibold">Account on {p.user.server_name}</h2>
+				<p class="text-sm text-muted">
+					{p.user.is_disabled ? 'Disabled' : 'Enabled'}, as last reported by the server.
+					{#if !p.management.available && p.management.reason}
+						<span class="block text-xs text-subtle">Enable/disable unavailable: {p.management.reason}</span>
+					{:else if p.management.note}
+						<span class="block text-xs text-subtle">{p.management.note}</span>
+					{/if}
+				</p>
+			</div>
+			{#if manageAccount && p.management.available}
+				<button type="button" class="btn {p.user.is_disabled ? '' : 'btn-danger'}" onclick={() => (statusOpen = true)}>
+					<Icon name="power" size={14} />
+					{p.user.is_disabled ? 'Enable account…' : 'Disable account…'}
+				</button>
+			{/if}
+		</div>
+	</section>
 
 	<div class="mb-5 grid gap-gutter lg:grid-cols-2">
 		<section class="card card-pad" aria-labelledby="dev-h">
@@ -202,6 +292,31 @@
 			</div>
 		{/if}
 	</section>
+	{#if managePeople}
+		<UserLabelsDialog bind:open={labelsOpen} userId={p.user.id} userName={p.user.name} current={p.user.labels ?? []} onsaved={load} />
+		{#if !p.person}
+			<LinkToPersonDialog bind:open={linkOpen} userId={p.user.id} userName={p.user.name} serverName={p.user.server_name} onlinked={load} />
+		{:else}
+			<ConfirmDialog
+				bind:open={unlinkOpen}
+				title="Unlink {p.user.name} from {p.person.name}?"
+				body="This account stops counting towards {p.person.name}. The account and its history are kept."
+				confirmLabel="Unlink account"
+				action={unlinkSelf}
+			/>
+		{/if}
+	{/if}
+	{#if manageAccount && p.management.available}
+		<AccountStatusDialog
+			bind:open={statusOpen}
+			userId={p.user.id}
+			userName={p.user.name}
+			serverName={p.user.server_name}
+			disable={!p.user.is_disabled}
+			note={p.management.note}
+			ondone={load}
+		/>
+	{/if}
 	{#if can('history.delete')}
 		<ForgetUserDialog
 			bind:open={forgetOpen}
