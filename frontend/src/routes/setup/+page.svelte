@@ -168,7 +168,7 @@
 				{added.length ? 'Media servers' : 'Add your first media server'}
 			</h1>
 			<p class="mt-1 text-sm text-muted">
-				Waywatch monitors Emby, Jellyfin and Silo. It tests the connection and detects which features the server
+				Waywatch monitors Emby, Jellyfin, Plex and Silo. It tests the connection and detects which features the server
 				supports before saving.
 			</p>
 

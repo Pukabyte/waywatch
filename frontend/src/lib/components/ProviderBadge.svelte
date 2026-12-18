@@ -5,6 +5,7 @@
 	const colors: Record<string, string> = {
 		emby: 'text-emby',
 		jellyfin: 'text-jellyfin',
+		plex: 'text-plex',
 		silo: 'text-silo'
 	};
 </script>

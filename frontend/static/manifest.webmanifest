@@ -1,7 +1,7 @@
 {
 	"name": "Waywatch",
 	"short_name": "Waywatch",
-	"description": "Every stream. Every server. One view. Monitoring for Emby, Jellyfin and Silo.",
+	"description": "Every stream. Every server. One view. Monitoring for Emby, Jellyfin, Plex and Silo.",
 	"start_url": "/",
 	"scope": "/",
 	"display": "standalone",

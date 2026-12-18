@@ -25,7 +25,8 @@
 
 	const source = $derived(sources.sources.find((s) => s.kind === kind) ?? null);
 	const server = $derived(sources.servers.find((s) => s.id === serverId) ?? null);
-	const pullNeedsZone = $derived(!!server && server.provider !== 'silo');
+	// Playback Reporting stores local times; Silo and Plex record UTC.
+	const pullNeedsZone = $derived(!!server && server.provider !== 'silo' && server.provider !== 'plex');
 	const tooBig = $derived(!!file && file.size > sources.max_upload);
 
 	function pick(k: ImportKind) {

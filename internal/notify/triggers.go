@@ -73,7 +73,7 @@ var CommonFields = []Field{
 	{"Severity", "string", "info, success, warning or critical"},
 	{"ServerID", "int", "Waywatch server id (0 when not tied to a server)"},
 	{"ServerName", "string", "Server name as configured in Waywatch"},
-	{"Provider", "string", "emby, jellyfin or silo"},
+	{"Provider", "string", "emby, jellyfin, plex or silo"},
 	{"At", "time", "When the event happened (UTC); format with the date function"},
 	{"Test", "bool", "True for test messages"},
 	{"Sample", "bool", "True when rendered against sample data (preview and test)"},

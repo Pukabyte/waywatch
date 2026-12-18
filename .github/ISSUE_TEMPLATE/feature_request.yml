@@ -18,7 +18,7 @@ body:
     attributes:
       label: Which media servers does it concern?
       multiple: true
-      options: [Jellyfin, Emby, Silo, All / not server-specific]
+      options: [Jellyfin, Emby, Plex, Silo, All / not server-specific]
   - type: checkboxes
     id: contribute
     attributes:

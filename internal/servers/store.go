@@ -122,7 +122,7 @@ func (in *Input) Validate(requireKey bool) error {
 		return errors.New("name must be 1 to 100 characters")
 	}
 	if !in.Provider.Valid() {
-		return errors.New("provider must be emby, jellyfin or silo")
+		return errors.New("provider must be emby, jellyfin, plex or silo")
 	}
 	u, err := security.ValidateServerURL(strings.TrimSpace(in.URL))
 	if err != nil {

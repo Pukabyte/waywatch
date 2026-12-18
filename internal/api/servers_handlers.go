@@ -204,6 +204,8 @@ func apiKeyHint(k providers.Kind) string {
 		return "Create a key in Emby: Settings > Advanced > API Keys > New API Key."
 	case providers.KindSilo:
 		return "Create a key in Silo's admin settings with the admin:monitor:read scope (add admin:sessions:control to stop streams and send messages)."
+	case providers.KindPlex:
+		return "Paste the server owner's X-Plex-Token (see Adding a Plex server in the installation guide)."
 	}
 	return "Check the API key."
 }

@@ -11,7 +11,7 @@
 	{#if directory.list && directory.list.length === 0 && can('servers.manage')}
 		<div class="card mb-gutter">
 			<Empty icon="servers" title="Add your first media server">
-				Waywatch needs an Emby, Jellyfin or Silo server to monitor.
+				Waywatch needs an Emby, Jellyfin, Plex or Silo server to monitor.
 				{#snippet action()}<a class="btn btn-primary" href={resolve('servers') + '?add=1'}>Add a server</a>{/snippet}
 			</Empty>
 		</div>
