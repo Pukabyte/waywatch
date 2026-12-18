@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/TaakoOfficial/waywatch/internal/alertstate"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/infra"
@@ -118,6 +119,13 @@ type Service struct {
 	// Engine state, only touched by the event loop goroutine (or by tests
 	// that drive the engine synchronously without starting it).
 	st engineState
+	// Persistent copy of the engine state (persist.go), written by the
+	// event loop goroutine.
+	state    *alertstate.Store
+	batch    alertstate.Batch
+	infraSrc InfraSource
+	started  time.Time // when restore ran; agents need this long to report
+	resyncAt time.Time
 }
 
 type engineState struct {
@@ -129,6 +137,7 @@ type engineState struct {
 	escalations  map[escKey]*pendingEscalation
 	meta         map[int64]serverMeta
 	infra        infraState
+	polled       map[int64]bool // a poll result arrived since the start
 }
 
 type escKey struct{ rule, server int64 }
@@ -136,6 +145,9 @@ type escKey struct{ rule, server int64 }
 type pendingEscalation struct {
 	due time.Time
 	ev  *Event
+	// restored escalations wait for the first poll of their server after
+	// the restart, so a server that came back meanwhile is not escalated.
+	restored bool
 }
 
 type serverMeta struct{ name, provider string }
@@ -177,9 +189,9 @@ func NewService(db *database.DB, box *security.SecretBox, hub *events.Hub, srv *
 	})
 	s := &Service{Store: NewStore(db, box), hub: hub, servers: srv, log: log, opts: opts, now: time.Now, hc: hc,
 		queue: make(chan *job, opts.QueueSize), retryc: make(chan *job, opts.QueueSize), ruleIn: make(chan RuleNotice, 64),
-		push: newPushSender(opts.SendTimeout + 5*time.Second)}
+		push: newPushSender(opts.SendTimeout + 5*time.Second), state: alertstate.New(db, alertstate.Notify)}
 	s.st = engineState{seen: map[string]time.Time{}, cooldown: map[string]time.Time{}, above: map[string]bool{},
-		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{},
+		status: map[int64]string{}, offlineSince: map[int64]time.Time{}, escalations: map[escKey]*pendingEscalation{}, meta: map[int64]serverMeta{}, polled: map[int64]bool{},
 		infra: newInfraState()}
 	s.cfg.Store(&config{rules: map[Trigger][]*Rule{}, byID: map[int64]*Rule{}, channels: map[int64]*cchannel{}})
 	return s
@@ -223,11 +235,9 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.Reload(ctx); err != nil {
 		return err
 	}
-	if list, err := s.servers.List(ctx); err == nil {
-		for _, sv := range list {
-			s.st.status[sv.ID] = sv.Status
-			s.st.meta[sv.ID] = serverMeta{sv.Name, string(sv.Provider)}
-		}
+	s.loadServers(ctx)
+	if err := s.restore(ctx); err != nil {
+		return err
 	}
 	sub := s.hub.Subscribe(1024, func(e events.Event) bool {
 		switch e.Topic {
@@ -264,6 +274,27 @@ func (s *Service) Start(ctx context.Context) error {
 	return nil
 }
 
+// loadServers reads the stored server statuses. An outage that is still
+// ongoing keeps its start time, so escalations and restored messages can say
+// how long it lasted.
+func (s *Service) loadServers(ctx context.Context) {
+	list, err := s.servers.List(ctx)
+	if err != nil {
+		return
+	}
+	for _, sv := range list {
+		s.st.status[sv.ID] = sv.Status
+		s.st.meta[sv.ID] = serverMeta{sv.Name, string(sv.Provider)}
+		if sv.Status == "offline" {
+			since := s.now().UTC()
+			if sv.StatusChangedAt != nil {
+				since = time.UnixMilli(*sv.StatusChangedAt).UTC()
+			}
+			s.st.offlineSince[sv.ID] = since
+		}
+	}
+}
+
 // Wait blocks until every goroutine has stopped, then records deliveries
 // that were still pending as dropped.
 func (s *Service) Wait() {
@@ -285,6 +316,9 @@ func (s *Service) loop(ctx context.Context, sub *events.Subscription) {
 	defer esc.Stop()
 	prune := time.NewTicker(s.opts.PruneInterval)
 	defer prune.Stop()
+	// Store what changed without notifying, so a clean stop loses nothing.
+	defer s.checkpoint(context.WithoutCancel(ctx))
+	s.resyncInfra(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -297,6 +331,9 @@ func (s *Service) loop(ctx context.Context, sub *events.Subscription) {
 		case n := <-s.ruleIn:
 			s.ruleNotice(ctx, n)
 		case <-esc.C:
+			if s.now().Sub(s.resyncAt) >= resyncInterval {
+				s.resyncInfra(ctx)
+			}
 			s.checkEscalations(ctx)
 			s.checkInfraHolds(ctx)
 			s.sweep()
@@ -304,6 +341,7 @@ func (s *Service) loop(ctx context.Context, sub *events.Subscription) {
 			if err := s.Store.prune(ctx, s.now().UnixMilli()); err != nil && ctx.Err() == nil {
 				s.log.Warn("prune notification log", "err", err)
 			}
+			s.pruneState(ctx)
 		}
 	}
 }
@@ -360,6 +398,7 @@ func (s *Service) withServer(ctx context.Context, ev *Event) *Event {
 
 // handleHub converts a hub event into notification events and matches them.
 func (s *Service) handleHub(ctx context.Context, e events.Event) {
+	defer s.flushState(ctx)
 	at := e.At.UTC()
 	switch e.Topic {
 	case events.TopicPlayStarted:
@@ -380,6 +419,7 @@ func (s *Service) handleHub(ctx context.Context, e events.Event) {
 		s.serverStatus(ctx, e.ServerID, status, msg, at)
 	case events.TopicSessions:
 		if snap, ok := e.Data.(*sessions.ServerSnapshot); ok {
+			s.st.polled[snap.ServerID] = true
 			s.evalSnapshot(ctx, snap, at)
 		}
 	case events.TopicUserNew:
@@ -424,11 +464,7 @@ func (s *Service) handleHub(ctx context.Context, e events.Event) {
 		if _, err := s.servers.Get(ctx, e.ServerID); errors.Is(err, servers.ErrNotFound) {
 			delete(s.st.status, e.ServerID)
 			delete(s.st.offlineSince, e.ServerID)
-			for k := range s.st.escalations {
-				if k.server == e.ServerID {
-					delete(s.st.escalations, k)
-				}
-			}
+			s.dropEscalations(e.ServerID)
 		}
 	}
 }
@@ -448,10 +484,21 @@ func (s *Service) tlsEvent(t TLSStatus, at time.Time) *Event {
 }
 
 func (s *Service) serverStatus(ctx context.Context, id int64, status, msg string, at time.Time) {
+	s.st.polled[id] = true
+	if _, ongoing := s.st.offlineSince[id]; ongoing && status == "degraded" {
+		status = "offline" // one failed poll does not end an outage
+	}
 	prev := s.st.status[id]
 	s.st.status[id] = status
 	switch {
 	case status == "offline" && prev != "offline":
+		if _, ongoing := s.st.offlineSince[id]; ongoing {
+			// Still the same outage: a server that was offline is
+			// "degraded" after one failed poll following a restart of
+			// Waywatch, then offline again. Only a successful poll ends
+			// an outage.
+			return
+		}
 		s.st.offlineSince[id] = at
 		ev := &Event{Trigger: TrigServerOffline, ServerID: id, At: at,
 			Key:        fmt.Sprintf("server:%d", id),
@@ -459,11 +506,7 @@ func (s *Service) serverStatus(ctx context.Context, id int64, status, msg string
 			Fields:     map[string]any{"Message": msg, "OfflineFor": ""}}
 		s.match(ctx, s.withServer(ctx, ev))
 	case status == "online":
-		for k := range s.st.escalations {
-			if k.server == id {
-				delete(s.st.escalations, k)
-			}
-		}
+		s.dropEscalations(id)
 		since, known := s.st.offlineSince[id]
 		delete(s.st.offlineSince, id)
 		if prev != "offline" {
@@ -478,6 +521,15 @@ func (s *Service) serverStatus(ctx context.Context, id int64, status, msg string
 			Occurrence: fmt.Sprintf("server_restored:server:%d:%d", id, at.UnixMilli()),
 			Fields:     map[string]any{"DownFor": down}}
 		s.match(ctx, s.withServer(ctx, ev))
+	}
+}
+
+func (s *Service) dropEscalations(server int64) {
+	for k := range s.st.escalations {
+		if k.server == server {
+			delete(s.st.escalations, k)
+			s.delEscalation(k)
+		}
 	}
 }
 
@@ -501,7 +553,7 @@ func (s *Service) evalSnapshot(ctx context.Context, snap *sessions.ServerSnapsho
 		ek := edgeKey(r, snap.ServerID)
 		above := m.transcodes >= r.Conditions.MinTranscodes
 		was := s.st.above[ek]
-		s.st.above[ek] = above
+		s.setAbove(ek, above, was)
 		if above && !was {
 			ev := &Event{Trigger: TrigTranscodes, ServerID: snap.ServerID, ServerName: snap.ServerName, At: at, Key: key,
 				Occurrence: fmt.Sprintf("transcodes:server:%d:%d", snap.ServerID, at.UnixMilli()),
@@ -517,7 +569,7 @@ func (s *Service) evalSnapshot(ctx context.Context, snap *sessions.ServerSnapsho
 		ek := edgeKey(r, snap.ServerID)
 		above := m.mbps >= r.Conditions.MinMbps
 		was := s.st.above[ek]
-		s.st.above[ek] = above
+		s.setAbove(ek, above, was)
 		if above && !was {
 			ev := &Event{Trigger: TrigBandwidth, ServerID: snap.ServerID, ServerName: snap.ServerName, At: at, Key: key,
 				Occurrence: fmt.Sprintf("bandwidth:server:%d:%d", snap.ServerID, at.UnixMilli()),
@@ -526,6 +578,18 @@ func (s *Service) evalSnapshot(ctx context.Context, snap *sessions.ServerSnapsho
 			s.fire(ctx, r, s.withServer(ctx, ev))
 		}
 	}
+}
+
+func (s *Service) setAbove(ek string, above, was bool) {
+	if above == was {
+		return
+	}
+	if above {
+		s.st.above[ek] = true
+	} else {
+		delete(s.st.above, ek)
+	}
+	s.putEdge(ek, above)
 }
 
 func serverAllowed(r *Rule, id int64) bool {
@@ -548,7 +612,9 @@ func (s *Service) match(ctx context.Context, ev *Event) {
 		if ev.Trigger == TrigServerOffline && r.Escalation != nil {
 			k := escKey{r.ID, ev.ServerID}
 			if _, pending := s.st.escalations[k]; !pending {
-				s.st.escalations[k] = &pendingEscalation{due: ev.At.Add(time.Duration(r.Escalation.AfterMinutes) * time.Minute), ev: ev}
+				p := &pendingEscalation{due: ev.At.Add(time.Duration(r.Escalation.AfterMinutes) * time.Minute), ev: ev}
+				s.st.escalations[k] = p
+				s.putEscalation(k, p)
 			}
 		}
 	}
@@ -564,6 +630,7 @@ func (s *Service) fire(ctx context.Context, r *Rule, ev *Event) {
 		return
 	}
 	s.st.seen[dk] = now
+	s.putSeen(dk)
 	ck := fmt.Sprintf("%d|%s", r.ID, ev.Key)
 	cd := time.Duration(r.CooldownSeconds) * time.Second
 	if cd > 0 {
@@ -574,19 +641,25 @@ func (s *Service) fire(ctx context.Context, r *Rule, ev *Event) {
 	}
 	if s.dispatch(ctx, r, ev, r.ChannelIDs, false) > 0 && cd > 0 {
 		s.st.cooldown[ck] = now
+		s.putCooldown(ck)
 	}
 }
 
 // checkEscalations sends due escalations for servers that are still
 // offline. Each escalation fires at most once per outage.
+//
+// Escalations restored after a restart fire on the first check after their
+// due time once a poll after the restart found the server still offline.
 func (s *Service) checkEscalations(ctx context.Context) {
+	defer s.flushState(ctx)
 	now := s.now()
 	cfg := s.cfg.Load()
 	for k, p := range s.st.escalations {
-		if now.Before(p.due) {
+		if now.Before(p.due) || (p.restored && !s.st.polled[k.server]) {
 			continue
 		}
 		delete(s.st.escalations, k)
+		s.delEscalation(k)
 		r := cfg.byID[k.rule]
 		if r == nil || !r.Enabled || r.Escalation == nil || s.st.status[k.server] != "offline" {
 			continue

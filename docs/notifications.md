@@ -45,8 +45,9 @@ unavailable, with the reason, in
    `maintenance`.
 6. Deliveries go into a bounded queue. A pool of workers sends them.
 
-Cooldown and deduplication state is kept in memory. It resets when Waywatch
-restarts. Deliveries still queued or waiting for a retry at shutdown are
+Cooldown, deduplication, hold timers, pending escalations and the state of
+each alert episode are stored in the database and survive a restart (see
+[Alert state across restarts](#alert-state-across-restarts)). Deliveries still queued or waiting for a retry at shutdown are
 logged as `dropped` with reason `shutdown`, or `restart` if the process was
 killed.
 
@@ -64,6 +65,10 @@ killed.
 | `high_cpu`, `high_memory` | agent |
 | `high_gpu` | agent + GPU + measurement |
 | `low_disk` | agent + mount point |
+| `high_temperature` | agent + source (`sensor` or `gpu`) + label |
+| `high_swap` | agent |
+| `network_throughput`, `network_errors` | agent + interface + direction |
+| `container_cpu`, `container_memory` | agent + container |
 | `agent_offline`, `agent_online` | agent |
 | `probe_failure` | probe check + status (`partial` and `down` cool down separately) |
 | `probe_recovered` | probe check |
@@ -82,6 +87,33 @@ killed.
 | Not retried | Other 4xx (including Discord 404 for a deleted webhook) and SMTP 5xx |
 | Delivery log | Pruned hourly to the last 30 days and at most 10 000 rows |
 | In-app notifications | Kept 90 days, at most 2 000 |
+
+### Alert state across restarts
+
+The notification engine stores its alert state in the `alert_state` table
+(migration 0018). It writes only when the state changes: a delivery, a hold
+that starts or ends, an episode that fires or re-arms, an agent or check that
+changes status. The last reading of a long episode is saved at most every 10
+minutes, and everything is saved when Waywatch stops cleanly.
+
+| State | After a restart |
+|---|---|
+| Cooldowns, deduplication, transcoding and bandwidth threshold crossings | Continue where they were. A rule does not notify again for something it already notified about. |
+| Resource episodes that already notified (`high_cpu`, `low_disk`, …) | Stay notified until a report re-arms them, so a host that is still hot does not notify again. |
+| Resource holds that had not notified yet | Continue only when the first report after the restart is still over the threshold and arrives within the report gap (three report intervals plus 15 s) of the last stored reading. Otherwise the hold starts again: Waywatch cannot know what happened while it was stopped. After a crash the stored reading can be up to 10 minutes old, so holds usually start again. |
+| `agent_offline` and `probe_failure` holds | Keep their due time, but fire only after the agent's or check's current state has been read again and it is still failing. |
+| Pending `server_offline` escalations | Kept; sent after the server's first poll if it is still offline, dropped if it came back. |
+| Agents and probe checks | Compared with their current state at start and about once a minute. An agent that stopped reporting while Waywatch was down notifies `agent_offline` once Waywatch has itself been running for that agent's stale limit (agents cannot report while Waywatch is down). An agent or check that was failing before the stop and is fine now notifies the recovery with an empty `.DownFor`, because the end of the outage is unknown; `hold_minutes` is compared with the part of the outage Waywatch saw. |
+
+A server that was offline before the restart is still offline afterwards: its
+first failed poll (which reports `degraded`) does not end the outage or
+notify `server_offline` a second time.
+
+Rows of deleted rules, revoked or deleted agents, deleted probe checks and
+deleted servers are removed at start and every hour, as are cooldowns older
+than 7 days and deduplication and episode rows older than their window. The
+table is listed in the retention settings as "Alert state" (fixed, see
+[privacy.md](privacy.md#retention)).
 
 ## Triggers
 
@@ -110,6 +142,15 @@ dedup key.
 | `agent_online` | An agent that was offline reports again | 5 min | `hold_minutes`, `agents` |
 | `probe_failure` | A [probe check](agent.md#probes)'s overall status becomes `partial` (some locations fail while others succeed: a regional problem, severity warning) or `down` (every reporting location fails, severity critical). A change from `partial` to `down` notifies again. | 15 min | `hold_minutes`, `checks`, `probe_statuses` |
 | `probe_recovered` | A check that was `partial` or `down` succeeds again from every reporting location | 5 min | `hold_minutes`, `checks` |
+| `high_temperature` | A temperature sensor or GPU reported by an agent is ≥ `threshold_celsius` (default 85 °C). Each sensor and GPU is tracked separately. | 30 min | `threshold_celsius`, `hysteresis`, `hold_minutes`, `agents`, `temp_sources`, `sensors` |
+| `high_swap` | An agent reports swap (Windows: paging file) in use ≥ `threshold_percent` (default 90) | 30 min | `threshold_percent`, `hysteresis`, `hold_minutes`, `agents` |
+| `network_throughput` | Traffic received or sent on an interface ≥ `min_mbps` (required). Each interface and direction is tracked separately. | 30 min | `min_mbps`, `directions`, `interfaces`, `hysteresis`, `hold_minutes`, `agents` |
+| `network_errors` | Receive or transmit errors on an interface ≥ `min_errors_per_minute` (default 1) | 1 h | `min_errors_per_minute`, `directions`, `interfaces`, `hysteresis`, `hold_minutes`, `agents` |
+| `container_cpu` | A container's CPU ≥ `threshold_percent` (100 = one full core, up to 10000; default 90) | 30 min | `threshold_percent`, `containers`, `hysteresis`, `hold_minutes`, `agents` |
+| `container_memory` | A container's memory ≥ `threshold_mib` (required) | 30 min | `threshold_mib`, `containers`, `hysteresis`, `hold_minutes`, `agents` |
+
+`container_state` (container stopped, restarting or unhealthy) is listed as
+unavailable: see [Infrastructure alerts](#infrastructure-alerts).
 
 Notes:
 
@@ -136,11 +177,14 @@ Notes:
   - Failed handshakes are not notified, because `server_offline` covers
     reachability.
   - With the default 24 h cooldown, you get about one reminder per day.
-- **Host resources** (`high_cpu`, `high_memory`, `high_gpu`, `low_disk`) are
-  evaluated on every agent report.
+- **Host resources** (`high_cpu`, `high_memory`, `high_gpu`, `low_disk` and
+  the [infrastructure alerts](#infrastructure-alerts) below) are evaluated on
+  every agent report.
   - A rule fires **once per episode**: the reading must be over the threshold
     in every report for `hold_minutes` (0 notifies on the first report over
-    it). It re-arms only when a report shows the value below the threshold.
+    it). It re-arms only when a report shows the value below the threshold,
+    or with `hysteresis` below the threshold minus the hysteresis, so a value
+    hovering around the threshold does not notify again and again.
   - **Missing data is never zero.** A host that does not report a value (for
     example a host without a GPU, a GPU whose driver does not expose encoder
     use, or a file system without byte counts) never matches it. A report
@@ -160,8 +204,51 @@ Notes:
   `hold_minutes`, the check must still be failing when the hold ends, counted
   from its first failure. A check whose results went stale (`unknown`) keeps
   its state but does not notify; a disabled check clears it.
-- Agent and probe states found when Waywatch starts do not notify. Hold timers
-  are kept in memory and restart with Waywatch.
+- About once a minute, and at start, Waywatch compares agent and probe
+  states with what it last stored. Changes found that way, including ones
+  that happened while Waywatch was stopped, notify like live ones; agents and
+  checks seen for the first time are recorded without notifying. See
+  [Alert state across restarts](#alert-state-across-restarts).
+
+### Infrastructure alerts
+
+`high_temperature`, `high_swap`, `network_throughput`, `network_errors`,
+`container_cpu` and `container_memory` use metrics the [monitoring
+agent](agent.md#host-metrics-by-platform) already reports. They work like
+`high_cpu`: hold time, once per episode, re-arming (with optional
+`hysteresis`), the `agents` filter, routing by linked server and maintenance
+suppression. A host that does not report a value never matches it, and a
+report without it restarts a pending hold.
+
+| Trigger | Linux | Windows | macOS |
+|---|---|---|---|
+| `high_temperature` (sensors) | hwmon and thermal zones in `/sys` | ACPI thermal zones, when the firmware exposes them; often not the CPU package sensor | No |
+| `high_temperature` (GPUs) | NVIDIA (`nvidia-smi`), AMD (sysfs hwmon) | NVIDIA (`nvidia-smi`) | No |
+| `high_swap` | `/proc/meminfo` | Paging file use in %; `.Used` and `.Total` are empty | No |
+| `network_throughput`, `network_errors` | `/proc/net/dev` (veth and bridges skipped) | Network Interface performance counters | No |
+| `container_cpu`, `container_memory` | cgroup v2 (Docker, Podman, containerd, CRI-O); cgroup v1 unsupported | No | No |
+
+- **Network rates** are computed by the agent from the kernel's cumulative
+  byte and error counters over one report interval. When a counter goes
+  backwards (counter reset, interface re-created, wrap) the agent drops that
+  interval for the interface, and the first report after an agent start has
+  no rates. Both are missing data: they restart a pending hold and never look
+  like a spike or a drop to zero.
+- **Network errors** are the errors counted in one report interval, converted
+  to errors per minute with the agent's report interval (`.Errors` is the raw
+  count).
+- **Containers** are identified by their short id (12 characters); a
+  `containers` entry matches by prefix. CPU is a percentage of one core, so a
+  container busy on four cores reports 400. Memory is the cgroup's
+  `memory.current`, which includes file cache.
+- **Container state** (stopped, restarting, unhealthy) is not available: the
+  agent reads cgroup files and does not use the Docker or Podman API.
+  `container_state` is listed as unavailable with this reason. A container
+  that stops simply disappears from the reports.
+
+The same metrics are available as [automated rule](rules.md) conditions
+(`host_temperature`, `host_swap`, `network_throughput`, `network_errors`,
+`container_cpu`, `container_memory`), which can notify.
 
 ### Routing infrastructure alerts
 
@@ -193,9 +280,9 @@ are not media servers. Waywatch routes their alerts like this:
 | `outcomes` | string[] | `completed`, `abandoned`, `interrupted`, `estimated`, `unknown` |
 | `min_watched_minutes` | int | Ignore plays watched for less than this |
 | `min_transcodes` | int | 1–1000 |
-| `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` |
+| `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` and `network_throughput` |
 | `days_before` | int | 1–365 |
-| `threshold_percent` | number | 1–100. Host triggers: default 90. `low_disk`: 0 turns the percentage off when `min_free_gib` is set. |
+| `threshold_percent` | number | 1–100. Host triggers: default 90. `low_disk`: 0 turns the percentage off when `min_free_gib` is set. `container_cpu`: 1–10000 (100 = one core). |
 | `min_free_gib` | number | 0–1 000 000 GiB free space (`low_disk`) |
 | `hold_minutes` | int | 0–1440. Resource triggers: how long the reading must stay over the threshold. `agent_offline`, `probe_failure`: how long the problem must last. `agent_online`, `probe_recovered`: the minimum outage that notifies when it ends. |
 | `agents` | int[] | Only these agent ids |
@@ -203,6 +290,15 @@ are not media servers. Waywatch routes their alerts like this:
 | `gpu_metrics` | string[] | `utilization`, `encoder`, `decoder`, `engine`; empty means all |
 | `checks` | int[] | Only these probe check ids |
 | `probe_statuses` | string[] | `partial`, `down`; empty means both |
+| `threshold_celsius` | number | 1–150 °C, default 85 (`high_temperature`) |
+| `temp_sources` | string[] | `sensor`, `gpu`; empty means both |
+| `sensors` | string[] | Only these sensor or GPU labels, as the agent reports them (case-insensitive) |
+| `interfaces` | string[] | Only these network interfaces, as the agent reports them (case-insensitive) |
+| `directions` | string[] | `rx` (received), `tx` (sent); empty means both |
+| `min_errors_per_minute` | number | 0.01–1 000 000, default 1 (`network_errors`) |
+| `containers` | string[] | Only these container ids; an id prefix matches |
+| `threshold_mib` | number | 1–16 777 216 MiB, required for `container_memory` |
+| `hysteresis` | number | Re-arm margin in the threshold's unit (%, °C, Mbit/s, errors per minute, MiB) for `high_cpu`, `high_memory`, `high_gpu` and the infrastructure alerts. After a notification the reading must fall below threshold minus hysteresis to re-arm. Must be smaller than the threshold; 0 re-arms below the threshold. |
 
 Unknown agent and check ids are rejected. The trigger list response includes
 `agents` and `checks` (id, name, location or kind, linked server) for accounts
@@ -224,7 +320,9 @@ offline, it sends one extra notification to the escalation channels:
   back.
 - Cooldown and deduplication do not apply to it. Quiet hours do, unless the
   rule bypasses them.
-- Pending escalations are kept in memory and are lost on restart.
+- Pending escalations are stored and survive a restart. After a restart an
+  escalation waits for the first poll of its server: it is sent only if the
+  server is still offline, and dropped if it came back in the meantime.
 
 ### Quiet hours
 
@@ -299,6 +397,12 @@ Additional fields per trigger:
 | `agent_online` | agent fields + `.DownFor` |
 | `probe_failure` | check fields + `.Status .Scope .FailingLocations .OKLocations .Failing .Locations .LastError .FailingFor` |
 | `probe_recovered` | check fields + `.Previous .DownFor` |
+| `high_temperature` | agent fields + `.Sensor .Source .SourceName .Celsius .ThresholdCelsius .HeldFor` |
+| `high_swap` | agent fields + `.Percent .ThresholdPercent .Used .Total .HeldFor` (Windows reports only the percentage) |
+| `network_throughput` | agent fields + `.Interface .Direction .DirectionName .Mbps .ThresholdMbps .HeldFor` |
+| `network_errors` | agent fields + `.Interface .Direction .DirectionName .Errors .ErrorsPerMinute .ThresholdPerMinute .HeldFor` |
+| `container_cpu` | agent fields + `.Container .Percent .ThresholdPercent .HeldFor` |
+| `container_memory` | agent fields + `.Container .Used .UsedMiB .ThresholdMiB .HeldFor` |
 
 Agent fields are `.Agent .AgentID .Location`; check fields are `.Check
 .CheckID .Kind .KindName .Target`. Sizes use binary units (`48.0 GiB`). Values
@@ -570,8 +674,7 @@ cannot change them.
 | Playback errors, repeated buffering | Not offered. None of the supported server APIs report them. |
 | New media added | Not offered. Waywatch only stores library item *counts* (every 6 h), which cannot say what was added, and a net count hides deletions. This needs per-item library tracking. |
 | Microsoft Teams Office 365 connectors | Not supported: Microsoft retired them in May 2026. Use a Workflows webhook. |
-| Persistent cooldown / escalation / hold state | Kept in memory; resets on restart. Infrastructure states found at startup do not notify. |
-| Temperature, swap, network and container alerts | Not offered. Agents report these metrics and the agent page charts them, but no trigger or rule condition uses them. |
+| Container stopped, restarting or unhealthy | Listed as unavailable. The agent reads container CPU and memory from cgroup files and does not use the Docker or Podman API, so it cannot see container state or health. |
 
 ## Unverified
 

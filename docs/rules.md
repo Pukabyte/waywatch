@@ -74,6 +74,12 @@ as proof of account sharing, and no condition claims to detect sharing.
 | GPU utilization (`host_gpu`) | Agent + GPU + measurement | A GPU's utilization, video encoder, video decoder or engine busy time is at or above *max percent* (default 90). *Measurement* picks one, or any. | notify only | None |
 | Low disk space (`disk_space`) | Agent + mount point | A mount point is at least *max used percent* full (default 90; 0 turns it off) or has less than *min free GiB* free (0 turns it off). At least one limit is required. *Mounts* limits it to mount points as the agent reports them. | notify only | None |
 | Monitoring probe failures (`probe_failures`) | Probe check | A [probe check](agent.md#probes) is failing: *scope* `any` matches `partial` (some locations fail, a regional problem) and `down` (every reporting location fails); `all` matches `down` only. At least *min failing locations* must fail (default 1). | notify only | None |
+| High temperature (`host_temperature`) | Agent + sensor | A temperature sensor or GPU is at or above *max °C* (default 85). *Sensors* picks host sensors, GPUs or both; *only these sensors* limits it to labels as the agent reports them. | notify only | None |
+| High swap usage (`host_swap`) | Agent | Swap (Windows: paging file) in use is at or above *max percent* (default 90). | notify only | None |
+| High network throughput (`network_throughput`) | Agent + interface + direction | Traffic received or sent on an interface is at or above *min Mbit/s* (required). *Direction* and *only these interfaces* narrow it. | notify only | None |
+| Network interface errors (`network_errors`) | Agent + interface + direction | Receive or transmit errors are at or above *min errors per minute* (default 1): the errors the agent counted in one report interval, scaled to a minute. | notify only | None |
+| High container CPU (`container_cpu`) | Agent + container | A container's CPU is at or above *max percent* of one core (default 90, up to 10000: a container busy on four cores reports 400). | notify only | None |
+| High container memory (`container_memory`) | Agent + container | A container's memory (`memory.current`, including file cache) is at or above *max MiB* (required). | notify only | None |
 
 Message and stop act on **targets**:
 
@@ -97,6 +103,19 @@ events for slow subscribers and does not publish the state found at startup.
   as no data, so an agent that stops reporting ends its episodes instead of
   holding them open; use the `agent_offline` notification trigger for that.
 - Checks whose results are stale (`unknown`) or that are disabled never match.
+- **Which hosts report what.** Temperatures: Linux hwmon and thermal zones,
+  Windows ACPI thermal zones (often not the CPU sensor), NVIDIA and AMD GPUs;
+  not macOS or most virtual machines. Swap: Linux, Windows (percentage only);
+  not macOS. Network: Linux and Windows; not macOS. Containers: Linux with
+  cgroup v2 only. See [agent.md](agent.md#host-metrics-by-platform) and
+  [notifications.md](notifications.md#infrastructure-alerts).
+- **Network counters.** The agent computes rates from cumulative counters.
+  An interval in which a counter went backwards (reset, interface
+  re-created) and the first interval after an agent restart have no value,
+  so they never match and never look like a spike.
+- **Container state** (`container_state`: stopped, restarting, unhealthy) is
+  listed as unavailable: the agent reads cgroup files and does not use the
+  Docker or Podman API.
 - They can only notify. Message and stop act on playback sessions and do not
   apply.
 - **Routing:** agents and checks can be linked to a media server. A rule
@@ -135,6 +154,30 @@ client addresses.
   suppressed by the cooldown is logged once per episode with status
   `cooldown`.
 - Editing a rule resets its open episodes.
+
+### Restarts
+
+Open episodes and cooldowns are stored in the `alert_state` table (migration
+0018), written only when they change; the last match of a long episode is
+saved at most every 10 minutes, and everything is saved on a clean stop.
+After a restart:
+
+- **Cooldowns** continue; a rule does not fire for a subject sooner than its
+  cooldown allows.
+- **Episodes that already fired** stay fired while the subject keeps
+  matching, so a restart does not fire the rule again. A restored episode
+  whose subject does not match again within 16 minutes of the start ends
+  (agents report up to every 5 minutes, and their data needs time to
+  arrive).
+- **Holds that had not fired** continue only if the subject matches again
+  within 2 minutes of the last match stored before the stop. Otherwise the
+  hold starts again, because Waywatch cannot know whether the condition held
+  while it was stopped.
+- Episodes of deleted rules and of earlier versions of edited rules are
+  dropped. Rows of deleted rules, agents, probe checks and servers are pruned
+  every hour.
+- A server that was offline before the restart stays offline: its first
+  failed poll afterwards (status `degraded`) does not end the outage.
 
 ## Actions
 

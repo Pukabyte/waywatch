@@ -31,7 +31,16 @@ export type ConditionKey =
 	| 'mounts'
 	| 'gpu_metrics'
 	| 'checks'
-	| 'probe_statuses';
+	| 'probe_statuses'
+	| 'threshold_celsius'
+	| 'temp_sources'
+	| 'sensors'
+	| 'interfaces'
+	| 'directions'
+	| 'min_errors_per_minute'
+	| 'containers'
+	| 'threshold_mib'
+	| 'hysteresis';
 
 export interface TriggerInfo {
 	id: string;
@@ -137,6 +146,15 @@ export interface Conditions {
 	gpu_metrics?: string[];
 	checks?: number[];
 	probe_statuses?: string[];
+	threshold_celsius?: number;
+	temp_sources?: string[];
+	sensors?: string[];
+	interfaces?: string[];
+	directions?: string[];
+	min_errors_per_minute?: number;
+	containers?: string[];
+	threshold_mib?: number;
+	hysteresis?: number;
 }
 
 export interface EmbedField {
@@ -322,6 +340,14 @@ export const GPU_METRICS: { id: string; label: string }[] = [
 export const PROBE_STATUSES: { id: string; label: string }[] = [
 	{ id: 'partial', label: 'Failing regionally (some locations)' },
 	{ id: 'down', label: 'Down (every reporting location)' }
+];
+export const TEMP_SOURCES: { id: string; label: string }[] = [
+	{ id: 'sensor', label: 'Temperature sensors' },
+	{ id: 'gpu', label: 'GPUs' }
+];
+export const DIRECTIONS: { id: string; label: string }[] = [
+	{ id: 'rx', label: 'Received' },
+	{ id: 'tx', label: 'Sent' }
 ];
 
 /**
@@ -574,6 +600,20 @@ export interface RuleForm {
 	/** Empty: every probe check. */
 	checkIds: number[];
 	probeStatuses: string[];
+	/** °C; blank uses the server default (85 °C). */
+	thresholdCelsius: string;
+	/** Empty: sensors and GPUs. */
+	tempSources: string[];
+	sensors: string;
+	interfaces: string;
+	/** Empty: received and sent. */
+	directions: string[];
+	/** Blank uses the server default (1 per minute). */
+	minErrorsPerMinute: string;
+	containers: string;
+	thresholdMib: string;
+	/** Re-arm only once the value is below the threshold minus this; blank re-arms below the threshold. */
+	hysteresis: string;
 	/** Seconds; blank uses the trigger's default. */
 	cooldown: string;
 	escalate: boolean;
@@ -619,6 +659,15 @@ export function newRuleForm(trigger = ''): RuleForm {
 		gpuMetrics: [],
 		checkIds: [],
 		probeStatuses: [],
+		thresholdCelsius: '',
+		tempSources: [],
+		sensors: '',
+		interfaces: '',
+		directions: [],
+		minErrorsPerMinute: '',
+		containers: '',
+		thresholdMib: '',
+		hysteresis: '',
 		cooldown: '',
 		escalate: false,
 		escalateAfter: '15',
@@ -670,6 +719,15 @@ export function ruleFormFrom(r: Rule): RuleForm {
 		gpuMetrics: [...(c.gpu_metrics ?? [])],
 		checkIds: [...(c.checks ?? [])],
 		probeStatuses: [...(c.probe_statuses ?? [])],
+		thresholdCelsius: numText(c.threshold_celsius),
+		tempSources: [...(c.temp_sources ?? [])],
+		sensors: (c.sensors ?? []).join('\n'),
+		interfaces: (c.interfaces ?? []).join('\n'),
+		directions: [...(c.directions ?? [])],
+		minErrorsPerMinute: numText(c.min_errors_per_minute),
+		containers: (c.containers ?? []).join('\n'),
+		thresholdMib: numText(c.threshold_mib),
+		hysteresis: numText(c.hysteresis),
 		cooldown: String(r.cooldown_seconds ?? ''),
 		escalate: r.escalation !== null,
 		escalateAfter: String(r.escalation?.after_minutes ?? 15),
@@ -766,9 +824,46 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	intCond('hold_minutes', form.holdMinutes, 0, 1440);
 	if (allowed.has('threshold_percent') && form.thresholdPercent.trim() !== '') {
 		const n = parseNumber(form.thresholdPercent);
-		if (n === null || n < 1 || n > 100) errors.threshold_percent = 'Enter a percentage from 1 to 100, or leave blank.';
+		// Container CPU counts 100 % per core, so it goes past 100.
+		const max = trigger?.id === 'container_cpu' ? 10000 : 100;
+		if (n === null || n < 1 || n > max) errors.threshold_percent = `Enter a percentage from 1 to ${max}, or leave blank.`;
 		else conditions.threshold_percent = n;
 	}
+	const numCond = (
+		key: 'threshold_celsius' | 'min_errors_per_minute' | 'threshold_mib',
+		text: string,
+		min: number,
+		max: number,
+		required: boolean,
+		unit: string
+	) => {
+		if (!allowed.has(key)) return;
+		if (text.trim() === '') {
+			if (required) errors[key] = `Required: enter ${unit} from ${min} to ${max}.`;
+			return;
+		}
+		const n = parseNumber(text);
+		if (n === null || n < min || n > max)
+			errors[key] = `Enter ${unit} from ${min} to ${max}${required ? '' : ', or leave blank'}.`;
+		else conditions[key] = n;
+	};
+	numCond('threshold_celsius', form.thresholdCelsius, 1, 150, false, '°C');
+	numCond('min_errors_per_minute', form.minErrorsPerMinute, 0.01, 1000000, false, 'errors per minute');
+	numCond('threshold_mib', form.thresholdMib, 1, 16 * 1024 * 1024, true, 'MiB');
+	if (allowed.has('hysteresis') && form.hysteresis.trim() !== '') {
+		const n = parseNumber(form.hysteresis);
+		if (n === null || n < 0) errors.hysteresis = 'Enter a non-negative number, or leave blank.';
+		else if (n !== 0) conditions.hysteresis = n;
+	}
+	const textList = (key: 'sensors' | 'interfaces' | 'containers', text: string) => {
+		const v = splitList(text);
+		if (allowed.has(key) && v.length) conditions[key] = v;
+	};
+	textList('sensors', form.sensors);
+	textList('interfaces', form.interfaces);
+	textList('containers', form.containers);
+	if (allowed.has('temp_sources') && form.tempSources.length) conditions.temp_sources = [...form.tempSources];
+	if (allowed.has('directions') && form.directions.length) conditions.directions = [...form.directions];
 	if (allowed.has('min_free_gib') && form.minFreeGib.trim() !== '') {
 		const n = parseNumber(form.minFreeGib);
 		if (n === null || n < 0 || n > 1000000) errors.min_free_gib = 'Enter GiB from 0 to 1000000, or leave blank.';

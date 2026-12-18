@@ -286,6 +286,70 @@ describe('buildRuleInput', () => {
 		expect(bad.hold_minutes).toBeDefined();
 	});
 
+	it('builds temperature, network and container conditions', () => {
+		const base = { ...playStarted, infrastructure: true };
+		const temp: TriggerInfo = { ...base, id: 'high_temperature', conditions: ['threshold_celsius', 'hysteresis', 'hold_minutes', 'agents', 'temp_sources', 'sensors'] };
+		const f = newRuleForm('high_temperature');
+		f.name = 'Hot';
+		f.channelIds = [1];
+		f.thresholdCelsius = '80';
+		f.hysteresis = '5';
+		f.tempSources = ['gpu'];
+		f.sensors = 'coretemp Package id 0\nGPU 0';
+		f.interfaces = 'eth0'; // not a temperature condition
+		let r = buildRuleInput(f, temp, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ threshold_celsius: 80, hysteresis: 5, temp_sources: ['gpu'], sensors: ['coretemp Package id 0', 'GPU 0'] });
+		const back = ruleFormFrom({ ...r.input, id: 1, created_at: 0, updated_at: 0, cooldown_seconds: 1800 });
+		expect(back.thresholdCelsius).toBe('80');
+		expect(back.hysteresis).toBe('5');
+		expect(back.tempSources).toEqual(['gpu']);
+		f.thresholdCelsius = '200';
+		f.hysteresis = '-1';
+		const bad = buildRuleInput(f, temp, false).errors;
+		expect(bad.threshold_celsius).toBeDefined();
+		expect(bad.hysteresis).toBeDefined();
+
+		const net: TriggerInfo = { ...base, id: 'network_errors', conditions: ['min_errors_per_minute', 'directions', 'interfaces', 'hysteresis', 'hold_minutes', 'agents'] };
+		const g = newRuleForm('network_errors');
+		g.name = 'Errors';
+		g.channelIds = [1];
+		g.directions = ['rx'];
+		g.interfaces = 'eth0, eno1';
+		r = buildRuleInput(g, net, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ directions: ['rx'], interfaces: ['eth0', 'eno1'] });
+		g.minErrorsPerMinute = '0.5';
+		expect(buildRuleInput(g, net, false).input.conditions.min_errors_per_minute).toBe(0.5);
+
+		const mem: TriggerInfo = { ...base, id: 'container_memory', conditions: ['threshold_mib', 'containers', 'hysteresis', 'hold_minutes', 'agents'] };
+		const m = newRuleForm('container_memory');
+		m.name = 'Mem';
+		m.channelIds = [1];
+		m.containers = 'abc123';
+		expect(buildRuleInput(m, mem, false).errors.threshold_mib).toBeDefined();
+		m.thresholdMib = '512';
+		r = buildRuleInput(m, mem, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ threshold_mib: 512, containers: ['abc123'] });
+	});
+
+	it('allows container CPU above 100 % but not host CPU', () => {
+		const cpu: TriggerInfo = { ...playStarted, id: 'container_cpu', infrastructure: true, conditions: ['threshold_percent', 'containers', 'hysteresis', 'hold_minutes', 'agents'] };
+		const f = newRuleForm('container_cpu');
+		f.name = 'CPU';
+		f.channelIds = [1];
+		f.thresholdPercent = '250';
+		const r = buildRuleInput(f, cpu, false);
+		expect(r.errors).toEqual({});
+		expect(r.input.conditions).toEqual({ threshold_percent: 250 });
+		f.thresholdPercent = '20000';
+		expect(buildRuleInput(f, cpu, false).errors.threshold_percent).toBeDefined();
+		const host = { ...cpu, id: 'high_cpu' };
+		f.thresholdPercent = '250';
+		expect(buildRuleInput(f, host, false).errors.threshold_percent).toBeDefined();
+	});
+
 	it('sends probe statuses and checks for probe failure rules', () => {
 		const probe: TriggerInfo = { ...playStarted, id: 'probe_failure', infrastructure: true, conditions: ['hold_minutes', 'checks', 'probe_statuses'] };
 		const f = newRuleForm('probe_failure');

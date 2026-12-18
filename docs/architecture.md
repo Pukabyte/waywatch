@@ -29,6 +29,7 @@ internal/imports        history import: streaming parsers, server pulls, staging
 internal/diagnostics    playback findings from recorded data, transcoder samples, bounded endpoint tests
 internal/incidents      automatic and manual incidents, maintenance windows, daily uptime, public status page
 internal/rules          automated rules: conditions, dry run, opt-in enforcement, activity log
+internal/alertstate     persistent alert state (cooldowns, holds, episodes, escalations) of notify and rules
 internal/integrations   monitoring of Sonarr, Radarr, download clients, Uptime Kuma and similar services
 internal/metrics        the opt-in Prometheus endpoint (/metrics)
 internal/promtext       Prometheus text exposition format writer and parser
@@ -90,6 +91,10 @@ One event-loop goroutine owns all decision state:
 4. Applies each channel's quiet hours.
 5. Writes a row to the delivery log for every decision.
 6. Schedules escalations for `server_offline`.
+7. Records every change of its alert state (cooldowns, holds, episodes,
+   pending escalations, agent and check status) and writes them in one
+   transaction per handled event (`internal/alertstate`), so a restart
+   continues where it stopped.
 
 Accepted deliveries go into a bounded queue, which caps the number of
 deliveries queued or waiting for a retry.

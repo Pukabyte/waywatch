@@ -138,6 +138,7 @@ page with its group.
 | Maintenance windows | 365 days | ≥ 90 days | Deleted by end time; current and upcoming windows are never touched |
 | Daily uptime history | 400 days | ≥ 90 days | Deleted. The uptime views and the status page look back 90 days |
 | Rule activity log | 30 days | ≥ 1 day | Deleted. The rule engine also caps the log at 20 000 entries hourly |
+| Alert state | 7 days (fixed) | — | Cooldowns, holds, pending escalations and open episodes of notification and automated rules. Removed hourly by the engines when their rule, agent, probe check or server is deleted, or when they are older than they can matter (at most 7 days) |
 | Host metrics: raw samples | 1 day (fixed) | — | Removed hourly by the infrastructure service after they are rolled up |
 | Host metrics: 5-minute averages | 8 days (fixed) | — | Removed hourly by the infrastructure service after they are rolled up |
 | Host metrics: hourly averages | 90 days | 8–90 days | Deleted. Charts cover at most 90 days |

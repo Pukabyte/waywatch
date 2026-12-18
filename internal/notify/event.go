@@ -181,6 +181,17 @@ type Conditions struct {
 	GPUMetrics       []string `json:"gpu_metrics,omitempty"`       // utilization, encoder, decoder, engine
 	Checks           []int64  `json:"checks,omitempty"`            // only these probe check ids
 	ProbeStatuses    []string `json:"probe_statuses,omitempty"`    // partial, down
+
+	// Temperature, swap, network and container triggers (infra_alerts.go).
+	ThresholdCelsius   float64  `json:"threshold_celsius,omitempty"`     // temperature at or above
+	TempSources        []string `json:"temp_sources,omitempty"`          // sensor, gpu
+	Sensors            []string `json:"sensors,omitempty"`               // only these sensor or GPU labels
+	Interfaces         []string `json:"interfaces,omitempty"`            // only these network interfaces
+	Directions         []string `json:"directions,omitempty"`            // rx, tx
+	MinErrorsPerMinute float64  `json:"min_errors_per_minute,omitempty"` // network errors
+	Containers         []string `json:"containers,omitempty"`            // only these container ids
+	ThresholdMiB       float64  `json:"threshold_mib,omitempty"`         // container memory at or above
+	Hysteresis         float64  `json:"hysteresis,omitempty"`            // re-arm only below threshold minus this
 }
 
 func (c *Conditions) setKeys() []string {
@@ -208,6 +219,15 @@ func (c *Conditions) setKeys() []string {
 	add(len(c.GPUMetrics) > 0, "gpu_metrics")
 	add(len(c.Checks) > 0, "checks")
 	add(len(c.ProbeStatuses) > 0, "probe_statuses")
+	add(c.ThresholdCelsius != 0, "threshold_celsius")
+	add(len(c.TempSources) > 0, "temp_sources")
+	add(len(c.Sensors) > 0, "sensors")
+	add(len(c.Interfaces) > 0, "interfaces")
+	add(len(c.Directions) > 0, "directions")
+	add(c.MinErrorsPerMinute != 0, "min_errors_per_minute")
+	add(len(c.Containers) > 0, "containers")
+	add(c.ThresholdMiB != 0, "threshold_mib")
+	add(c.Hysteresis != 0, "hysteresis")
 	return k
 }
 

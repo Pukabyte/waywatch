@@ -118,6 +118,7 @@ func run() error {
 	importer.AddressFilter = privacySvc.IngestAddress // IP storage setting
 	infraSvc := infra.New(db, hub, log)
 	ruleEngine.UseInfra(infraSvc) // host metrics and probe status for infrastructure rules
+	notifier.UseInfra(infraSvc)   // agent and probe states changed while stopped
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {

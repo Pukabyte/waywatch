@@ -40,13 +40,14 @@ const (
 
 func isInfraTrigger(t Trigger) bool {
 	switch t {
-	case TrigHostCPU, TrigHostMemory, TrigGPU, TrigDiskLow, TrigAgentOffline, TrigAgentOnline, TrigProbeFailure, TrigProbeRecovered:
+	case TrigAgentOffline, TrigAgentOnline, TrigProbeFailure, TrigProbeRecovered:
 		return true
 	}
-	return false
+	return slices.Contains(resourceTriggers, t)
 }
 
-// resourceTriggers are evaluated on every agent.metrics event.
+// resourceTriggers are evaluated on every agent.metrics event. More are
+// appended in infra_alerts.go.
 var resourceTriggers = []Trigger{TrigHostCPU, TrigHostMemory, TrigGPU, TrigDiskLow}
 
 // GPU metric choices for high_gpu, in display order.
@@ -98,7 +99,7 @@ func init() {
 				Field{"Percent", "float", "CPU utilization in percent, one decimal"},
 				Field{"ThresholdPercent", "float", "The rule's threshold_percent"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent",
 		},
 		TriggerInfo{
@@ -110,7 +111,7 @@ func init() {
 				Field{"Used", "string", "Memory in use, for example 14.9 GiB; empty when not reported"},
 				Field{"Total", "string", "Installed memory, for example 16 GiB; empty when not reported"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent",
 		},
 		TriggerInfo{
@@ -123,7 +124,7 @@ func init() {
 				Field{"Percent", "float", "Busy percentage, one decimal"},
 				Field{"ThresholdPercent", "float", "The rule's threshold_percent"},
 				heldField),
-			Conditions: []string{"threshold_percent", "hold_minutes", "agents", "gpu_metrics"}, DefaultCooldownSeconds: 1800,
+			Conditions: []string{"threshold_percent", "hysteresis", "hold_minutes", "agents", "gpu_metrics"}, DefaultCooldownSeconds: 1800,
 			DedupKey: "agent + GPU + metric",
 		},
 		TriggerInfo{
@@ -250,7 +251,7 @@ func infraSample(t Trigger) (map[string]any, bool) {
 	case TrigProbeRecovered:
 		return merge(check, map[string]any{"Previous": infra.CheckPartial, "DownFor": "18m"}), true
 	}
-	return nil, false
+	return moreInfraSample(t, agent)
 }
 
 func probeKindName(kind string) string {
@@ -305,8 +306,20 @@ func (c *Conditions) normalizeInfra(t Trigger) error {
 	if math.IsNaN(c.ThresholdPercent) || math.IsNaN(c.MinFreeGiB) {
 		return errors.New("thresholds must be numbers")
 	}
+	if err := c.normalizeMoreInfra(t); err != nil {
+		return err
+	}
 	switch t {
-	case TrigHostCPU, TrigHostMemory, TrigGPU:
+	case TrigContainerCPU:
+		// 100 % is one full core, so busy multi-core containers exceed 100.
+		if c.ThresholdPercent == 0 {
+			c.ThresholdPercent = defaultPercent
+		}
+		if c.ThresholdPercent < 1 || c.ThresholdPercent > maxContainerPercent {
+			return fmt.Errorf("threshold_percent must be between 1 and %d for container CPU (100 = one core)", maxContainerPercent)
+		}
+		return c.checkHysteresis(t)
+	case TrigHostCPU, TrigHostMemory, TrigGPU, TrigSwap:
 		if c.ThresholdPercent == 0 {
 			c.ThresholdPercent = defaultPercent
 		}
@@ -321,7 +334,7 @@ func (c *Conditions) normalizeInfra(t Trigger) error {
 	if c.ThresholdPercent != 0 && (c.ThresholdPercent < 1 || c.ThresholdPercent > 100) {
 		return errors.New("threshold_percent must be between 1 and 100")
 	}
-	return nil
+	return c.checkHysteresis(t)
 }
 
 // ---------------------------------------------------------------- engine state
@@ -343,9 +356,13 @@ func newInfraState() infraState {
 // metricEpisode is one continuous stretch of readings at or above a
 // rule's threshold.
 type metricEpisode struct {
+	rule, agent int64
 	since, last time.Time
 	fired       bool
 	maintLogged bool
+	// saved is the last time stored in the database (see persist.go): last
+	// is checkpointed at most every episodeCheckpoint.
+	saved time.Time
 }
 
 type agentAlert struct {
@@ -353,12 +370,21 @@ type agentAlert struct {
 	server         int64
 	offlineSince   time.Time
 	offline        bool
+	// until is the latest time Waywatch saw the agent still offline. It
+	// bounds an outage that ended while Waywatch was stopped.
+	until time.Time
+	// confirmed is false for state restored at startup until the current
+	// state was read again (resynchronisation or an agent.status event).
+	// Pending hold times of unconfirmed agents wait.
+	confirmed bool
+	stored    bool // a row exists in alert_state
 }
 
 type checkAlert struct {
 	ev           infra.ProbeStatusEvent
 	failingSince time.Time
 	lastErr      string
+	confirmed    bool // see agentAlert.confirmed
 }
 
 type holdPending struct {
@@ -374,6 +400,7 @@ func (s *Service) dropPending(t Trigger, id int64) {
 	for k, p := range s.st.infra.pending {
 		if p.trigger == t && p.id == id {
 			delete(s.st.infra.pending, k)
+			s.delHold(k, p)
 		}
 	}
 }
@@ -381,7 +408,9 @@ func (s *Service) dropPending(t Trigger, id int64) {
 func (s *Service) schedule(r *Rule, t Trigger, id int64, due time.Time) {
 	k := pendingKey(r.ID, t, id)
 	if _, ok := s.st.infra.pending[k]; !ok {
-		s.st.infra.pending[k] = &holdPending{rule: r.ID, trigger: t, id: id, due: due}
+		p := &holdPending{rule: r.ID, trigger: t, id: id, due: due}
+		s.st.infra.pending[k] = p
+		s.putHold(k, p)
 	}
 }
 
@@ -424,7 +453,19 @@ type reading struct {
 	subject string // within the agent, e.g. "cpu" or "disk:/srv"
 	known   bool   // the metrics the rule needs were reported
 	over    bool   // at or above the threshold
-	fields  map[string]any
+	// held is true when an episode that already notified continues: the
+	// value is below the threshold but not yet below the re-arm level
+	// (threshold minus hysteresis). Without hysteresis it is always false.
+	held   bool
+	fields map[string]any
+}
+
+// level compares v with an "at or above" threshold and its re-arm level.
+func level(v, threshold, hysteresis float64) (over, held bool) {
+	if v >= threshold {
+		return true, false
+	}
+	return false, hysteresis > 0 && v >= threshold-hysteresis
 }
 
 type sampleValues map[string]map[string]float64 // metric -> label -> value
@@ -482,13 +523,13 @@ func trimFloat(v float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f",
 
 // readings evaluates a sample for one rule. Metrics the host does not
 // report produce no reading or a reading marked unknown, never a zero.
-func readings(t Trigger, c *Conditions, v sampleValues) []reading {
+func readings(t Trigger, c *Conditions, v sampleValues, interval int) []reading {
 	switch t {
 	case TrigHostCPU:
 		pct, ok := v.get(agentproto.CPUPercent, "")
 		rd := reading{subject: "cpu", known: ok}
 		if ok {
-			rd.over = pct >= c.ThresholdPercent
+			rd.over, rd.held = level(pct, c.ThresholdPercent, c.Hysteresis)
 			rd.fields = map[string]any{"Percent": round1(pct), "ThresholdPercent": c.ThresholdPercent}
 		}
 		return []reading{rd}
@@ -503,7 +544,7 @@ func readings(t Trigger, c *Conditions, v sampleValues) []reading {
 			if x, ok := v.get(agentproto.MemTotalBytes, ""); ok {
 				total = formatBytes(x)
 			}
-			rd.over = pct >= c.ThresholdPercent
+			rd.over, rd.held = level(pct, c.ThresholdPercent, c.Hysteresis)
 			rd.fields = map[string]any{"Percent": round1(pct), "ThresholdPercent": c.ThresholdPercent, "Used": used, "Total": total}
 		}
 		return []reading{rd}
@@ -520,8 +561,10 @@ func readings(t Trigger, c *Conditions, v sampleValues) []reading {
 			info := gpuMetricInfo[key]
 			for _, label := range v.labels(info.metric) {
 				pct, _ := v.get(info.metric, label)
-				out = append(out, reading{subject: "gpu:" + key + ":" + label, known: true, over: pct >= c.ThresholdPercent,
-					fields: map[string]any{"GPU": label, "Metric": key, "MetricName": info.name, "Percent": round1(pct), "ThresholdPercent": c.ThresholdPercent}})
+				rd := reading{subject: "gpu:" + key + ":" + label, known: true,
+					fields: map[string]any{"GPU": label, "Metric": key, "MetricName": info.name, "Percent": round1(pct), "ThresholdPercent": c.ThresholdPercent}}
+				rd.over, rd.held = level(pct, c.ThresholdPercent, c.Hysteresis)
+				out = append(out, rd)
 			}
 		}
 		return out
@@ -535,7 +578,7 @@ func readings(t Trigger, c *Conditions, v sampleValues) []reading {
 		}
 		return out
 	}
-	return nil
+	return moreReadings(t, c, v, interval)
 }
 
 func diskReading(c *Conditions, v sampleValues, mount string) reading {
@@ -582,7 +625,7 @@ func agentAllowed(r *Rule, id int64) bool {
 func (s *Service) agent(id int64) *agentAlert {
 	a := s.st.infra.agents[id]
 	if a == nil {
-		a = &agentAlert{}
+		a = &agentAlert{confirmed: true}
 		s.st.infra.agents[id] = a
 	}
 	return a
@@ -592,6 +635,7 @@ func (s *Service) agent(id int64) *agentAlert {
 func (s *Service) agentMetrics(ctx context.Context, m infra.AgentMetricsEvent) {
 	a := s.agent(m.AgentID)
 	a.name, a.location, a.server = m.Name, m.Location, serverOf(m.ServerID)
+	s.observedAgent(m.AgentID, a)
 	cfg := s.cfg.Load()
 	n := 0
 	for _, t := range resourceTriggers {
@@ -608,8 +652,19 @@ func (s *Service) agentMetrics(ctx context.Context, m infra.AgentMetricsEvent) {
 			if !r.Enabled || !serverAllowed(r, a.server) || !agentAllowed(r, m.AgentID) {
 				continue
 			}
-			for _, rd := range readings(t, &r.Conditions, vals) {
+			seen := map[string]bool{}
+			for _, rd := range readings(t, &r.Conditions, vals, m.IntervalSeconds) {
+				seen[rd.subject] = true
 				s.stepEpisode(ctx, r, m, rd, ts, gap)
+			}
+			// A sensor, interface, mount or container missing from this
+			// sample (for example a rate dropped after a counter reset) is
+			// missing data: its pending hold starts again.
+			prefix := edgeKey(r, m.AgentID) + "|"
+			for k, ep := range s.st.infra.episodes {
+				if sub, ok := strings.CutPrefix(k, prefix); ok && !seen[sub] && !ep.fired {
+					s.dropEpisode(k)
+				}
 			}
 		}
 	}
@@ -617,30 +672,44 @@ func (s *Service) agentMetrics(ctx context.Context, m infra.AgentMetricsEvent) {
 
 // stepEpisode applies hold, once-per-episode firing and re-arming to one
 // reading. A reading without data resets a pending hold but never ends an
-// episode that already fired: only a reading below the threshold re-arms.
+// episode that already fired: only a reading below the threshold (or, with
+// hysteresis, below the re-arm level) re-arms.
+//
+// The same rule covers a restart: an episode restored from the database
+// continues only when the first reading after the restart is still over the
+// threshold and arrives within the report gap of the last reading stored
+// before the stop; otherwise a pending hold starts again. An episode that
+// already notified stays notified until a reading re-arms it.
 func (s *Service) stepEpisode(ctx context.Context, r *Rule, m infra.AgentMetricsEvent, rd reading, ts time.Time, gap time.Duration) {
 	k := edgeKey(r, m.AgentID) + "|" + rd.subject
 	ep := s.st.infra.episodes[k]
 	if !rd.known {
 		if ep != nil && !ep.fired {
-			delete(s.st.infra.episodes, k)
+			s.dropEpisode(k)
 		}
 		return
 	}
 	if !rd.over {
-		delete(s.st.infra.episodes, k)
+		if ep != nil && !(ep.fired && rd.held) {
+			s.dropEpisode(k)
+		}
 		return
 	}
 	if ep == nil || (!ep.fired && ts.Sub(ep.last) > gap) {
-		ep = &metricEpisode{since: ts}
+		ep = &metricEpisode{rule: r.ID, agent: m.AgentID, since: ts, last: ts}
 		s.st.infra.episodes[k] = ep
+		s.putEpisode(k, ep)
 	}
-	ep.last = ts
+	if ts.After(ep.last) {
+		ep.last = ts
+	}
 	if ep.fired {
+		s.checkpointEpisode(k, ep)
 		return
 	}
 	held := ts.Sub(ep.since)
 	if held < holdOf(r) {
+		s.checkpointEpisode(k, ep)
 		return
 	}
 	ev := s.resourceEvent(ctx, r, m, rd, ts, ep.since, held)
@@ -649,12 +718,21 @@ func (s *Service) stepEpisode(ctx context.Context, r *Rule, m infra.AgentMetrics
 		// window, the next report notifies.
 		if !ep.maintLogged {
 			ep.maintLogged = true
+			s.putEpisode(k, ep)
 			s.logDecision(ctx, r, nil, ev, StatusSuppressed, "maintenance", false)
 		}
 		return
 	}
 	ep.fired = true
+	s.putEpisode(k, ep)
 	s.fire(ctx, r, ev)
+}
+
+func (s *Service) dropEpisode(k string) {
+	if ep := s.st.infra.episodes[k]; ep != nil {
+		delete(s.st.infra.episodes, k)
+		s.delEpisode(k, ep)
+	}
 }
 
 func agentEventFields(name, location string, id int64) map[string]any {
@@ -687,56 +765,98 @@ func (s *Service) agentOfflineEvent(ctx context.Context, id int64, a *agentAlert
 	return s.agentStatusEvent(ctx, TrigAgentOffline, id, a, at, map[string]any{"OfflineFor": humanDuration(at.Sub(a.offlineSince))})
 }
 
-// agentStatus handles agents going offline and coming back.
+// agentStatus handles agents going offline and coming back. It is
+// idempotent: a transition the engine already knows about (for example one
+// found by resyncInfra before the event arrived) is not handled twice.
 func (s *Service) agentStatus(ctx context.Context, e infra.AgentStatusEvent, at time.Time) {
 	if e.Status == infra.StatusRevoked {
-		delete(s.st.infra.agents, e.AgentID)
-		s.dropPending(TrigAgentOffline, e.AgentID)
+		s.forgetAgent(e.AgentID)
 		return
 	}
 	a := s.agent(e.AgentID)
 	a.name, a.location, a.server = e.Name, e.Location, serverOf(e.ServerID)
-	cfg := s.cfg.Load()
 	switch {
 	case e.Status == infra.StatusOffline && e.Previous == infra.StatusOnline:
-		a.offline = true
-		a.offlineSince = at
-		if e.LastSeenAt > 0 && e.LastSeenAt <= at.UnixMilli() {
-			a.offlineSince = time.UnixMilli(e.LastSeenAt).UTC()
-		}
-		for _, r := range cfg.rules[TrigAgentOffline] {
-			if !r.Enabled {
-				continue
-			}
-			if due := a.offlineSince.Add(holdOf(r)); at.Before(due) {
-				s.schedule(r, TrigAgentOffline, e.AgentID, due)
-				continue
-			}
-			s.fireInfra(ctx, r, s.agentOfflineEvent(ctx, e.AgentID, a, at))
-		}
-	case e.Status == infra.StatusOnline:
-		s.dropPending(TrigAgentOffline, e.AgentID)
-		wasOffline, since := a.offline || e.Previous == infra.StatusOffline, a.offlineSince
-		a.offline = false
-		if !wasOffline {
-			a.offlineSince = time.Time{}
+		a.confirmed = true
+		if a.offline {
 			return
 		}
-		down := ""
-		if !since.IsZero() {
-			down = humanDuration(at.Sub(since))
+		since := at
+		if e.LastSeenAt > 0 && e.LastSeenAt <= at.UnixMilli() {
+			since = time.UnixMilli(e.LastSeenAt).UTC()
 		}
-		for _, r := range cfg.rules[TrigAgentOnline] {
-			if !r.Enabled {
-				continue
-			}
-			if h := holdOf(r); h > 0 && (since.IsZero() || at.Sub(since) < h) {
-				continue
-			}
-			s.fireInfra(ctx, r, s.agentStatusEvent(ctx, TrigAgentOnline, e.AgentID, a, at, map[string]any{"DownFor": down}))
-		}
-		a.offlineSince = time.Time{}
+		s.agentWentOffline(ctx, e.AgentID, a, since, at)
+	case e.Status == infra.StatusOnline:
+		a.confirmed = true
+		s.agentCameBack(ctx, e.AgentID, a, at, false)
+	default:
+		// enrolled: remember the agent so a later outage is known.
+		s.observedAgent(e.AgentID, a)
 	}
+}
+
+// agentWentOffline records an outage that began at since (the last report)
+// and notifies or schedules the offline rules.
+func (s *Service) agentWentOffline(ctx context.Context, id int64, a *agentAlert, since, at time.Time) {
+	a.offline, a.offlineSince, a.until = true, since, at
+	s.putAgent(id, a)
+	for _, r := range s.cfg.Load().rules[TrigAgentOffline] {
+		if !r.Enabled {
+			continue
+		}
+		if due := a.offlineSince.Add(holdOf(r)); at.Before(due) {
+			s.schedule(r, TrigAgentOffline, id, due)
+			continue
+		}
+		s.fireInfra(ctx, r, s.agentOfflineEvent(ctx, id, a, at))
+	}
+}
+
+// agentCameBack ends an outage. whileStopped is set when the agent came back
+// while Waywatch was not running: the outage lasted at least until a.until
+// (the last time Waywatch saw it offline), but its end is unknown, so
+// DownFor is empty and hold_minutes is compared with that lower bound.
+func (s *Service) agentCameBack(ctx context.Context, id int64, a *agentAlert, at time.Time, whileStopped bool) {
+	s.dropPending(TrigAgentOffline, id)
+	if !a.offline {
+		return
+	}
+	since, until := a.offlineSince, a.until
+	a.offline = false
+	defer func() {
+		a.offlineSince, a.until = time.Time{}, time.Time{}
+		s.putAgent(id, a)
+	}()
+	down, lasted := "", time.Duration(0)
+	if !since.IsZero() {
+		lasted = at.Sub(since)
+		down = humanDuration(lasted)
+	}
+	if whileStopped {
+		down = ""
+		lasted = 0
+		if !since.IsZero() && until.After(since) {
+			lasted = until.Sub(since)
+		}
+	}
+	for _, r := range s.cfg.Load().rules[TrigAgentOnline] {
+		if !r.Enabled {
+			continue
+		}
+		if h := holdOf(r); h > 0 && (since.IsZero() || lasted < h) {
+			continue
+		}
+		s.fireInfra(ctx, r, s.agentStatusEvent(ctx, TrigAgentOnline, id, a, at, map[string]any{"DownFor": down}))
+	}
+}
+
+// forgetAgent drops a revoked or deleted agent and its pending holds.
+func (s *Service) forgetAgent(id int64) {
+	if _, ok := s.st.infra.agents[id]; ok {
+		delete(s.st.infra.agents, id)
+		s.delAgent(id)
+	}
+	s.dropPending(TrigAgentOffline, id)
 }
 
 // ---------------------------------------------------------------- probes
@@ -746,7 +866,7 @@ func failingStatus(st string) bool { return st == infra.CheckPartial || st == in
 func (s *Service) check(id int64) *checkAlert {
 	c := s.st.infra.checks[id]
 	if c == nil {
-		c = &checkAlert{}
+		c = &checkAlert{confirmed: true}
 		s.st.infra.checks[id] = c
 	}
 	return c
@@ -788,18 +908,31 @@ func (s *Service) probeFailureEvent(ctx context.Context, c *checkAlert, at time.
 
 // probeStatus handles changes of a check's overall status.
 func (s *Service) probeStatus(ctx context.Context, p infra.ProbeStatusEvent, at time.Time) {
+	s.applyProbeStatus(ctx, p, at, false)
+}
+
+// applyProbeStatus is probeStatus; whileStopped marks a recovery found at
+// startup that happened while Waywatch was not running (its duration is
+// unknown).
+func (s *Service) applyProbeStatus(ctx context.Context, p infra.ProbeStatusEvent, at time.Time, whileStopped bool) {
 	c := s.check(p.CheckID)
+	c.confirmed = true
 	prevFailing := failingStatus(c.ev.Status) || failingStatus(p.Previous) || !c.failingSince.IsZero()
 	prevStatus := c.ev.Status
 	if !failingStatus(prevStatus) {
 		prevStatus = p.Previous
 	}
+	changed := c.ev.Status != p.Status
 	c.ev = p
 	cfg := s.cfg.Load()
 	switch {
 	case failingStatus(p.Status):
 		if c.failingSince.IsZero() {
 			c.failingSince = at
+			changed = true
+		}
+		if changed {
+			s.putCheck(p.CheckID, c)
 		}
 		for _, r := range cfg.rules[TrigProbeFailure] {
 			if !r.Enabled {
@@ -815,11 +948,14 @@ func (s *Service) probeStatus(ctx context.Context, p infra.ProbeStatusEvent, at 
 		since := c.failingSince
 		c.failingSince, c.lastErr = time.Time{}, ""
 		s.dropPending(TrigProbeFailure, p.CheckID)
+		if changed || !since.IsZero() {
+			s.putCheck(p.CheckID, c)
+		}
 		if !prevFailing {
 			return
 		}
 		down := ""
-		if !since.IsZero() {
+		if !since.IsZero() && !whileStopped {
 			down = humanDuration(at.Sub(since))
 		}
 		if !failingStatus(prevStatus) {
@@ -839,11 +975,22 @@ func (s *Service) probeStatus(ctx context.Context, p infra.ProbeStatusEvent, at 
 			s.fireInfra(ctx, r, s.withInfraServer(ctx, ev))
 		}
 	case p.Status == infra.CheckDisabled:
-		delete(s.st.infra.checks, p.CheckID)
-		s.dropPending(TrigProbeFailure, p.CheckID)
+		s.forgetCheck(p.CheckID)
+	default:
+		// unknown (no fresh results): the failure state is kept, and pending
+		// hold times check the status again when they are due.
+		if changed {
+			s.putCheck(p.CheckID, c)
+		}
 	}
-	// unknown (no fresh results): the failure state is kept, and pending
-	// hold times check the status again when they are due.
+}
+
+func (s *Service) forgetCheck(id int64) {
+	if _, ok := s.st.infra.checks[id]; ok {
+		delete(s.st.infra.checks, id)
+		s.delCheck(id)
+	}
+	s.dropPending(TrigProbeFailure, id)
 }
 
 // probeResult remembers the latest error of each check for the message.
@@ -859,15 +1006,29 @@ func (s *Service) probeResult(r infra.ProbeResultEvent) {
 }
 
 // checkInfraHolds fires agent offline and probe failure notifications whose
-// hold time has passed, if the agent or check is still failing.
+// hold time has passed, if the agent or check is still failing. A hold
+// restored at startup waits until the current state of its agent or check
+// was read again, so it never fires on the state from before the stop.
 func (s *Service) checkInfraHolds(ctx context.Context) {
+	defer s.flushState(ctx)
 	now := s.now().UTC()
 	cfg := s.cfg.Load()
 	for k, p := range s.st.infra.pending {
 		if now.Before(p.due) {
 			continue
 		}
+		switch p.trigger {
+		case TrigAgentOffline:
+			if a := s.st.infra.agents[p.id]; a != nil && !a.confirmed {
+				continue
+			}
+		case TrigProbeFailure:
+			if c := s.st.infra.checks[p.id]; c != nil && !c.confirmed {
+				continue
+			}
+		}
 		delete(s.st.infra.pending, k)
+		s.delHold(k, p)
 		r := cfg.byID[p.rule]
 		if r == nil || !r.Enabled || r.Trigger != p.trigger {
 			continue
@@ -875,6 +1036,8 @@ func (s *Service) checkInfraHolds(ctx context.Context) {
 		switch p.trigger {
 		case TrigAgentOffline:
 			if a := s.st.infra.agents[p.id]; a != nil && a.offline {
+				a.until = now
+				s.putAgent(p.id, a)
 				s.fireInfra(ctx, r, s.agentOfflineEvent(ctx, p.id, a, now))
 			}
 		case TrigProbeFailure:
@@ -885,7 +1048,8 @@ func (s *Service) checkInfraHolds(ctx context.Context) {
 	}
 }
 
-// sweepInfra bounds the infrastructure state.
+// sweepInfra bounds the infrastructure state. Stored rows are pruned
+// separately (pruneState).
 func (s *Service) sweepInfra() {
 	now := s.now()
 	for k, ep := range s.st.infra.episodes {
