@@ -142,6 +142,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		{providers.CapUsers, apiPrefix + "/admin/users", "Lists accounts; Silo's household profiles are not tracked separately."},
 		{providers.CapDevices, apiPrefix + "/admin/devices", ""},
 		{providers.CapRecentlyAdded, apiPrefix + "/admin/catalog/items", "Movies and episodes from the admin catalog listing."},
+		{providers.CapLibraryItems, apiPrefix + "/admin/catalog/items", "Movies, series and episodes with file versions, sizes and genres from the admin catalog listing. Silo reports no runtime and no video width."},
 	} {
 		r, err := p.probe(ctx, pr.path, one, nil)
 		if err != nil {

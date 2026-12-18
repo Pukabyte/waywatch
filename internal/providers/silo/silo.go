@@ -53,6 +53,7 @@ var (
 	_ providers.DeviceLister        = (*Provider)(nil)
 	_ providers.LibraryLister       = (*Provider)(nil)
 	_ providers.RecentlyAddedLister = (*Provider)(nil)
+	_ providers.LibraryItemLister   = (*Provider)(nil)
 	_ providers.ScheduledTaskLister = (*Provider)(nil)
 	_ providers.EventStreamer       = (*Provider)(nil)
 )
