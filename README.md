@@ -142,7 +142,7 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
 | API reference in the web interface (Settings → About), generated from the route table and handlers | Implemented, tested |
 | CI on Linux, Windows and macOS; release dry run; agent container smoke test | Workflows in place; see the latest CI run for their status |
-| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine; **not measured on Linux or in a container**; some year-long and filtered queries still exceed 200 ms at 1M plays |
+| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine; **not measured on Linux or in a container**. Play rollups and a trigram search index keep year-long and all-time statistics, filtered history and text search under 200 ms at 1M plays; year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) are still above it |
 | Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
 ## Documentation

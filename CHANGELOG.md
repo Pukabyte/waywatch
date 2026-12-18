@@ -75,6 +75,7 @@ An internal audit is written up in [docs/security-audit.md](docs/security-audit.
 - Agent enrollment is now written to the audit log.
 
 ### Fixed
+- The storage view lists only ordinary tables.
 - History import from Playback Reporting no longer fails when the plugin's database is briefly locked (found against a live Jellyfin server).
 - Jellyfin sessions show one container name instead of the demuxer list.
 - Emby transcodes no longer report the source's audio channel count as the output's.
@@ -86,6 +87,9 @@ An internal audit is written up in [docs/security-audit.md](docs/security-audit.
 - Low-contrast helper text in selected option cards, and inline links that relied on colour alone.
 
 ### Changed
+- Pre-aggregated play rollups (hour, day, month; migration 0020), kept exact by triggers and a background refresh, make year-long and all-time statistics and monthly reports several times faster.
+- A trigram index speeds up history text search with unchanged results; history filters by method, type and outcome, peak concurrency and the diagnostics overview are faster.
+- Cost of the above: the database is about 30% larger at 1M plays, imports take about 77 µs more per row, and migration 0020 takes about 30 s on a 1M-play database.
 - Faster peak concurrency, history, statistics, user list, reports and `/metrics` on large histories (new indexes in migration 0014; on a 1M-play test database the database file grows by about 14%).
 - Polls write session updates about three times faster.
 - Lower idle memory: no password hash runs at startup, and the memory used by a password hash is released after each sign-in.
