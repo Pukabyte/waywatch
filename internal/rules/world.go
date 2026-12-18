@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
@@ -78,6 +79,8 @@ type World struct {
 	Hosts map[int64]*HostState
 	// Probes are the current statuses of probe checks, by check id.
 	Probes map[int64]*ProbeState
+	// CDN holds the newest endpoint comparison of each endpoint group.
+	CDN map[int64]*diagnostics.ComparisonEvent
 }
 
 func (w *World) person(serverID int64, userID string) (Person, bool) {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
@@ -107,6 +108,10 @@ type Engine struct {
 	infraAt    time.Time
 
 	infra InfraSource // set by UseInfra before Start
+
+	cdn    map[int64]*diagnostics.ComparisonEvent // newest comparison per endpoint group
+	cdnAt  time.Time
+	cdnSrc CDNSource // set by UseCDN before Start
 }
 
 // New creates an engine. Call Start to run it.
@@ -155,7 +160,7 @@ func (e *Engine) Start(ctx context.Context) error {
 	sub := e.hub.Subscribe(256, func(ev events.Event) bool {
 		switch ev.Topic {
 		case events.TopicSessions, events.TopicServerStatus, events.TopicServerChange,
-			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus:
+			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicCDNComparison:
 			return true
 		}
 		return false
@@ -221,6 +226,8 @@ func (e *Engine) handle(ctx context.Context, ev events.Event) {
 	case events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus:
 		// Evaluated on the next tick; nothing here touches the database.
 		e.observeInfra(ev)
+	case events.TopicCDNComparison:
+		e.observeCDN(ev)
 	}
 }
 
@@ -381,7 +388,7 @@ func (e *Engine) world(now time.Time) *World {
 		snaps = append(snaps, e.snaps[id])
 	}
 	w := liveWorld(now, snaps, e.srv, tc, e.persons)
-	w.Hosts, w.Probes = e.hosts, e.probes
+	w.Hosts, w.Probes, w.CDN = e.hosts, e.probes, e.cdn
 	return w
 }
 
@@ -393,6 +400,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 	}
 	e.refreshPersons(ctx, now)
 	e.refreshInfra(ctx, now)
+	e.refreshCDN(ctx, now)
 	w := e.world(now)
 	for _, r := range rules {
 		if !r.Enabled {

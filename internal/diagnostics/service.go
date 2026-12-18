@@ -24,7 +24,14 @@ type Options struct {
 	SampleFlush        time.Duration // how often transcoder samples are written (default 1m)
 	ResultsPerEndpoint int           // newest results kept per endpoint (default 50)
 	RunCooldown        time.Duration // minimum time between runs of one endpoint (default 30s)
-	MaxConcurrentRuns  int           // endpoint tests running at once (default 2)
+	MaxConcurrentRuns  int           // endpoint tests running at once (default 2); a comparison holds one slot
+	CompareCooldown    time.Duration // minimum time between manual comparisons of one group (default 60s)
+	// ComparisonsPerGroup is how many comparisons a group keeps at most
+	// (default 500), whatever the retention period.
+	ComparisonsPerGroup int
+	// ScheduleTick is how often due scheduled comparisons are looked for
+	// (default 1m); negative turns scheduled comparisons off.
+	ScheduleTick time.Duration
 	// SlowSpeed: a transcoder sample below this speed counts as slower
 	// than real time (default 0.9, leaving room for rounding in what the
 	// servers report).
@@ -39,6 +46,13 @@ func (o *Options) defaults() {
 	}
 	def(&o.SampleFlush, time.Minute)
 	def(&o.RunCooldown, 30*time.Second)
+	def(&o.CompareCooldown, time.Minute)
+	if o.ScheduleTick == 0 {
+		o.ScheduleTick = time.Minute
+	}
+	if o.ComparisonsPerGroup <= 0 {
+		o.ComparisonsPerGroup = 500
+	}
 	if o.ResultsPerEndpoint <= 0 {
 		o.ResultsPerEndpoint = 50
 	}
@@ -68,6 +82,10 @@ type Service struct {
 	lastRun map[int64]time.Time
 	runSem  chan struct{}
 
+	groupRunning map[int64]bool
+	lastCompare  map[int64]time.Time
+	probes       ProbeSource // remote probe results for regional comparisons (optional)
+
 	wg sync.WaitGroup
 }
 
@@ -77,12 +95,30 @@ func NewService(db *database.DB, hub *events.Hub, srv *servers.Store, log *slog.
 	opts.defaults()
 	return &Service{db: db, hub: hub, servers: srv, log: log, opts: opts, now: time.Now,
 		runner: &Runner{UserAgent: "Waywatch-diagnostics/" + version},
-		agg:    map[int64]*sampleAgg{}, running: map[int64]bool{}, lastRun: map[int64]time.Time{}, runSem: make(chan struct{}, opts.MaxConcurrentRuns)}
+		agg:    map[int64]*sampleAgg{}, running: map[int64]bool{}, lastRun: map[int64]time.Time{}, runSem: make(chan struct{}, opts.MaxConcurrentRuns),
+		groupRunning: map[int64]bool{}, lastCompare: map[int64]time.Time{}}
 }
 
-// Start runs the transcoder sample collector. Stored samples and results are
-// pruned by the retention job (see retention.go).
+// Start runs the transcoder sample collector and the scheduler of endpoint
+// group comparisons. Stored samples and results are pruned by the retention
+// job (see retention.go).
 func (s *Service) Start(ctx context.Context) {
+	if s.opts.ScheduleTick > 0 {
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			t := time.NewTicker(s.opts.ScheduleTick)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					s.runScheduled(ctx)
+				}
+			}
+		}()
+	}
 	sub := s.hub.Subscribe(128, func(e events.Event) bool { return e.Topic == events.TopicSessions })
 	s.wg.Add(1)
 	go func() {

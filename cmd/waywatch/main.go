@@ -118,6 +118,8 @@ func run() error {
 	importer.AddressFilter = privacySvc.IngestAddress // IP storage setting
 	infraSvc := infra.New(db, hub, log)
 	ruleEngine.UseInfra(infraSvc) // host metrics and probe status for infrastructure rules
+	diagSvc.UseProbes(infraSvc)   // regional rows in endpoint comparisons
+	ruleEngine.UseCDN(diagSvc)    // endpoint comparisons for the cdn_degraded condition
 
 	ui, err := web.Handler(cfg.DevFrontendURL)
 	if err != nil {

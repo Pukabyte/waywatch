@@ -28,4 +28,15 @@ func init() {
 		Table:       "diag_endpoint_results",
 		Column:      "ts",
 	})
+	retention.Register(retention.Policy{
+		Key:         "diag_comparisons",
+		Label:       "Endpoint comparisons",
+		Description: "Stored endpoint group comparisons (CDN, origin, proxy side by side) and the per-endpoint numbers behind the trend charts and the CDN degradation alerts. The groups and endpoints are not affected.",
+		Group:       "Diagnostics",
+		Unit:        "comparisons",
+		DefaultDays: 90,
+		Note:        "Each group also keeps only its newest 500 comparisons, whatever the period. Degradation alerts look at the newest 20.",
+		Table:       "diag_comparisons",
+		Column:      "ts",
+	})
 }

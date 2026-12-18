@@ -206,7 +206,6 @@ var unavailableTriggers = []TriggerInfo{
 	{ID: "new_media", Name: "New media added", Reason: "Waywatch only records library item counts, which cannot tell which items were added. Not offered until per-item library tracking exists."},
 	{ID: "playback_error", Name: "Playback errors", Reason: "None of the supported media server APIs report playback errors."},
 	{ID: "buffering", Name: "Repeated buffering reports", Reason: "None of the supported media server APIs report buffering."},
-	{ID: "cdn_degradation", Name: "CDN performance degradation", Reason: "Requires CDN monitoring, which is not implemented yet."},
 }
 
 // Triggers returns every trigger, available ones first.
@@ -291,6 +290,8 @@ func sampleEvent(t Trigger, now time.Time) *Event {
 		ev.Test = true
 	default:
 		if f, ok := infraSample(t); ok {
+			ev.Fields = f
+		} else if f, ok := cdnSample(t); ok {
 			ev.Fields = f
 		} else {
 			ev.Fields = map[string]any{}

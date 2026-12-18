@@ -105,6 +105,11 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 			return nil, err
 		}
 	}
+	if r.Condition == CondCDNDegraded {
+		if err := e.testCDNWorld(ctx, w, res); err != nil {
+			return nil, err
+		}
+	}
 	if def.Hold && r.HoldSeconds > 0 {
 		res.Notes = append(res.Notes, fmt.Sprintf("When live, a match must last %s before the rule acts.", minutes(time.Duration(r.HoldSeconds)*time.Second)))
 	}

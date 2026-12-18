@@ -181,6 +181,12 @@ type Conditions struct {
 	GPUMetrics       []string `json:"gpu_metrics,omitempty"`       // utilization, encoder, decoder, engine
 	Checks           []int64  `json:"checks,omitempty"`            // only these probe check ids
 	ProbeStatuses    []string `json:"probe_statuses,omitempty"`    // partial, down
+
+	// CDN degradation triggers (see cdn.go).
+	CDNMetric        string  `json:"cdn_metric,omitempty"`         // throughput (default) or ttfb
+	CDNLimit         float64 `json:"cdn_limit,omitempty"`          // Mbit/s floor or ms ceiling
+	CDNSlowerPercent float64 `json:"cdn_slower_percent,omitempty"` // worse than the origin by more than this
+	ConsecutiveRuns  int     `json:"consecutive_runs,omitempty"`   // degraded comparisons in a row
 }
 
 func (c *Conditions) setKeys() []string {
@@ -208,6 +214,10 @@ func (c *Conditions) setKeys() []string {
 	add(len(c.GPUMetrics) > 0, "gpu_metrics")
 	add(len(c.Checks) > 0, "checks")
 	add(len(c.ProbeStatuses) > 0, "probe_statuses")
+	add(c.CDNMetric != "", "cdn_metric")
+	add(c.CDNLimit != 0, "cdn_limit")
+	add(c.CDNSlowerPercent != 0, "cdn_slower_percent")
+	add(c.ConsecutiveRuns != 0, "consecutive_runs")
 	return k
 }
 
@@ -267,6 +277,9 @@ func (c *Conditions) normalize(t Trigger) error {
 		return err
 	}
 	if err := c.normalizeInfra(t); err != nil {
+		return err
+	}
+	if err := c.normalizeCDN(t); err != nil {
 		return err
 	}
 	for _, k := range c.setKeys() {
