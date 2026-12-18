@@ -110,3 +110,62 @@ func put(t *testing.T, url string, v any) {
 		t.Fatalf("PUT %s: %d %s", url, resp.StatusCode, body)
 	}
 }
+
+// TestAdapterListsFixtureLibrary pages through the fixture's libraries with
+// the real adapter, the way the library sync does.
+func TestAdapterListsFixtureLibrary(t *testing.T) {
+	ts := httptest.NewServer(New(DefaultAPIKey))
+	defer ts.Close()
+	base := ts.URL + "/srv/library-check"
+	ctx := context.Background()
+	put(t, ts.URL+"/control/library-check/library", []LibraryItemSpec{
+		{Title: "Fixture Movie", Year: 2021, SizeMB: 1024, Genres: []string{"Drama"}, Actors: []string{"Ann"}, IMDb: "tt0000001"},
+		{Title: "Second Movie", Resolution: "4k"},
+		{Kind: "episode", Title: "Pilot", Series: "Fixture Show", Season: 1, Episode: 1},
+		{Kind: "episode", Title: "Two", Series: "Fixture Show", Season: 1, Episode: 2},
+	})
+	p, err := jellyfin.New(providers.Config{BaseURL: base, HTTP: ts.Client(), Credential: providers.Credential{APIKey: DefaultAPIKey}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	libs, err := p.(providers.LibraryLister).Libraries(ctx)
+	if err != nil || len(libs) != 2 {
+		t.Fatalf("Libraries = %+v, %v", libs, err)
+	}
+	lister := p.(providers.LibraryItemLister)
+	var got []providers.LibraryItem
+	for _, lib := range libs {
+		cursor := ""
+		for pages := 0; pages < 10; pages++ {
+			page, err := lister.LibraryItems(ctx, providers.LibraryItemsRequest{LibraryID: lib.ID, Cursor: cursor, Limit: 1})
+			if err != nil {
+				t.Fatalf("LibraryItems(%s): %v", lib.Name, err)
+			}
+			got = append(got, page.Items...)
+			if page.Next == "" {
+				break
+			}
+			cursor = page.Next
+		}
+	}
+	if len(got) != 5 {
+		t.Fatalf("got %d items: %+v", len(got), got)
+	}
+	m := got[0]
+	if m.Title != "Fixture Movie" || m.Type != providers.ItemMovie || m.SizeBytes == nil || *m.SizeBytes != 1<<30 || m.Height != 1080 ||
+		m.ProviderIDs.IMDb != "tt0000001" || len(m.Genres) != 1 || len(m.Actors) != 1 || m.AddedAt.IsZero() {
+		t.Fatalf("movie = %+v", m)
+	}
+	if got[1].HDR != "HDR10" || got[1].SizeBytes != nil {
+		t.Fatalf("4k movie = %+v", got[1])
+	}
+	if got[2].Type != providers.ItemSeries || got[3].ParentTitle != "Fixture Show" || got[3].ParentID != got[2].ID {
+		t.Fatalf("show items = %+v", got[2:])
+	}
+	// Plays of a session with the same title match the tracked item.
+	put(t, ts.URL+"/control/library-check/sessions", []SessionSpec{{ID: "a", Title: "Fixture Movie"}})
+	sessions, err := p.Sessions(ctx)
+	if err != nil || len(sessions) != 1 || sessions[0].Item.ID != m.ID {
+		t.Fatalf("session item %+v, %v", sessions, err)
+	}
+}
