@@ -17,6 +17,8 @@ again together with the rest of its import.
 | Playback Reporting plugin on **Emby** | Same | As Jellyfin, plus paused seconds, client address and transcode reasons | Plugin source code and synthesized fixtures |
 | **Silo** playback history | Read from the server (`/api/v2/admin/playback-history`) | Full play records: start, stop, measured play time, pauses, stream details, end reason | Silo source and OpenAPI contract, synthesized fixtures |
 | **Jellystat** v1 backup | Upload `backup_*.jsonl` (1.1.12+) or the older single `.json` | User, item, client, device, method, played seconds, the time of the last update, and when present position, stream and transcode details and client address | Jellystat's backup writer and restore code, synthesized files |
+| **Plex** watch history | Read from the server (`/status/sessions/history/all`, owner's token) | Only which account watched which item, and when; no play time, method or client | Plex's API reference, synthesized fixtures |
+| **Tautulli** history (Plex) | Upload the JSON response of Tautulli's `get_history` API command | Start and stop, play time, pauses, completion, method, item, client, player, device, client address | Tautulli's API reference, synthesized files |
 | **Waywatch** export | Upload the JSON or CSV from History → Export | Everything in the export except resolutions (labels only); the CSV also lacks item ids | Round-trip tests against Waywatch's own exporter |
 | **Other CSV** | Upload any delimited file with a header and map its columns | Only the columns you map | Synthesized files |
 
@@ -30,7 +32,7 @@ again together with the rest of its import.
 
 | Source | Why |
 | --- | --- |
-| Tautulli | Tautulli monitors Plex only. Its plays refer to Plex users and items, which do not exist on Emby, Jellyfin or Silo. |
+| Tautulli database backups | Only the `get_history` API response is read ([Tautulli](#tautulli)). Its plays refer to Plex users and items, so they can only go to a Plex server. |
 | EmbyStat | Has no export or backup format and does not record individual plays. |
 | Tracearr | Has no documented export format; its backups are PostgreSQL dumps only Tracearr can restore. |
 | Jellystat v2 backups | The format is undocumented. Jellystat v1 backups are supported. |
@@ -48,6 +50,11 @@ server can provide history:
   (`/user_usage_stats/submit_custom_query`), 2,000 rows at a time.
 - **Silo** needs an API key with access to playback history; otherwise the
   capability shows as unavailable on the Servers page.
+- **Plex** needs the server owner's token. Plex's history records only that
+  an account watched an item and when, so each entry is imported as a
+  completed play starting at that time (marked approximate), with no watched
+  time, stop time, play method or client. For full records, import from
+  [Tautulli](#tautulli) instead.
 
 You can limit the read to plays since a date.
 
@@ -55,8 +62,45 @@ You can limit the read to plays since a date.
 
 Playback Reporting stores local times of the media server host without a time
 zone, so the wizard asks for the host's zone (it suggests your browser's). The
-same applies to CSV files whose times are local. Jellystat, Silo and Waywatch
-exports carry UTC times.
+same applies to CSV files whose times are local. Jellystat, Silo, Plex,
+Tautulli and Waywatch exports carry UTC times.
+
+## Tautulli
+
+Tautulli keeps a full play history for Plex. Waywatch imports the response of
+Tautulli's documented `get_history` API command
+([API reference](https://docs.tautulli.com/api-reference#get_history)), saved
+to a file. Save it with grouping off and archived users included, for example:
+
+```sh
+curl -H "X-Api-Key: <your Tautulli API key>" \
+  "http://tautulli:8181/api/v2?cmd=get_history&grouping=0&include_activity=0&include_archived=1&length=1000000" \
+  -o tautulli-history.json
+```
+
+The `X-Api-Key` header needs Tautulli 2.18.0 or later; older versions take
+`&apikey=<key>` in the address instead. Keep the file private: it contains
+your users' viewing history and IP addresses. Waywatch accepts the whole
+response, the inner `data` object, or just the array of rows.
+
+- **Target server.** A Tautulli file does not name the Plex server, so it is
+  shown as one source server, *Tautulli*, and can only be mapped to a Plex
+  server. When exactly one Plex server is monitored it is suggested.
+- **Users.** Tautulli's `user_id` is the Plex account id, so accounts that
+  Waywatch has already seen in Plex sessions are offered as *same account id*.
+  The server owner can appear with a different id in Plex sessions; in that
+  case only a *same name* candidate is offered, which you link yourself.
+  Nothing is linked automatically.
+- **What is imported:** start and stop times (UTC), play time
+  (`play_duration`, or `duration` in older versions), paused time,
+  completion, watched status, play method (direct play, direct stream =
+  Tautulli's `copy`, transcode), item and series, client, player, device id,
+  and the client address if you choose to import addresses.
+- **Grouped rows.** With grouping on, Tautulli merges consecutive plays of
+  one item into one row; the review lists how many rows were grouped.
+- **In-progress rows** (a non-empty `state`) are skipped and counted.
+- Tautulli database backups (`tautulli.db`) and `export_metadata` files are
+  not read.
 
 ## How the import works
 

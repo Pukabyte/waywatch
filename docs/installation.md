@@ -14,8 +14,8 @@ To make it reachable over HTTPS, see [reverse-proxy.md](reverse-proxy.md).
 Every option is listed in [configuration.md](configuration.md).
 
 > [!NOTE]
-> Waywatch is pre-release software. The Emby, Jellyfin and Silo adapters are
-> tested against fixtures built from each server's published API, not yet
+> Waywatch is pre-release software. The Emby, Jellyfin, Plex and Silo adapters
+> are tested against fixtures built from each server's published API, not yet
 > against live servers.
 
 ## Requirements
@@ -357,9 +357,9 @@ Afterwards, consider:
 
 | Field | Notes |
 |---|---|
-| Platform | *Auto-detect* (default), Emby, Jellyfin or Silo. Detection reads the server's public system information. |
+| Platform | *Auto-detect* (default), Emby, Jellyfin, Plex or Silo. Detection reads the server's public system information. |
 | Server address | The address you open the server's web interface with, starting with `http://` or `https://`, e.g. `http://192.168.1.20:8096`. No user name, password, query string or fragment. |
-| API key | Stored encrypted and never shown again. |
+| API key | Stored encrypted and never shown again. For Plex the field is labelled *Plex token (X-Plex-Token)*. |
 | Display name | Optional; defaults to the server's own name. |
 | Trusted CA certificate (PEM) | Under *Advanced TLS options*, for a certificate from your own certificate authority. |
 | Skip TLS certificate verification | Under *Advanced TLS options*. Not recommended; prefer the CA certificate. |
@@ -397,6 +397,46 @@ version and has not been confirmed on a live server. You may enter the
 address with or without the `/emby` suffix. If the key cannot list users,
 Waywatch marks user, device and scheduled-task features unavailable with
 *The API key does not have administrator access on this Emby server.*
+
+### Adding a Plex server
+
+Waywatch connects to Plex Media Server directly with the server owner's
+`X-Plex-Token`. It never asks for your Plex password and does not sign in to
+plex.tv for you.
+
+1. Sign in to Plex Web with the account that **owns** the server.
+2. Open any library item and choose **⋯ → Get Info → View XML**.
+3. In the address of the page that opens, copy the value after
+   `X-Plex-Token=` and paste it into Waywatch's *Plex token* field.
+4. For the server address, use the server's own address and port, for
+   example `http://192.168.1.20:32400`, or its `https://….plex.direct:32400`
+   address.
+
+Notes:
+
+- **Owner token.** Plex's API reference documents live sessions, stopping a
+  stream and other users' watch history as admin-only. With a shared user's
+  token those features are shown as unavailable with *Requires the server
+  owner's token*.
+- **Token lifetime.** Plex's support article on finding a token says a token
+  found this way "is valid temporarily". If Waywatch later reports that Plex
+  rejected the token, find a new one and edit the server. Changing the Plex
+  account password with *Sign out connected devices* also revokes tokens.
+- **Stopping streams** is offered only when the server reports a Plex Pass
+  subscription. Plex documents that terminating a session fails when the
+  server does not have the feature enabled; that this always means Plex
+  Pass is unverified.
+- **HTTPS.** `*.plex.direct` addresses carry a publicly trusted certificate
+  and are verified like any other; do not skip verification for them. These
+  names resolve to your server's LAN address, so a resolver with DNS
+  rebinding protection (some routers, Pi-hole, pfSense) may refuse them; use
+  `http://<lan-ip>:32400` or allow `plex.direct` in the resolver.
+- **Users** are recorded as they appear in playback, because Plex's API
+  reference has no account list. Plays from before Waywatch was added can be
+  imported from Tautulli ([imports.md](imports.md#tautulli)).
+
+See [research/plex-api.md](research/plex-api.md) for the endpoints Waywatch
+uses and what is unverified.
 
 ### Silo
 

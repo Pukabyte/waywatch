@@ -3,7 +3,7 @@
 ## Running Waywatch
 
 - [Installation](installation.md): Docker Compose, Linux with systemd,
-  Windows, macOS, first run, adding Jellyfin, Emby and Silo servers
+  Windows, macOS, first run, adding Jellyfin, Emby, Plex and Silo servers
 - [Reverse proxy](reverse-proxy.md): nginx, Caddy, Traefik, HAProxy and
   Cloudflare Tunnel, live updates, the status page and `/metrics`
 - [Configuration reference](configuration.md): every environment variable,
@@ -47,7 +47,8 @@
 
 Background research the adapters and importers are built on:
 [Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
-[Silo API](research/silo-api.md), [import formats](research/import-formats.md),
+[Plex API](research/plex-api.md), [Silo API](research/silo-api.md),
+[import formats](research/import-formats.md),
 [integrations](research/integrations.md), [competitors](research/competitors.md).
 
 ## Project
