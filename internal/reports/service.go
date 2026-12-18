@@ -72,6 +72,10 @@ func New(db *database.DB, an *analytics.Service, srv *servers.Store, prov Provid
 	return s
 }
 
+// UseLibrary makes the recently added section use library item tracking
+// for servers that have completed a sync.
+func (s *Service) UseLibrary(t TrackedSource) { s.b.tracked = t }
+
 // ---------------------------------------------------------------- definitions
 
 // List returns every report.

@@ -20,6 +20,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/library"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/security"
@@ -110,7 +111,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	h := New(Deps{Config: &config.Config{}, DB: db, Auth: auth.NewService(db, box), Analytics: analytics.New(db), Backups: backup.New(db, t.TempDir()), Servers: st,
-		Tracker: tr, Hub: hub, Notify: nt, Log: log, Version: "test"})
+		Tracker: tr, Hub: hub, Notify: nt, Log: log, Version: "test", Library: library.New(db, st, tr, hub, log, library.Options{})})
 	srv := httptest.NewServer(h)
 	t.Cleanup(func() {
 		srv.Close()

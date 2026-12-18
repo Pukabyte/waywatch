@@ -23,6 +23,7 @@ Flags override environment variables. Flags take one or two dashes
 | `WAYWATCH_SECURE_COOKIES` | — | `true` when the base URL starts with `https://`, otherwise `false` | Forces the `Secure` attribute on the session cookie on (`true`) or off (`false`). Any value Go's `strconv.ParseBool` accepts (`1`, `true`, `0`, `false`, ...). Without it, the cookie is also marked Secure on requests that arrived over HTTPS through a trusted proxy. |
 | `WAYWATCH_POLL_INTERVAL` | `--poll-interval` | `10s` | Base polling interval for media servers, as a Go duration (`10s`, `1m`). Must be at least `2s`. A server is polled at this interval while something plays, at 3× when idle, and at 6× when idle with a push connection open. |
 | `WAYWATCH_MAX_CONCURRENT_POLLS` | `--max-concurrent-polls` | `8` | Maximum number of simultaneous outbound requests to media servers. Must be at least 1. |
+| `WAYWATCH_LIBRARY_SYNC_INTERVAL` | `--library-sync-interval` | `6h` | Time between two library item syncs of each server, as a Go duration. `0` turns the scheduled sync off (a sync can still be started from the Libraries page). Otherwise at least `15m`. The sync shares the request limit above and uses one request at a time. See [Library tracking](library.md). |
 | `WAYWATCH_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn` (or `warning`) or `error`. `debug` also logs every HTTP request (method, path, status, duration). |
 | `WAYWATCH_LOG_FORMAT` | `--log-format` | `text` | `text` or `json`. Logs go to standard output. |
 | `WAYWATCH_SECRET_KEY` | — | read from (or generated into) `<data-dir>/secret.key` | Base64 encoding (standard alphabet) of a 32-byte key used to encrypt media server API keys and notification and integration secrets. When set, it is used instead of the file and no file is created. An invalid value stops start-up with `WAYWATCH_SECRET_KEY must be 32 bytes, base64 encoded`. See [Secret key](#secret-key). |
@@ -32,7 +33,8 @@ Invalid values stop start-up with a message, for example
 `waywatch: poll interval must be at least 2s`, `unknown log level "verbose"`
 or `trusted proxy "10.0.0.0/33": invalid CIDR address: 10.0.0.0/33`.
 
-`WAYWATCH_POLL_INTERVAL` and `WAYWATCH_MAX_CONCURRENT_POLLS` are ignored when
+`WAYWATCH_POLL_INTERVAL`, `WAYWATCH_MAX_CONCURRENT_POLLS` and
+`WAYWATCH_LIBRARY_SYNC_INTERVAL` are ignored when
 set to an empty string. The other variables use an empty value as given.
 
 ### Files in the data directory

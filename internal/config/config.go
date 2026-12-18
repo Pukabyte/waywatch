@@ -38,6 +38,9 @@ type Config struct {
 	PollInterval time.Duration
 	// MaxConcurrentPolls bounds simultaneous outbound provider requests.
 	MaxConcurrentPolls int
+	// LibrarySyncInterval is the time between library item syncs of a
+	// server; 0 turns the scheduled sync off.
+	LibrarySyncInterval time.Duration
 	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
 	DevFrontendURL string
 }
@@ -79,6 +82,14 @@ func Load(args []string) (*Config, error) {
 		}
 		c.MaxConcurrentPolls = n
 	}
+	c.LibrarySyncInterval = 6 * time.Hour
+	if v := os.Getenv("WAYWATCH_LIBRARY_SYNC_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_LIBRARY_SYNC_INTERVAL: %w", err)
+		}
+		c.LibrarySyncInterval = d
+	}
 
 	fs := flag.NewFlagSet("waywatch", flag.ContinueOnError)
 	fs.StringVar(&c.Listen, "listen", c.Listen, "HTTP listen address")
@@ -89,6 +100,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&proxies, "trusted-proxies", proxies, "comma-separated CIDRs of trusted reverse proxies")
 	fs.DurationVar(&c.PollInterval, "poll-interval", c.PollInterval, "base provider polling interval")
 	fs.IntVar(&c.MaxConcurrentPolls, "max-concurrent-polls", c.MaxConcurrentPolls, "maximum simultaneous provider requests")
+	fs.DurationVar(&c.LibrarySyncInterval, "library-sync-interval", c.LibrarySyncInterval, "time between library item syncs of a server (0 = off)")
 	fs.StringVar(&c.DevFrontendURL, "dev-frontend-url", c.DevFrontendURL, "development only: proxy UI requests to this Vite dev server")
 	if err := fs.Parse(args); err != nil {
 		return nil, err
@@ -140,6 +152,9 @@ func Load(args []string) (*Config, error) {
 	}
 	if c.MaxConcurrentPolls < 1 {
 		return nil, errors.New("max concurrent polls must be at least 1")
+	}
+	if c.LibrarySyncInterval != 0 && c.LibrarySyncInterval < 15*time.Minute {
+		return nil, errors.New("library sync interval must be 0 (off) or at least 15m")
 	}
 	if c.DataDir == "" {
 		return nil, errors.New("data directory must be set")

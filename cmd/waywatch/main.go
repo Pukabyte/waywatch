@@ -2,6 +2,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/infra"
 	"github.com/TaakoOfficial/waywatch/internal/integrations"
+	"github.com/TaakoOfficial/waywatch/internal/library"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
 	"github.com/TaakoOfficial/waywatch/internal/privacy"
@@ -108,6 +110,8 @@ func run() error {
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
 	an := analytics.New(db)
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
+	librarySvc := library.New(db, srvStore, tracker, hub, log, library.Options{Interval: cmp.Or(cfg.LibrarySyncInterval, -1)}) // 0 = scheduled sync off
+	reporter.UseLibrary(librarySvc)
 	intStore := integrations.NewStore(db, box)
 	intStore.UserAgent = "Waywatch/" + version
 	intManager := integrations.NewManager(intStore, hub, log, integrations.Options{})
@@ -125,7 +129,7 @@ func run() error {
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector,
-		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer, Infra: infraSvc})
+		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer, Infra: infraSvc, Library: librarySvc})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// stopWork cancels every background worker and waits for them, producers
@@ -135,6 +139,7 @@ func run() error {
 		cancelWork()
 		intManager.Wait()
 		reporter.Wait()
+		librarySvc.Wait()
 		tracker.Wait()
 		ruleEngine.Wait()
 		diagSvc.Wait()
@@ -147,7 +152,7 @@ func run() error {
 	for _, start := range []func(context.Context) error{
 		notifier.Start, incidentSvc.Start,
 		func(ctx context.Context) error { diagSvc.Start(ctx); return nil },
-		ruleEngine.Start, tracker.Start, reporter.Start,
+		ruleEngine.Start, tracker.Start, reporter.Start, librarySvc.Start,
 		// Integrations start one worker per enabled integration (none when all are disabled).
 		intManager.Start,
 		importer.Start,

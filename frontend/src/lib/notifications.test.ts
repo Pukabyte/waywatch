@@ -212,9 +212,9 @@ describe('buildRuleInput', () => {
 	});
 
 	it('requires servers, channels and an available trigger', () => {
-		const f = newRuleForm('new_media');
+		const f = newRuleForm('buffering');
 		f.allServers = false;
-		const { errors } = buildRuleInput(f, { ...playStarted, id: 'new_media', available: false }, false);
+		const { errors } = buildRuleInput(f, { ...playStarted, id: 'buffering', available: false }, false);
 		expect(Object.keys(errors).sort()).toEqual(['channels', 'name', 'servers', 'trigger']);
 	});
 

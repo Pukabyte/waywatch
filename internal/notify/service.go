@@ -18,6 +18,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/infra"
+	"github.com/TaakoOfficial/waywatch/internal/library"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -233,7 +234,8 @@ func (s *Service) Start(ctx context.Context) error {
 		switch e.Topic {
 		case events.TopicPlayStarted, events.TopicPlayStopped, events.TopicServerStatus, events.TopicSessions,
 			events.TopicUserNew, events.TopicDeviceNew, events.TopicServerTLS, events.TopicServerChange,
-			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicProbeResult:
+			events.TopicAgentMetrics, events.TopicAgentStatus, events.TopicProbeStatus, events.TopicProbeResult,
+			events.TopicLibraryAdded:
 			return true
 		}
 		return false
@@ -398,6 +400,10 @@ func (s *Service) handleHub(ctx context.Context, e events.Event) {
 				Fields:     map[string]any{"Device": d.DeviceName, "Client": d.Client, "AppVersion": d.AppVersion, "User": d.UserName},
 				user:       d.UserName, client: d.Client}
 			s.match(ctx, s.withServer(ctx, ev))
+		}
+	case events.TopicLibraryAdded:
+		if d, ok := e.Data.(*library.AddedDigest); ok {
+			s.newMedia(ctx, e.ServerID, d, at)
 		}
 	case events.TopicServerTLS:
 		if t, ok := e.Data.(TLSStatus); ok {

@@ -59,7 +59,7 @@ const (
 
 // rangeable lists the only fields a template may range over. Ranging over
 // numbers or other values could make execution unbounded.
-var rangeable = map[string]bool{"Sessions": true}
+var rangeable = map[string]bool{"Sessions": true, "Items": true}
 
 var colorRe = regexp.MustCompile(`^#?[0-9a-fA-F]{6}$`)
 
@@ -119,7 +119,7 @@ var FuncNames = []Field{
 	{"join", "func", "join SEP LIST: join a list with SEP"},
 	{"date", "func", "date LAYOUT TIME: format a time in UTC with a Go layout, e.g. \"2006-01-02 15:04\""},
 	{"printf", "func", "printf FORMAT ARGS...: fmt.Sprintf with widths limited to 3 digits"},
-	{"Builtins", "info", "and, or, not, eq, ne, lt, le, gt, ge, len, index, slice, print, println, html, js, urlquery; range only over .Sessions; define/template/block are not allowed"},
+	{"Builtins", "info", "and, or, not, eq, ne, lt, le, gt, ge, len, index, slice, print, println, html, js, urlquery; range only over .Sessions and .Items; define/template/block are not allowed"},
 }
 
 // compile parses src in the sandbox and checks the tree for unbounded
@@ -168,7 +168,7 @@ func checkNode(n parse.Node, depth int) error {
 			return fmt.Errorf("range may be nested at most %d deep", maxRangeDepth)
 		}
 		if !rangeTargetAllowed(n.Pipe) {
-			return errors.New("range is only allowed over .Sessions")
+			return errors.New("range is only allowed over .Sessions and .Items")
 		}
 		if err := checkNode(n.List, depth+1); err != nil {
 			return err

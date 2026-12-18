@@ -144,6 +144,9 @@ type RecentServer struct {
 	SeriesCount  int  `json:"series_count"`
 	OtherCount   int  `json:"other_count"`
 	Partial      bool `json:"partial"` // the newest items checked were all in the period; more may exist
+	// Tracked is true when the list comes from Waywatch's library item
+	// tracking rather than the server's own recently added list.
+	Tracked bool `json:"tracked"`
 }
 
 // RecentItem is one added item.
@@ -166,13 +169,23 @@ type ProviderSource interface {
 	Provider(serverID int64) (providers.Provider, error)
 }
 
+// TrackedSource lists the items library tracking saw added to a server
+// (*library.Service). ok is false while a server has no complete sync.
+type TrackedSource interface {
+	AddedBetween(ctx context.Context, serverID int64, from, to time.Time, limit int) (items []providers.MediaItem, ok bool, err error)
+}
+
 // builder collects report data.
 type builder struct {
 	an      *analytics.Service
 	servers *servers.Store
 	prov    ProviderSource
+	tracked TrackedSource // nil = always ask the servers
 	now     func() time.Time
 }
+
+// trackedLimit bounds the tracked additions read per server and period.
+const trackedLimit = 5000
 
 // recentFetchLimit is how many of the newest items are read per server.
 const recentFetchLimit = 200
@@ -353,12 +366,24 @@ func (b *builder) bandwidth(ctx context.Context, f analytics.Filter, list []*ser
 	return bw, nil
 }
 
-// recent asks each server for its newest items and keeps those added in p.
-// Provider failures are reported per server; they never fail the report.
+// recent lists the media added to each server in p: from library tracking
+// when the server has a complete sync, otherwise from the server's newest
+// items. Provider failures are reported per server; they never fail the
+// report.
 func (b *builder) recent(ctx context.Context, p Period, list []*servers.Server) *Recent {
 	out := &Recent{Servers: []RecentServer{}}
 	for _, sv := range list {
 		rs := RecentServer{ServerID: sv.ID, ServerName: sv.Name, Movies: []RecentItem{}, Shows: []RecentShow{}, Other: []RecentItem{}}
+		if b.tracked != nil {
+			items, ok, err := b.tracked.AddedBetween(ctx, sv.ID, p.From, p.To, trackedLimit)
+			if err == nil && ok {
+				rs.Available, rs.Tracked = true, true
+				fillRecent(&rs, items, p)
+				rs.Partial = len(items) >= trackedLimit
+				out.Servers = append(out.Servers, rs)
+				continue
+			}
+		}
 		items, reason := b.fetchRecent(ctx, sv)
 		if reason != "" {
 			rs.Reason = reason
