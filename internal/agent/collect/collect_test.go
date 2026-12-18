@@ -339,4 +339,17 @@ func TestCounterResetSkipsRate(t *testing.T) {
 	if _, ok := got[agentproto.NetRxBPS+"{eth0}"]; ok {
 		t.Fatal("rate reported across a counter reset")
 	}
+	if _, ok := got[agentproto.NetRxErrors+"{eth0}"]; ok {
+		t.Fatal("error count reported across a counter reset")
+	}
+	// The next interval counts from the reset value again.
+	f.clock = f.clock.Add(10 * time.Second)
+	f.write(filepath.Join(f.proc, "net/dev"), "  eth0: 1010 11 3 0 0 0 0 0 10 1 0 0 0 0 0 0\n")
+	got = index(f.collector.Collect(context.Background()))
+	if v := got[agentproto.NetRxBPS+"{eth0}"]; v != 100 {
+		t.Fatalf("rx rate after reset = %v, want 100", v)
+	}
+	if v := got[agentproto.NetRxErrors+"{eth0}"]; v != 3 {
+		t.Fatalf("rx errors after reset = %v, want 3", v)
+	}
 }
