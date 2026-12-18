@@ -19,7 +19,7 @@ why).
 
 ## Highlights
 
-- **One binary, one data folder.** Go backend with the web UI embedded, SQLite
+- **One container, one data folder.** Go backend with the web UI embedded, SQLite
   database in WAL mode. No PostgreSQL, Redis or extra containers.
 - **Multiple servers, mixed platforms.** Every record keeps its server and
   provider identity; accounts are never merged automatically.
@@ -65,8 +65,9 @@ why).
 ## Quick start (Docker)
 
 Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
-release (linux/amd64 and linux/arm64); binaries for Linux, Windows and macOS are
-on the [releases page](https://github.com/TaakoOfficial/waywatch/releases). The
+release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
+image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
+lists the changes and has the monitoring agent for Windows and macOS hosts. The
 current version is a beta, so `compose.yml` pins it (`0.1.0-beta.2`): the
 `latest` tag only follows final releases.
 
@@ -90,8 +91,8 @@ make build      # builds bin/waywatch (static, no cgo)
 ./bin/waywatch --data-dir ./data
 ```
 
-`make release` cross-compiles Linux, Windows and macOS binaries for amd64 and
-arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
+Builds from source are for development; to run Waywatch, use the image. See
+[docs/development.md](docs/development.md).
 
 ## Configuration
 

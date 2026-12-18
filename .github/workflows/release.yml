@@ -1,11 +1,12 @@
 # Release: runs when a version tag such as v0.1.0 is pushed.
-# - Builds binaries for Linux, Windows and macOS with SHA256SUMS, the license
-#   and third-party notices, and attaches them to a GitHub release.
 # - Builds the multi-arch container image (linux/amd64, linux/arm64) and
-#   pushes it to ghcr.io/taakoofficial/waywatch.
+#   pushes it to ghcr.io/taakoofficial/waywatch. Waywatch itself is
+#   distributed only as this image.
 # - Builds the monitoring agent image (Dockerfile.agent) the same way and
-#   pushes it to ghcr.io/taakoofficial/waywatch-agent. The agent binaries are
-#   part of the release archives (make release).
+#   pushes it to ghcr.io/taakoofficial/waywatch-agent.
+# - Builds native agent binaries for Windows and macOS hosts (a container
+#   there cannot see the host) with SHA256SUMS, the license and third-party
+#   notices, and attaches them to a GitHub release.
 # Tags containing a hyphen (v0.2.0-beta.1) are published as pre-releases and
 # do not move the image's "latest" tag.
 # release-dry-run.yml builds the same archives and images without publishing

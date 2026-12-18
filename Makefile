@@ -1,7 +1,10 @@
 # Waywatch build tasks. Requires Go 1.27+, Node 24+ and pnpm.
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
-PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm64
+# Native agent builds published with each release. The server and the Linux
+# agent are distributed only as container images; Windows and macOS hosts need
+# a native agent because a container there runs in a VM and cannot see the host.
+AGENT_PLATFORMS := windows/amd64 darwin/amd64 darwin/arm64
 
 .PHONY: all frontend build build-agent test test-race e2e bench loadtest lint vet fmt run dev release notices clean docker docker-agent
 
@@ -68,14 +71,13 @@ dev:
 
 release: frontend notices
 	@mkdir -p dist
-	@for p in $(PLATFORMS); do \
+	@for p in $(AGENT_PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
-		echo "building $$os/$$arch"; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/waywatch-$(VERSION)-$$os-$$arch$$ext ./cmd/waywatch || exit 1; \
+		echo "building agent $$os/$$arch"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o dist/waywatch-agent-$(VERSION)-$$os-$$arch$$ext ./cmd/waywatch-agent || exit 1; \
 	done
 	cp LICENSE.md THIRD_PARTY_NOTICES.md dist/
-	cd dist && sha256sum waywatch-* LICENSE.md THIRD_PARTY_NOTICES.md > SHA256SUMS
+	cd dist && sha256sum waywatch-agent-* LICENSE.md THIRD_PARTY_NOTICES.md > SHA256SUMS
 
 notices:
 	bash scripts/third-party-notices.sh

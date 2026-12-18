@@ -191,10 +191,11 @@ git push origin v0.1.0
 The workflow:
 
 1. runs the Go and frontend tests;
-2. builds static binaries for linux/amd64, linux/arm64, windows/amd64,
-   darwin/amd64 and darwin/arm64 with `make release`, plus `LICENSE.md`,
+2. builds the native agent binaries for windows/amd64, darwin/amd64 and
+   darwin/arm64 with `make release`, plus `LICENSE.md`,
    `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`, and attaches them to a GitHub
-   release with that version's CHANGELOG section as notes;
+   release with that version's CHANGELOG section as notes. Waywatch itself
+   and the Linux agent are published only as images;
 3. builds the linux/amd64 and linux/arm64 images and pushes them to
    `ghcr.io/taakoofficial/waywatch` and `ghcr.io/taakoofficial/waywatch-agent`
    with the tags `X.Y.Z`, `X.Y` and `latest`.
@@ -213,7 +214,7 @@ in.
 without publishing anything: run it from the Actions tab (Run workflow) before
 tagging; it also runs on pull requests that change the Makefile, the
 Dockerfiles, `go.mod` or the release workflows. It runs the tests, `make
-release` (all binaries, `SHA256SUMS`, license and notices) with the version
+release` (native agent binaries, `SHA256SUMS`, license and notices) with the version
 `v0.0.0-dryrun.<run number>`, verifies the checksums and that every archive
 exists, builds both multi-arch images as OCI archives, and writes the file
 sizes, the image sizes per platform (`scripts/imagesize`) and whether

@@ -30,8 +30,8 @@ and the infrastructure conditions of automated rules ([rules.md](rules.md)).
    create enrollment tokens).
 2. Choose a name, a location label (for example `Home` or `Frankfurt`), the
    roles and how long the token stays valid (15 minutes to 7 days).
-3. Waywatch shows the enrollment token **once**, with install commands for Linux,
-   Docker and Windows. The token works **once**.
+3. Waywatch shows the enrollment token **once**, with install commands for
+   Docker (Linux hosts) and Windows. The token works **once**.
 4. The agent exchanges the token for its own long-lived credential and saves it
    in its configuration file (mode 0600). Waywatch stores only a SHA-256 hash of
    the credential.
@@ -39,53 +39,11 @@ and the infrastructure conditions of automated rules ([rules.md](rules.md)).
 Set the public base URL (`WAYWATCH_BASE_URL`) if agents reach Waywatch at a
 different address than your browser; the install commands use it.
 
-### Linux (systemd)
+The agent is distributed as a container image for Linux hosts and as a native
+program for Windows and macOS hosts, where a container runs inside a VM and
+cannot see the host.
 
-Download `waywatch-agent-<version>-linux-amd64` (or `-arm64`) from the release
-page, then:
-
-```sh
-sudo install -m 0755 ./waywatch-agent-*-linux-amd64 /usr/local/bin/waywatch-agent
-printf '%s' 'wwe_…' | sudo waywatch-agent enroll \
-  --server https://waywatch.example.com \
-  --config /etc/waywatch-agent/agent.json --token-file /dev/stdin
-```
-
-`/etc/systemd/system/waywatch-agent.service`:
-
-```ini
-[Unit]
-Description=Waywatch agent
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-ExecStart=/usr/local/bin/waywatch-agent run --config /etc/waywatch-agent/agent.json
-Restart=on-failure
-RestartSec=10
-# Exit code 3: the credential was revoked; do not restart.
-RestartPreventExitStatus=3
-NoNewPrivileges=yes
-ProtectSystem=strict
-ReadWritePaths=/etc/waywatch-agent
-ProtectHome=read-only
-PrivateTmp=yes
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```sh
-sudo systemctl daemon-reload && sudo systemctl enable --now waywatch-agent
-```
-
-The unit runs as root so the agent can read the GPU usage of the media server's
-processes (`/proc/<pid>/fdinfo` is only readable by the process owner or with
-`CAP_SYS_PTRACE`). To run it unprivileged, add `User=` with the media server's
-user (for example `jellyfin`), and `chown` the config directory to it. Every
-other metric works as any user.
-
-### Docker
+### Docker (Linux)
 
 ```sh
 docker run -d --name waywatch-agent --restart unless-stopped \
@@ -113,7 +71,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   `nvidia-smi`. Container metrics need cgroup v2 at `/host/sys/fs/cgroup`.
   Containers are labelled by short id: names would need the Docker API.
 - For a probe-only agent, none of the mounts or `--pid host` are needed:
-  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent`.
+  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.2`.
 
 - To try it against a Waywatch without TLS (a local test only), add
   `-e WAYWATCH_AGENT_ALLOW_HTTP=true`; the agent refuses `http://` otherwise.
@@ -149,6 +107,25 @@ Start-Service WaywatchAgent
 
 The service runs as LocalSystem and logs to `agent.log` next to the
 configuration file. Remove it with `Stop-Service WaywatchAgent; sc.exe delete WaywatchAgent`.
+
+### macOS
+
+Download `waywatch-agent-<version>-darwin-arm64` (Apple silicon) or
+`-darwin-amd64` (Intel) from the release page. The program is not signed or
+notarized, so remove the download quarantine first:
+
+```sh
+xattr -d com.apple.quarantine waywatch-agent-*-darwin-*
+sudo install -m 0755 waywatch-agent-*-darwin-* /usr/local/bin/waywatch-agent
+printf '%s' 'wwe_…' | sudo waywatch-agent enroll \
+  --server https://waywatch.example.com \
+  --config /usr/local/etc/waywatch-agent/agent.json --token-file /dev/stdin
+sudo waywatch-agent run --config /usr/local/etc/waywatch-agent/agent.json
+```
+
+To keep it running, start it from a launchd daemon. Running the agent under
+launchd has not been tested. Which metrics macOS provides is listed in
+[Host metrics by platform](#host-metrics-by-platform).
 
 ### Checking a host first
 

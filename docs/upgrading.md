@@ -31,20 +31,6 @@ release (pre-releases such as `0.2.0-beta.1` only get their own tag).
     image: ghcr.io/taakoofficial/waywatch:0.2
 ```
 
-### Binary
-
-Stop the service, replace the binary, start it again:
-
-```sh
-sudo systemctl stop waywatch
-sudo install -m 0755 waywatch-<new-version>-linux-amd64 /usr/local/bin/waywatch
-sudo systemctl start waywatch
-journalctl -u waywatch -n 50
-```
-
-On Windows and macOS, stop the running process (or scheduled task / launch
-agent), replace the file and start it again.
-
 ### What happens at start-up
 
 Waywatch applies any new database migrations before it starts serving:
@@ -135,19 +121,6 @@ passed straight to it; the data directory is `/data` inside the container.
 To restore a backup downloaded elsewhere, copy it into `./data/backups/`
 first (owned by UID 65532).
 
-### Binary
-
-```sh
-sudo systemctl stop waywatch
-sudo waywatch restore /var/lib/waywatch/backups/waywatch-20261201-030000-auto.db --data-dir /var/lib/waywatch
-sudo systemctl start waywatch
-```
-
-Flags go after the file name. If you ran the command as another user than
-the service, make sure the restored `waywatch.db` is owned by the service
-user (`DynamicUser=yes` services are fixed up automatically at the next
-start).
-
 After checking that everything is right, delete the
 `waywatch.db.pre-restore-*` files.
 
@@ -156,7 +129,7 @@ After checking that everything is right, delete the
 1. Install Waywatch on the new machine but do not start it (or stop it).
 2. Copy `secret.key` into the new data directory (or set the same
    `WAYWATCH_SECRET_KEY`), and copy the backup file.
-3. Run `waywatch restore` as above, then start Waywatch.
+3. Run `restore` as above, then start Waywatch.
 
 ## The secret key
 

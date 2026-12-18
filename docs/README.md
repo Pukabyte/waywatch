@@ -2,8 +2,8 @@
 
 ## Running Waywatch
 
-- [Installation](installation.md): Docker Compose, Linux with systemd,
-  Windows, macOS, first run, adding Jellyfin, Emby, Plex and Silo servers
+- [Installation](installation.md): Docker Compose, first run, adding
+  Jellyfin, Emby, Plex and Silo servers
 - [Reverse proxy](reverse-proxy.md): nginx, Caddy, Traefik, HAProxy and
   Cloudflare Tunnel, live updates, the status page and `/metrics`
 - [Configuration reference](configuration.md): every environment variable,

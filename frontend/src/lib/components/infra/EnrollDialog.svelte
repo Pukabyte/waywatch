@@ -5,7 +5,6 @@
 	import { session } from '../../session.svelte.ts';
 	import {
 		dockerInstall,
-		linuxInstall,
 		windowsInstall,
 		ROLE_LABELS,
 		type AgentRole,
@@ -26,7 +25,7 @@
 	let touched = $state(false);
 	let error = $state<{ message: string; hint: string } | null>(null);
 	let created = $state<EnrollmentCreated | null>(null);
-	let platform = $state<'linux' | 'docker' | 'windows'>('linux');
+	let platform = $state<'docker' | 'windows'>('docker');
 
 	$effect(() => {
 		if (open) {
@@ -37,15 +36,15 @@
 			touched = false;
 			error = null;
 			created = null;
-			platform = 'linux';
+			platform = 'docker';
 		}
 	});
 
 	const serverUrl = $derived(created?.server_url || window.location.origin);
 	const commands = $derived.by(() => {
 		if (!created) return '';
-		const input = { serverUrl, token: created.token };
-		return platform === 'linux' ? linuxInstall(input) : platform === 'docker' ? dockerInstall(input) : windowsInstall(input);
+		const input = { serverUrl, token: created.token, version: session.version };
+		return platform === 'docker' ? dockerInstall(input) : windowsInstall(input);
 	});
 	const httpWarning = $derived(serverUrl.startsWith('http://'));
 
@@ -95,7 +94,7 @@
 			{/if}
 			<div>
 				<div class="mb-2 flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Platform">
-					{#each [['linux', 'Linux (systemd)'], ['docker', 'Docker'], ['windows', 'Windows']] as [id, label] (id)}
+					{#each [['docker', 'Docker (Linux)'], ['windows', 'Windows']] as [id, label] (id)}
 						<button
 							type="button"
 							class="btn btn-sm border-transparent {platform === id ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
@@ -110,7 +109,7 @@
 				{#if platform === 'docker'}
 					<p class="help">
 						Runs unprivileged and never touches the Docker socket. The host file system is mounted read-only so the
-						agent reports host metrics; per-process GPU engine data needs the native install.
+						agent reports host metrics; per-process GPU engine data is not readable from a container.
 					</p>
 				{:else if platform === 'windows'}
 					<p class="help">The service logs to C:\ProgramData\Waywatch\agent.log.</p>

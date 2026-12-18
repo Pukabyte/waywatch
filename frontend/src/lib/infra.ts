@@ -429,6 +429,8 @@ export function pointSpacingMs(res: SeriesResult, intervalSeconds: number): numb
 export interface InstallInput {
 	serverUrl: string;
 	token: string;
+	/** Version of the running Waywatch, e.g. "v0.1.0-beta.2" or "dev". */
+	version?: string;
 }
 
 function shQuote(s: string): string {
@@ -441,45 +443,19 @@ function psQuote(s: string): string {
 
 export const AGENT_IMAGE = 'ghcr.io/taakoofficial/waywatch-agent';
 
-/** Linux with systemd: binary, enrollment, hardened service unit. */
-export function linuxInstall({ serverUrl, token }: InstallInput): string {
-	return [
-		'# 1. Install the binary (waywatch-agent-<version>-linux-<arch> from the release page)',
-		'sudo install -m 0755 ./waywatch-agent /usr/local/bin/waywatch-agent',
-		'',
-		'# 2. Enroll. The token works once; the credential is saved with mode 0600.',
-		`printf '%s' ${shQuote(token)} | sudo waywatch-agent enroll \\`,
-		`  --server ${shQuote(serverUrl)} \\`,
-		'  --config /etc/waywatch-agent/agent.json --token-file /dev/stdin',
-		'',
-		'# 3. Run it as a service',
-		"sudo tee /etc/systemd/system/waywatch-agent.service >/dev/null <<'EOF'",
-		'[Unit]',
-		'Description=Waywatch agent',
-		'After=network-online.target',
-		'Wants=network-online.target',
-		'',
-		'[Service]',
-		'ExecStart=/usr/local/bin/waywatch-agent run --config /etc/waywatch-agent/agent.json',
-		'Restart=on-failure',
-		'RestartSec=10',
-		'# Exit code 3: the credential was revoked; do not restart.',
-		'RestartPreventExitStatus=3',
-		'NoNewPrivileges=yes',
-		'ProtectSystem=strict',
-		'ReadWritePaths=/etc/waywatch-agent',
-		'ProtectHome=read-only',
-		'PrivateTmp=yes',
-		'',
-		'[Install]',
-		'WantedBy=multi-user.target',
-		'EOF',
-		'sudo systemctl daemon-reload && sudo systemctl enable --now waywatch-agent'
-	].join('\n');
+/**
+ * Image tag of the agent matching this Waywatch version. Images are tagged
+ * without the leading "v"; pre-releases are never tagged "latest", so a
+ * release always pins its own version. Development builds fall back to
+ * "latest".
+ */
+export function agentImageTag(version: string | undefined): string {
+	const m = /^v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(version ?? '');
+	return m ? m[1] : 'latest';
 }
 
 /** Docker: unprivileged, host root mounted read-only, no Docker socket. */
-export function dockerInstall({ serverUrl, token }: InstallInput): string {
+export function dockerInstall({ serverUrl, token, version }: InstallInput): string {
 	return [
 		'docker run -d --name waywatch-agent --restart unless-stopped \\',
 		'  --pid host --network host \\',
@@ -487,7 +463,7 @@ export function dockerInstall({ serverUrl, token }: InstallInput): string {
 		'  -v waywatch-agent:/config \\',
 		`  -e WAYWATCH_AGENT_SERVER=${shQuote(serverUrl)} \\`,
 		`  -e WAYWATCH_AGENT_TOKEN=${shQuote(token)} \\`,
-		`  ${AGENT_IMAGE}:latest \\`,
+		`  ${AGENT_IMAGE}:${agentImageTag(version)} \\`,
 		'  run --proc-path /host/proc --sys-path /host/sys --rootfs /host'
 	].join('\n');
 }

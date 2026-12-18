@@ -6,7 +6,7 @@ import {
 	formFromCheck,
 	formatMetric,
 	legendRows,
-	linuxInstall,
+	agentImageTag,
 	parseStatusList,
 	probeBody,
 	seriesFor,
@@ -146,12 +146,18 @@ describe('probe form', () => {
 describe('install commands', () => {
 	const input = { serverUrl: 'https://ww.example.com', token: "wwe_abc'def" };
 	it('quotes values for the shell', () => {
-		expect(linuxInstall(input)).toContain(`printf '%s' 'wwe_abc'\\''def' | sudo waywatch-agent enroll`);
-		expect(linuxInstall(input)).toContain('RestartPreventExitStatus=3');
 		expect(dockerInstall(input)).toContain(`-e WAYWATCH_AGENT_SERVER='https://ww.example.com'`);
 		expect(dockerInstall(input)).not.toContain('docker.sock');
 		expect(dockerInstall(input)).not.toContain('--privileged');
 		expect(windowsInstall(input)).toContain(`$env:WAYWATCH_AGENT_TOKEN = 'wwe_abc''def'`);
+	});
+
+	it('pins the agent image to the running version', () => {
+		expect(dockerInstall({ ...input, version: 'v0.1.0-beta.2' })).toContain(':0.1.0-beta.2 \\');
+		expect(agentImageTag('v1.2.3')).toBe('1.2.3');
+		expect(agentImageTag('dev')).toBe('latest');
+		expect(agentImageTag(undefined)).toBe('latest');
+		expect(agentImageTag('v0.0.0-dryrun.7')).toBe('0.0.0-dryrun.7');
 	});
 });
 

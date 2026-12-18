@@ -1,13 +1,11 @@
 # Installation
 
 Waywatch is one program with the web interface built in, plus one data
-directory. Pick one way to run it:
+directory. It is distributed as a container image:
 
 - [Docker Compose](#docker-compose) (recommended)
-- [Linux binary with systemd](#linux-binary-with-systemd)
-- [Windows](#windows)
-- [macOS](#macos)
-- [From source](#from-source)
+- [Without Compose](#without-compose)
+- [From source](#from-source), for development
 
 Then follow [First run](#first-run) and [Adding media servers](#adding-media-servers).
 To make it reachable over HTTPS, see [reverse-proxy.md](reverse-proxy.md).
@@ -20,8 +18,8 @@ Every option is listed in [configuration.md](configuration.md).
 
 ## Requirements
 
-- A 64-bit Linux (amd64 or arm64), Windows (amd64) or macOS (amd64 or arm64)
-  host, or Docker on Linux amd64/arm64.
+- Docker (or another OCI container runtime) on Linux amd64 or arm64. Docker
+  Desktop on Windows and macOS runs the same Linux image.
 - Network access from Waywatch to each media server.
 - Disk space for the database. Backups are full copies of the database, and
   the 7 newest automatic backups are kept, so allow roughly eight times the
@@ -30,10 +28,10 @@ Every option is listed in [configuration.md](configuration.md).
 Waywatch needs no other services: no external database, cache or cloud
 account, and it never needs the Docker socket.
 
-Release binaries and images are published for tagged releases on the
-[releases page](https://github.com/TaakoOfficial/waywatch/releases). Beta
-versions are not tagged `latest`, so the examples below pin the version
-(`0.1.0-beta.2`); replace it with the version you want.
+Images are published for tagged releases; see the
+[releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
+changes in each. Beta versions are not tagged `latest`, so the examples below
+pin the version (`0.1.0-beta.2`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -159,172 +157,6 @@ open requests (up to 15 s), stops its background workers and exits. Plays
 that were in progress are picked up again at the next start. Docker's default stop timeout of 10 s is usually enough; use
 `docker stop -t 30` on a slow disk.
 
-## Linux binary with systemd
-
-Download `waywatch-<version>-linux-amd64` (or `-arm64`) and `SHA256SUMS` from
-the release page, check the checksum, and install:
-
-```sh
-sha256sum --ignore-missing -c SHA256SUMS
-sudo install -m 0755 waywatch-*-linux-amd64 /usr/local/bin/waywatch
-waywatch version
-```
-
-Create `/etc/systemd/system/waywatch.service`:
-
-```ini
-[Unit]
-Description=Waywatch media server monitoring
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/waywatch --data-dir /var/lib/waywatch
-# Environment=WAYWATCH_LISTEN=127.0.0.1:8181
-# Environment=WAYWATCH_BASE_URL=https://waywatch.example.com
-# Environment=WAYWATCH_TRUSTED_PROXIES=127.0.0.1
-Restart=on-failure
-RestartSec=5
-TimeoutStopSec=30
-
-# A throwaway user; /var/lib/waywatch is created and owned for it.
-DynamicUser=yes
-StateDirectory=waywatch
-StateDirectoryMode=0750
-UMask=0077
-
-# Hardening. Waywatch only needs its state directory and outbound network.
-NoNewPrivileges=yes
-CapabilityBoundingSet=
-AmbientCapabilities=
-ProtectSystem=strict
-ProtectHome=yes
-PrivateTmp=yes
-PrivateDevices=yes
-ProtectHostname=yes
-ProtectClock=yes
-ProtectKernelTunables=yes
-ProtectKernelModules=yes
-ProtectKernelLogs=yes
-ProtectControlGroups=yes
-ProtectProc=invisible
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-RestrictNamespaces=yes
-RestrictRealtime=yes
-RestrictSUIDSGID=yes
-LockPersonality=yes
-MemoryDenyWriteExecute=yes
-SystemCallArchitectures=native
-SystemCallFilter=@system-service
-SystemCallErrorNumber=EPERM
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now waywatch
-journalctl -u waywatch -f
-```
-
-Notes:
-
-- Pass `--data-dir` explicitly. Without it, Waywatch uses `/data` if that
-  directory exists on the host, otherwise `data` in the working directory.
-- `DynamicUser=yes` allocates a user at start-up and keeps
-  `/var/lib/waywatch` owned by it across restarts (systemd stores it under
-  `/var/lib/private/waywatch`). If you prefer a fixed account, create one
-  (`sudo useradd --system --home /var/lib/waywatch --shell /usr/sbin/nologin waywatch`),
-  remove `DynamicUser=yes` and add `User=waywatch` and `Group=waywatch`.
-- If a directive is unknown to an older systemd, it logs a warning and
-  ignores it. `systemd-analyze security waywatch` shows the resulting
-  exposure.
-- To run `waywatch restore` for this service, stop it first and run the
-  command as root with the same data directory, then give the files back to
-  the service (with `DynamicUser`, the next start fixes ownership of
-  `StateDirectory` automatically).
-- To listen on port 80 or 443 directly you would need
-  `CAP_NET_BIND_SERVICE`; put a reverse proxy in front instead.
-
-## Windows
-
-Download `waywatch-<version>-windows-amd64.exe` and run it from a terminal:
-
-```powershell
-New-Item -ItemType Directory -Force C:\ProgramData\Waywatch | Out-Null
-.\waywatch-<version>-windows-amd64.exe --data-dir C:\ProgramData\Waywatch
-```
-
-Always pass `--data-dir` with an absolute path: the default is `data` in the
-current directory, which for a scheduled task or service is usually
-`C:\Windows\System32`.
-
-The server has no built-in Windows service mode (the agent does). To start it
-with Windows, use Task Scheduler, for example from an elevated prompt:
-
-```powershell
-schtasks /Create /TN "Waywatch" /SC ONSTART /RU SYSTEM /RL HIGHEST `
-  /TR "\"C:\Program Files\Waywatch\waywatch.exe\" --data-dir C:\ProgramData\Waywatch"
-```
-
-Restrict the data folder, which holds `secret.key`, to SYSTEM and
-Administrators:
-
-```powershell
-icacls C:\ProgramData\Waywatch /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
-```
-
-Allow inbound TCP 8181 in Windows Defender Firewall if other devices should
-reach it. Logs go to the console; under Task Scheduler they are not kept, so
-redirect them if you need them (for example wrap the command in
-`cmd /c "... >> C:\ProgramData\Waywatch\waywatch.log 2>&1"`).
-
-The Windows build has not been tested as a long-running scheduled task.
-
-## macOS
-
-Download `waywatch-<version>-darwin-arm64` (Apple silicon) or
-`-darwin-amd64` (Intel). The binaries are not signed or notarized, so macOS
-may refuse to open a downloaded file; remove the quarantine attribute first:
-
-```sh
-sudo install -m 0755 waywatch-*-darwin-arm64 /usr/local/bin/waywatch
-sudo xattr -d com.apple.quarantine /usr/local/bin/waywatch 2>/dev/null || true
-mkdir -p ~/Library/Application\ Support/Waywatch
-waywatch --data-dir ~/Library/Application\ Support/Waywatch
-```
-
-To start it at login, create `~/Library/LaunchAgents/com.example.waywatch.plist`
-(replace `YOU` with your user name):
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>com.example.waywatch</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/usr/local/bin/waywatch</string>
-    <string>--data-dir</string>
-    <string>/Users/YOU/Library/Application Support/Waywatch</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/YOU/Library/Logs/waywatch.log</string>
-  <key>StandardErrorPath</key><string>/Users/YOU/Library/Logs/waywatch.log</string>
-</dict>
-</plist>
-```
-
-```sh
-launchctl load ~/Library/LaunchAgents/com.example.waywatch.plist
-```
-
-The macOS build has not been tested under launchd.
-
 ## From source
 
 Requirements: Go 1.27+, Node.js 24+ and pnpm 10+.
@@ -337,7 +169,8 @@ make build      # builds bin/waywatch and bin/waywatch-agent (static, no cgo)
 ```
 
 `make docker` builds the container image for the current platform as
-`waywatch:<version>`. See [development.md](development.md).
+`waywatch:<version>`. Builds from source are meant for development and are
+not supported as an installation method. See [development.md](development.md).
 
 ## First run
 

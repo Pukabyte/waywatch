@@ -22,8 +22,6 @@ Waywatch logs to standard output.
 |---|---|
 | Docker Compose | `docker compose logs -f waywatch` |
 | Docker | `docker logs -f waywatch` |
-| systemd | `journalctl -u waywatch -f` |
-| Terminal | the console it runs in |
 
 For more detail, set `WAYWATCH_LOG_LEVEL=debug` (or `--log-level debug`) and
 restart. Debug logs add a line for every API request with its method, path,
@@ -53,10 +51,6 @@ that user is UID 65532:
 ```sh
 sudo chown -R 65532:65532 ./data
 ```
-
-For systemd, see [installation.md](installation.md#linux-binary-with-systemd).
-On Windows, run it with `--data-dir` pointing at a folder the account can
-write to.
 
 **`database schema version N is newer than this Waywatch build supports (M);
 upgrade Waywatch or restore a backup`**
@@ -324,7 +318,7 @@ in the log line.
 | `enrollment failed: HTTP 401 from /api/v1/agent/enroll: The enrollment token is invalid, expired or already used.` | Tokens work once and expire (at most 7 days, chosen when creating them). Create a new one. |
 | `HTTP 429` during enrollment | At most 10 enrollment attempts per minute per address. Wait a minute. |
 | *this agent is not enrolled yet: run `waywatch-agent enroll` first* | The configuration file has no credential. Enroll, or check `--config` points at the same file used for enrollment. |
-| *the server rejected this agent's credential (revoked or deleted); enroll it again with a new token*, exit code 3 | The agent was revoked or deleted in Waywatch. The service should not restart it (the systemd unit in [agent.md](agent.md) uses `RestartPreventExitStatus=3`). Enroll again with a new token. |
+| *the server rejected this agent's credential (revoked or deleted); enroll it again with a new token*, exit code 3 | The agent was revoked or deleted in Waywatch. Docker restarts the container with `--restart unless-stopped`; stop it until it is enrolled again. Enroll again with a new token. |
 | `HTTP 403` *This agent is not enabled for that role.* | The agent ran a role (metrics or probe) that is not enabled for it on the server. Enable the role on the agent under **Infrastructure** (or `PATCH /api/v1/agents/{id}`), or limit `--roles`. |
 | `x509: certificate signed by unknown authority` | Waywatch's certificate comes from a private CA: pass it with `--ca-file`. |
 | Many `HTTP 429` responses | More than 120 requests a minute from one agent, or more than 30 failed authentications a minute from one address. |

@@ -1,7 +1,7 @@
 # Release dry run: everything release.yml builds, without publishing.
 # Runs on demand (Actions → release-dry-run → Run workflow) and on pull
 # requests that change the release inputs. It builds the release archives
-# with `make release` (all binaries, SHA256SUMS, license and notices) and
+# with `make release` (native agent binaries, SHA256SUMS, license and notices) and
 # both multi-arch images (linux/amd64, linux/arm64), checks the checksums,
 # and reports file and image sizes in the job summary. It never logs in to a
 # registry, pushes an image, creates a tag or creates a release: the token is
@@ -59,13 +59,10 @@ jobs:
         run: |
           cd dist
           sha256sum -c SHA256SUMS
-          for p in linux-amd64 linux-arm64 windows-amd64.exe darwin-amd64 darwin-arm64; do
-            for b in waywatch waywatch-agent; do
-              test -s "$b-$VERSION-$p" || { echo "missing $b-$VERSION-$p" >&2; exit 1; }
-            done
+          for p in windows-amd64.exe darwin-amd64 darwin-arm64; do
+            test -s "waywatch-agent-$VERSION-$p" || { echo "missing waywatch-agent-$VERSION-$p" >&2; exit 1; }
           done
-          ./"waywatch-$VERSION-linux-amd64" version
-          ./"waywatch-agent-$VERSION-linux-amd64" version
+          if ls waywatch-"$VERSION"-* >/dev/null 2>&1; then echo "server binaries must not be published" >&2; exit 1; fi
       - name: summary
         run: |
           {

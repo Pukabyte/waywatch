@@ -5,6 +5,12 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Changed
+- Waywatch is distributed only as a container image; releases no longer include server binaries. The monitoring agent is distributed as a container image for Linux hosts and as a native program for Windows and macOS hosts. The install guide no longer covers running the server as a Linux, Windows or macOS program.
+
+### Fixed
+- The Docker command shown when adding an agent pins the agent image to the running Waywatch version instead of `latest`, which does not exist for beta versions.
+
 ## [0.1.0-beta.2] - 2026-12-18
 
 Fixes a crash of the Overview page in 0.1.0-beta.1. The limitations listed
