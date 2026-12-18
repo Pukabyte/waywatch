@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
@@ -287,6 +288,16 @@ func TestServerSideEnableDisable(t *testing.T) {
 	a.do("GET", "/api/v1/users/"+itoa(boss), nil, &prof)
 	if prof.Management.Available || !strings.Contains(prof.Management.Reason, "Administrator") {
 		t.Fatalf("admin management = %+v", prof.Management)
+	}
+
+	// The server's worker connects asynchronously after it is added.
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := e.tracker.Provider(s1); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("server never connected")
+		}
 	}
 
 	path := "/api/v1/users/" + itoa(bob)
