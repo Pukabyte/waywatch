@@ -5,7 +5,7 @@
 <p align="center"><strong>Every stream. Every server. One view.</strong></p>
 
 Waywatch is a lightweight, self-hosted monitoring and analytics platform for
-**Emby**, **Jellyfin** and **Silo** media servers. It shows what is playing
+**Emby**, **Jellyfin**, **Plex** and **Silo** media servers. It shows what is playing
 right now across all your servers, keeps an accurate playback history, and
 explains how media reaches your viewers (direct play, remux or transcode, and
 why).
@@ -35,14 +35,24 @@ why).
   Microsoft Teams (Workflows), Telegram, email (SMTP), Gotify, ntfy, generic
   webhooks, browser push and in-app. Includes custom templates with preview,
   quiet hours, cooldowns and retries. See [docs/notifications.md](docs/notifications.md).
+- **People, not just accounts.** Link one viewer's accounts on different
+  servers by hand (suggestions are never applied automatically), and organise
+  users with labels and groups.
+- **Library insight.** A bounded per-item library sync powers growth, storage,
+  never-watched and least-watched titles, format and codec breakdowns,
+  duplicate candidates and format suggestions based on observed transcoding,
+  plus "new media added" notifications.
 - **Your own overview.** Each account arranges the overview from a catalog of
   widgets; an administrator can set the default layout.
 - **Diagnostics and incidents.** Playback findings with their evidence and a
   confidence grade, bounded endpoint tests, automatic and manual incidents,
   maintenance windows, uptime history and an optional public status page.
+  CDN and origin addresses can be compared side by side, with cache verdicts
+  from documented headers and alerts when a CDN degrades.
 - **Infrastructure.** An optional `waywatch-agent` reports host, GPU and
   transcode metrics and runs remote probes from other locations, with alerts
-  for host load, low disk space, offline agents and failing probes.
+  for host load, temperature, swap, network, containers, low disk space,
+  offline agents and failing probes. Alert state survives restarts.
 - **Automation and reporting.** Automated rules (dry run by default; stopping
   or messaging viewers needs explicit opt-in), scheduled reports, Prometheus
   metrics, monitoring of Sonarr, Radarr and other services, and history import.
@@ -107,16 +117,20 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Session state machine and history | Implemented, tested |
 | Statistics API | Implemented, tested |
 | Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
+| Plex adapter (sessions, stop with Plex Pass, libraries, artwork, realtime, view history; [docs/research/plex-api.md](docs/research/plex-api.md)) | Implemented from Plex's official API reference against synthesized fixtures; **not yet tested against a live server** |
+| People, labels and groups; enabling and disabling accounts on Jellyfin and Emby ([docs/users.md](docs/users.md)) | Implemented, tested; account enable/disable **not yet verified against live servers** |
+| Library item tracking and analytics, "new media added" notifications ([docs/library.md](docs/library.md)) | Implemented for Jellyfin, Emby and Silo, tested against synthesized fixtures and the e2e test server; **live behaviour unverified**; Plex not yet |
+| CDN and origin comparison, `cdn_degraded` alerts ([docs/cdn.md](docs/cdn.md)) | Implemented, tested with local fixtures; **not verified against live CDNs** |
 | Web UI (setup, overview, live, history, analytics, users, libraries, devices, servers, settings; installable PWA) | Implemented; type-checked, unit-tested, and covered by the end-to-end suite |
 | Customizable overview dashboard (per-account layouts, administrator default; [docs/dashboard.md](docs/dashboard.md)) | Implemented, tested |
 | Backups (scheduled and manual, verified) and offline restore | Implemented, tested |
 | Two-factor sign-in (TOTP, recovery codes) and offline account recovery (`waywatch recover-account`) | Implemented, tested |
 | Notifications (triggers Waywatch can observe today; see [docs/notifications.md](docs/notifications.md)) | Implemented (rules, channels, templates with preview, delivery log, in-app inbox); tested against local test servers; **live service verification pending** |
 | Browser push notifications (Web Push with VAPID, per-device subscriptions) | Implemented; encryption and delivery tested against a local test push service, the subscribe flow with a stand-in push manager; **delivery through browser vendors' push services not yet verified** |
-| Infrastructure alerts (host CPU, memory, GPU, low disk, agent offline/online, probe failure/recovery) as notification triggers and rule conditions | Implemented, tested with recorded agent and probe events |
+| Infrastructure alerts (host CPU, memory, GPU, temperature, swap, network, container CPU/memory, low disk, agent offline/online, probe failure/recovery) as notification triggers and rule conditions; alert state kept across restarts | Implemented, tested with synthetic agent and probe data; **not checked on real sensors**; container state and macOS temperature/network not available |
 | Privacy and data retention (IP storage and masking, retention policies, selective deletion, forget user; [docs/privacy.md](docs/privacy.md)) | Implemented, tested |
 | Scheduled reports (HTML/CSV/JSON, delivered through notification channels; [docs/reports.md](docs/reports.md)) | Implemented, tested; "recently added" and email/chat delivery **not yet verified against live services** |
-| History import (Playback Reporting, Silo history, Jellystat v1, Waywatch export, mapped CSV; [docs/imports.md](docs/imports.md)) | Implemented, tested against source-derived fixtures; **live verification pending** |
+| History import (Playback Reporting, Silo history, Plex view history, Tautulli, Jellystat v1, Waywatch export, mapped CSV; [docs/imports.md](docs/imports.md)) | Implemented, tested against source-derived fixtures; **live verification pending** |
 | Streaming diagnostics and bounded endpoint tests ([docs/diagnostics.md](docs/diagnostics.md)) | Implemented, tested |
 | Incidents, uptime, maintenance windows, opt-in public status page ([docs/incidents.md](docs/incidents.md)) | Implemented, tested |
 | Monitoring agent (`waywatch-agent`) and remote probes ([docs/agent.md](docs/agent.md)) | Implemented; Linux, Windows and partial macOS metrics; run end to end on Windows only; Linux GPU/container collectors tested with fixtures; the agent image is built in CI but **has not been run on a real host** |
@@ -124,6 +138,8 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Prometheus metrics, opt-in ([docs/prometheus.md](docs/prometheus.md)) | Implemented, tested |
 | External integrations (Sonarr, Radarr, Lidarr, Prowlarr, Seerr, SABnzbd, NZBGet, qBittorrent, Transmission, Uptime Kuma, Cloudflare Tunnel; [docs/integrations.md](docs/integrations.md)) | Implemented from published API docs; **not yet verified against live instances** |
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
+| API reference in the web interface (Settings → About), generated from the route table and handlers | Implemented, tested |
+| CI on Linux, Windows and macOS; release dry run; agent container smoke test | Workflows in place; see the latest CI run for their status |
 | Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine; **not measured on Linux or in a container**; some year-long and filtered queries still exceed 200 ms at 1M plays |
 | Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
@@ -132,7 +148,7 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 Start at the [documentation index](docs/README.md).
 
 - Running Waywatch: [Installation](docs/installation.md) · [Reverse proxy](docs/reverse-proxy.md) · [Configuration reference](docs/configuration.md) · [Upgrading, backups and restore](docs/upgrading.md) · [Troubleshooting](docs/troubleshooting.md)
-- Features: [Overview dashboard](docs/dashboard.md) · [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md) · [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md) · [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md) · [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
+- Features: [Overview dashboard](docs/dashboard.md) · [Users and people](docs/users.md) · [Library](docs/library.md) · [CDN comparison](docs/cdn.md) · [Notifications](docs/notifications.md) · [Rules](docs/rules.md) · [Reports](docs/reports.md) · [Diagnostics](docs/diagnostics.md) · [Incidents and status page](docs/incidents.md) · [Monitoring agent and probes](docs/agent.md) · [Prometheus](docs/prometheus.md) · [Integrations](docs/integrations.md) · [History import](docs/imports.md) · [Privacy and data retention](docs/privacy.md)
 - Reference: [Capability matrix](docs/capability-matrix.md) · [Metric definitions](docs/metrics.md) · [REST API](docs/api.md) · [Performance](docs/performance.md) · [Architecture](docs/architecture.md) · [Development](docs/development.md)
 - Security: [Security policy](SECURITY.md) · [Security audit](docs/security-audit.md)
 - Research: [Jellyfin](docs/research/jellyfin-api.md), [Emby](docs/research/emby-api.md), [Silo](docs/research/silo-api.md), [competitors](docs/research/competitors.md), [import formats](docs/research/import-formats.md)

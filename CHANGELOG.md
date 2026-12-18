@@ -47,6 +47,19 @@ All notable changes are documented here. The project follows
 - `make bench` and `make loadtest`, with a synthetic data generator (`scripts/benchgen`) and a load test tool (`scripts/loadtest`); measured results in `docs/performance.md`.
 - Fuzz targets for the Prometheus text parser, probe check validation, the notification template sandbox, server URL validation and the outbound destination policy.
 
+- Plex Media Server support: sessions with stream decisions, stop playback (Plex Pass), libraries and counts, recently added, artwork, realtime notifications and the server's view history. Sign-in with the owner's `X-Plex-Token`. Migration 0019 allows the `plex` platform.
+- Tautulli `get_history` imports into Plex servers.
+- People: link media accounts on different servers to one person, with combined totals, a history filter and same-name suggestions that need confirmation. Labels and groups for media users, with users-list and history filters.
+- Enable or disable accounts on Jellyfin and Emby from the user page (`users.manage`, confirmation, audit log).
+- Library tracking: a bounded, resumable per-item sync (`WAYWATCH_LIBRARY_SYNC_INTERVAL`) records format, size, genres and cast, and additions and removals. The Libraries page gains Overview, Watching, Formats, Items, Changes and Duplicates tabs.
+- "New media added" notifications, one digest per sync, never for the first sync. The recently added section of scheduled reports uses tracked items when available.
+- Endpoint groups: compare a server's CDN, origin and proxy addresses one after another, manually or on an opt-in schedule, with cache verdicts from documented CDN headers, history and trend charts, and optional remote probe rows.
+- `cdn_degraded` and `cdn_recovered` notification triggers and a `cdn_degraded` rule condition.
+- Temperature, swap, network throughput, network error, container CPU and container memory alerts as notification triggers and rule conditions, and an optional re-arm margin (`hysteresis`) on host resource triggers.
+- Cooldowns, deduplication, hold timers, pending escalations and alert episodes survive restarts; agent and probe changes that happen while Waywatch is stopped are notified after it starts.
+- API reference page with search, permission filtering and "Try it" (GET by default; other methods behind a switch and a confirmation). The OpenAPI document now describes parameters, request and response schemas and access, generated from the handlers.
+- CI runs vet and tests on Windows and macOS; a release dry-run workflow builds every binary, checksum and image without publishing; an agent container smoke test runs the server and agent images end to end on Linux.
+
 ### Security
 An internal audit is written up in [docs/security-audit.md](docs/security-audit.md). Fixed:
 - The server connection test could send a stored API key of a server outside the caller's scope to a URL chosen by the caller.
@@ -61,6 +74,9 @@ An internal audit is written up in [docs/security-audit.md](docs/security-audit.
 - Agent enrollment is now written to the audit log.
 
 ### Fixed
+- The server API key could appear in JSON structured logs.
+- A server that was offline across a restart produced a second offline notification.
+- An import cancelled just as its analysis started was marked failed instead of cancelled.
 - The audit log showed sign-in IP addresses to accounts without the `users.view_ip` permission.
 - Low-contrast helper text in selected option cards, and inline links that relied on colour alone.
 
