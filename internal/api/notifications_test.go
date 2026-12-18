@@ -98,8 +98,15 @@ func TestNotificationEndToEndWebhook(t *testing.T) {
 	if user.Data["User"] != "=cmd|evil" || user.Data["Source"] != "playback" {
 		t.Fatalf("new_user payload %+v", user)
 	}
+	// A delivery is marked sent after the receiver has answered, so the log
+	// can trail the receiver by a moment.
 	var log struct{ Deliveries []notify.Delivery }
-	a.do("GET", "/api/v1/notifications/deliveries?status=sent", nil, &log)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		a.do("GET", "/api/v1/notifications/deliveries?status=sent", nil, &log)
+		if len(log.Deliveries) == 2 || time.Now().After(deadline) {
+			break
+		}
+	}
 	if len(log.Deliveries) != 2 {
 		t.Fatalf("delivery log: %+v", log.Deliveries)
 	}
