@@ -5,6 +5,10 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.4] - 2026-12-18
+
+Fixes found by checking Waywatch against live Jellyfin, Emby, Plex and Tautulli servers, real host sensors and public CDNs, and faster statistics at large history sizes. The limitations listed for 0.1.0-beta.1 still apply, except where noted under Verified.
+
 ### Changed
 
 - Year-long peak concurrency and the diagnostics overview read plays in parallel: at 1M synthetic plays they went from 279 to 138 ms and from 343 to 147 ms, with the same results.
