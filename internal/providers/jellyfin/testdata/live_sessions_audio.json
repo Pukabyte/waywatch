@@ -1,0 +1,196 @@
+[
+  {
+    "PlayState": {
+      "PositionTicks": 20000000,
+      "CanSeek": true,
+      "IsPaused": false,
+      "IsMuted": false,
+      "MediaSourceId": "d4cf581ee1303cafae38ed0eeca1a69a",
+      "PlayMethod": "DirectPlay",
+      "RepeatMode": "RepeatNone",
+      "PlaybackOrder": "Default"
+    },
+    "AdditionalUsers": [],
+    "Capabilities": {
+      "PlayableMediaTypes": [
+        "Video",
+        "Audio"
+      ],
+      "SupportedCommands": [
+        "DisplayMessage",
+        "Play",
+        "PlayState"
+      ],
+      "SupportsMediaControl": true,
+      "SupportsPersistentIdentifier": false
+    },
+    "RemoteEndPoint": "127.0.0.1",
+    "PlayableMediaTypes": [
+      "Video",
+      "Audio"
+    ],
+    "Id": "ffb5025be5613e76b74c1af03e3edf37",
+    "UserId": "8c3eaaf66fdb095f0b1547d2e438c9cf",
+    "UserName": "viewer",
+    "Client": "Livecheck Player",
+    "LastActivityDate": "2026-12-18T00:33:37.7123835Z",
+    "LastPlaybackCheckIn": "2026-12-18T00:33:36.7095096Z",
+    "DeviceName": "Livecheck Device",
+    "NowPlayingItem": {
+      "Name": "Tone",
+      "ServerId": "ee0558a2c234ee60190cc448579b1e00",
+      "Id": "d4cf581ee1303cafae38ed0eeca1a69a",
+      "DateCreated": "2026-12-18T00:19:59.046323Z",
+      "HasLyrics": false,
+      "Container": "mp3",
+      "PremiereDate": "0001-01-01T06:00:00.0000000Z",
+      "ExternalUrls": [],
+      "Path": "D:\\media\\music\\Livecheck Tones\\Sine Album\\01 - Tone.mp3",
+      "EnableMediaSourceDisplay": true,
+      "ChannelId": null,
+      "Taglines": [],
+      "Genres": [],
+      "RunTimeTicks": 400000000,
+      "IndexNumber": 1,
+      "ProviderIds": {},
+      "IsFolder": false,
+      "ParentId": "18213395b6c7c4527ae641894c455a89",
+      "Type": "Audio",
+      "Studios": [],
+      "GenreItems": [],
+      "LocalTrailerCount": 0,
+      "SpecialFeatureCount": 0,
+      "Artists": [
+        "Livecheck Tones"
+      ],
+      "ArtistItems": [
+        {
+          "Name": "Livecheck Tones",
+          "Id": "083532f0989e0bcb643e4d26384e99ff"
+        }
+      ],
+      "Album": "Sine Album",
+      "AlbumId": "18213395b6c7c4527ae641894c455a89",
+      "AlbumArtist": "Livecheck Tones",
+      "AlbumArtists": [
+        {
+          "Name": "Livecheck Tones",
+          "Id": "083532f0989e0bcb643e4d26384e99ff"
+        }
+      ],
+      "MediaStreams": [
+        {
+          "Codec": "mp3",
+          "TimeBase": "1/14112000",
+          "VideoRange": "Unknown",
+          "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None",
+          "LocalizedDefault": "Default",
+          "LocalizedExternal": "External",
+          "LocalizedOriginal": "Original",
+          "DisplayTitle": "MP3 - Mono",
+          "IsInterlaced": false,
+          "ChannelLayout": "mono",
+          "BitRate": 128000,
+          "Channels": 1,
+          "SampleRate": 44100,
+          "IsDefault": false,
+          "IsForced": false,
+          "IsHearingImpaired": false,
+          "IsOriginal": false,
+          "Type": "Audio",
+          "Index": 0,
+          "IsExternal": false,
+          "IsTextSubtitleStream": false,
+          "SupportsExternalStream": false
+        }
+      ],
+      "ImageTags": {},
+      "BackdropImageTags": [],
+      "ImageBlurHashes": {},
+      "Chapters": [],
+      "LocationType": "FileSystem",
+      "MediaType": "Audio"
+    },
+    "DeviceId": "livecheck-player-0000000000000001",
+    "ApplicationVersion": "1.0.0",
+    "IsActive": true,
+    "SupportsMediaControl": true,
+    "SupportsRemoteControl": true,
+    "NowPlayingQueue": [],
+    "HasCustomDeviceName": false,
+    "ServerId": "ee0558a2c234ee60190cc448579b1e00",
+    "SupportedCommands": [
+      "DisplayMessage",
+      "Play",
+      "PlayState"
+    ]
+  },
+  {
+    "PlayState": {
+      "CanSeek": false,
+      "IsPaused": false,
+      "IsMuted": false,
+      "RepeatMode": "RepeatNone",
+      "PlaybackOrder": "Default"
+    },
+    "AdditionalUsers": [],
+    "Capabilities": {
+      "PlayableMediaTypes": [],
+      "SupportedCommands": [],
+      "SupportsMediaControl": false,
+      "SupportsPersistentIdentifier": true
+    },
+    "RemoteEndPoint": "127.0.0.1",
+    "PlayableMediaTypes": [],
+    "Id": "98b37ed17cc1bc692f9d17a1c6d3ee87",
+    "UserId": "91fdaee5d8d7ed7e54a48fc73bca0256",
+    "Client": "Waywatch livecheck",
+    "LastActivityDate": "2026-12-18T00:33:34.9800723Z",
+    "LastPlaybackCheckIn": "0001-01-01T00:00:00.0000000Z",
+    "DeviceName": "Waywatch",
+    "DeviceId": "waywatch-livecheck",
+    "ApplicationVersion": "livecheck",
+    "IsActive": true,
+    "SupportsMediaControl": false,
+    "SupportsRemoteControl": false,
+    "NowPlayingQueue": [],
+    "HasCustomDeviceName": false,
+    "ServerId": "ee0558a2c234ee60190cc448579b1e00",
+    "SupportedCommands": []
+  },
+  {
+    "PlayState": {
+      "CanSeek": false,
+      "IsPaused": false,
+      "IsMuted": false,
+      "RepeatMode": "RepeatNone",
+      "PlaybackOrder": "Default"
+    },
+    "AdditionalUsers": [],
+    "Capabilities": {
+      "PlayableMediaTypes": [],
+      "SupportedCommands": [],
+      "SupportsMediaControl": false,
+      "SupportsPersistentIdentifier": true
+    },
+    "RemoteEndPoint": "127.0.0.1",
+    "PlayableMediaTypes": [],
+    "Id": "47b02e102643bfd3396c282de68c5a73",
+    "UserId": "8b211f92378ab5d9e59c6349a36004d5",
+    "UserName": "livecheck-admin",
+    "Client": "Waywatch livecheck setup",
+    "LastActivityDate": "2026-12-18T00:22:42.0979934Z",
+    "LastPlaybackCheckIn": "0001-01-01T00:00:00.0000000Z",
+    "DeviceName": "livecheck",
+    "DeviceId": "livecheck-setup",
+    "ApplicationVersion": "1.0.0",
+    "IsActive": true,
+    "SupportsMediaControl": false,
+    "SupportsRemoteControl": false,
+    "NowPlayingQueue": [],
+    "HasCustomDeviceName": false,
+    "ServerId": "ee0558a2c234ee60190cc448579b1e00",
+    "SupportedCommands": []
+  }
+]

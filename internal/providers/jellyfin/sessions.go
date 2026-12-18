@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -57,6 +58,7 @@ type itemDTO struct {
 	ProductionYear           *int              `json:"ProductionYear"`
 	RunTimeTicks             *int64            `json:"RunTimeTicks"`
 	Container                string            `json:"Container"`
+	Path                     string            `json:"Path"`
 	Width                    *int              `json:"Width"`
 	Height                   *int              `json:"Height"`
 	DateCreated              jfTime            `json:"DateCreated"`
@@ -386,7 +388,7 @@ func selectStreams(streams []streamDTO, ps *playStateDTO) (video, audio, sub *st
 // video and audio stream bitrates: NowPlayingItem has no MediaSources, so the
 // container bitrate is not available without another request.
 func sourceInfo(it *itemDTO, video, audio, sub *streamDTO) providers.StreamInfo {
-	si := providers.StreamInfo{Container: it.Container}
+	si := providers.StreamInfo{Container: containerName(it.Container, it.Path)}
 	if video != nil {
 		si.VideoCodec = video.Codec
 		if video.Width != nil {
@@ -422,6 +424,25 @@ func sourceInfo(it *itemDTO, video, audio, sub *streamDTO) providers.StreamInfo 
 		si.SubtitleCodec = sub.Codec
 	}
 	return si
+}
+
+// containerName turns the demuxer list Jellyfin reports for some formats
+// into one container name. Jellyfin 12.4 reported an MP4 file's Container as
+// "mov,mp4,m4a,3gp,3g2,mj2" (ffprobe's format name) and an MKV as "mkv". When
+// the value is a list, the entry matching the file extension is used, else
+// the first entry.
+func containerName(c, path string) string {
+	if !strings.Contains(c, ",") {
+		return c
+	}
+	parts := strings.Split(c, ",")
+	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(strings.ReplaceAll(path, "\\", "/")), "."))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); ext != "" && strings.EqualFold(p, ext) {
+			return strings.ToLower(p)
+		}
+	}
+	return strings.TrimSpace(parts[0])
 }
 
 func frameRate(s *streamDTO) float64 {

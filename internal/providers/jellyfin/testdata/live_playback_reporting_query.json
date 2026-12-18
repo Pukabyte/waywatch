@@ -1,0 +1,53 @@
+{
+  "colums": [
+    "rowid",
+    "DateCreated",
+    "UserId",
+    "ItemId",
+    "ItemType",
+    "ItemName",
+    "PlaybackMethod",
+    "ClientName",
+    "DeviceName",
+    "PlayDuration"
+  ],
+  "results": [
+    [
+      "1",
+      "2026-12-17 18:39:06.442372",
+      "8c3eaaf66fdb095f0b1547d2e438c9cf",
+      "3fa5adbc737b44ed21dafdba70f06a30",
+      "Movie",
+      "Test Pattern (2024)",
+      "DirectPlay",
+      "Livecheck Player",
+      "Livecheck Device",
+      "34"
+    ],
+    [
+      "2",
+      "2026-12-17 18:39:42.7896989",
+      "8c3eaaf66fdb095f0b1547d2e438c9cf",
+      "6b70f17f0009514c118b16c3bb527325",
+      "Movie",
+      "Ten Bit Sky (2023)",
+      "Transcode (v:h264 a:aac)",
+      "Livecheck Player",
+      "Livecheck Device",
+      "32"
+    ],
+    [
+      "3",
+      "2026-12-17 18:40:15.5055358",
+      "8c3eaaf66fdb095f0b1547d2e438c9cf",
+      "d4cf581ee1303cafae38ed0eeca1a69a",
+      "Audio",
+      "Livecheck Tones - Tone (Sine Album)",
+      "DirectPlay",
+      "Livecheck Player",
+      "Livecheck Device",
+      "30"
+    ]
+  ],
+  "message": ""
+}
