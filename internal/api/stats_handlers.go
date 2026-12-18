@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/analytics"
 	"github.com/TaakoOfficial/waywatch/internal/auth"
+	"github.com/TaakoOfficial/waywatch/internal/people"
 )
 
 // statsFilter parses from/to (Unix ms), server_id and tz (IANA). Defaults to
@@ -150,22 +152,26 @@ func scopeClause(p *auth.Principal, col string) (string, []any) {
 
 // MediaUser is a media server account with aggregates.
 type MediaUser struct {
-	ID             int64  `json:"id"`
-	ServerID       int64  `json:"server_id"`
-	ServerName     string `json:"server_name"`
-	Provider       string `json:"provider"`
-	RemoteID       string `json:"remote_id"`
-	Name           string `json:"name"`
-	IsAdmin        bool   `json:"is_admin"`
-	IsDisabled     bool   `json:"is_disabled"`
-	PersonID       *int64 `json:"person_id"`
-	Plays          int64  `json:"plays"`
-	WatchedMS      int64  `json:"watched_ms"`
-	LastActivityAt *int64 `json:"last_activity_at"`
-	FirstSeenAt    int64  `json:"first_seen_at"`
+	ID             int64   `json:"id"`
+	ServerID       int64   `json:"server_id"`
+	ServerName     string  `json:"server_name"`
+	Provider       string  `json:"provider"`
+	RemoteID       string  `json:"remote_id"`
+	Name           string  `json:"name"`
+	IsAdmin        bool    `json:"is_admin"`
+	IsDisabled     bool    `json:"is_disabled"`
+	PersonID       *int64  `json:"person_id"`
+	PersonName     *string `json:"person_name"`
+	Plays          int64   `json:"plays"`
+	WatchedMS      int64   `json:"watched_ms"`
+	LastActivityAt *int64  `json:"last_activity_at"`
+	FirstSeenAt    int64   `json:"first_seen_at"`
+	// Labels and groups of the account; omitted when it has none.
+	Labels []people.LabelRef `json:"labels,omitempty"`
 }
 
 const mediaUserColumns = `SELECT u.id,u.server_id,s.name,s.provider,u.remote_id,u.name,u.is_admin,u.is_disabled,u.person_id,
+	(SELECT display_name FROM people WHERE id=u.person_id),
 	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	u.last_activity_at,u.first_seen_at`
@@ -175,7 +181,7 @@ const mediaUserSelect = mediaUserColumns + ` FROM media_users u JOIN servers s O
 func scanMediaUser(row interface{ Scan(...any) error }) (MediaUser, error) {
 	var u MediaUser
 	err := row.Scan(&u.ID, &u.ServerID, &u.ServerName, &u.Provider, &u.RemoteID, &u.Name, &u.IsAdmin, &u.IsDisabled, &u.PersonID,
-		&u.Plays, &u.WatchedMS, &u.LastActivityAt, &u.FirstSeenAt)
+		&u.PersonName, &u.Plays, &u.WatchedMS, &u.LastActivityAt, &u.FirstSeenAt)
 	return u, err
 }
 
@@ -193,6 +199,27 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	if v := strings.TrimSpace(r.URL.Query().Get("q")); v != "" {
 		where += ` AND u.name LIKE ? ESCAPE '\'`
 		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)+"%")
+	}
+	if id, set, err := parseID(r, "person_id"); err != nil {
+		return err
+	} else if set {
+		where += " AND u.person_id=?"
+		args = append(args, id)
+	}
+	if id, set, err := parseID(r, "label_id"); err != nil {
+		return err
+	} else if set {
+		where += " AND u.id IN (SELECT media_user_id FROM media_user_labels WHERE label_id=?)"
+		args = append(args, id)
+	}
+	switch r.URL.Query().Get("linked") {
+	case "":
+	case "1":
+		where += " AND u.person_id IS NOT NULL"
+	case "0":
+		where += " AND u.person_id IS NULL"
+	default:
+		return badRequest("linked must be 0 or 1")
 	}
 	var total int64
 	if err := s.DB.R.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM media_users u WHERE `+where, args...).Scan(&total); err != nil {
@@ -217,6 +244,12 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 		out = append(out, u)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if err := s.attachLabels(r.Context(), out); err != nil {
+		return err
 	}
 	return ok(w, map[string]any{"total": total, "items": out})
 }
@@ -305,7 +338,44 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 		}
 		recent = append(recent, h)
 	}
-	return ok(w, map[string]any{"user": u, "stats": st, "devices": devices, "clients": clients, "recent": recent})
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	one := []MediaUser{u}
+	if err := s.attachLabels(ctx, one); err != nil {
+		return err
+	}
+	u = one[0]
+	if u.Labels == nil {
+		u.Labels = []people.LabelRef{}
+	}
+	// The linked person as this caller may see it: only accounts on servers
+	// in scope, and totals combined over those accounts only.
+	var person *people.Person
+	if u.PersonID != nil {
+		person, err = s.peopleStore().Get(ctx, *u.PersonID, p.ServerScope)
+		if err != nil && !errors.Is(err, people.ErrNotFound) {
+			return err
+		}
+	}
+	return ok(w, map[string]any{"user": u, "stats": st, "devices": devices, "clients": clients, "recent": recent,
+		"person": person, "management": s.userManagement(ctx, u.ServerID, u.IsAdmin)})
+}
+
+// attachLabels fills the labels of a page of users.
+func (s *Server) attachLabels(ctx context.Context, users []MediaUser) error {
+	ids := make([]int64, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	m, err := s.peopleStore().UserLabels(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range users {
+		users[i].Labels = m[users[i].ID]
+	}
+	return nil
 }
 
 func (s *Server) listLibraries(w http.ResponseWriter, r *http.Request) error {

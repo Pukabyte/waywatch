@@ -20,6 +20,7 @@ internal/sessions       state machine (pure), persistence, per-server tracker wo
 internal/analytics      statistics queries and time bucketing
 internal/events         in-process pub/sub (feeds SSE, notifications, rules, incidents, diagnostics)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
+internal/people         linked people across servers, labels and groups, link suggestions (see users.md)
 internal/privacy        IP storage and masking settings, selective history deletion, forget user
 internal/retention      retention policy registry, daily batched pruning job, storage stats, compaction
 internal/backup         consistent backups (VACUUM INTO), verification, scheduled backups, offline restore

@@ -92,9 +92,9 @@ var capabilityInterfaces = map[Capability]func(Provider) bool{
 	CapRealtimeEvents: func(p Provider) bool { _, ok := p.(EventStreamer); return ok },
 	CapRecentlyAdded:  func(p Provider) bool { _, ok := p.(RecentlyAddedLister); return ok }, // scheduled reports
 	CapHistoryImport:  func(p Provider) bool { _, ok := p.(HistoryImporter); return ok },
+	CapUserManagement: func(p Provider) bool { _, ok := p.(UserManager); return ok }, // enable/disable on the user page
 
 	// Implemented by adapters but not used by any Waywatch feature yet.
-	CapUserManagement: notUsedYet,
 	CapDevices:        notUsedYet, // the Devices page lists devices seen in playback
 	CapScheduledTasks: notUsedYet,
 	CapActivityLog:    notUsedYet,

@@ -1,0 +1,353 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/TaakoOfficial/waywatch/internal/providers"
+)
+
+// fakeUserManager records enable/disable calls made to the fake provider.
+var fakeUserManager struct {
+	mu    sync.Mutex
+	calls []string
+	err   error
+}
+
+func (f *fakeProvider) SetUserDisabled(ctx context.Context, userID string, disabled bool) error {
+	fakeUserManager.mu.Lock()
+	defer fakeUserManager.mu.Unlock()
+	if fakeUserManager.err != nil {
+		return fakeUserManager.err
+	}
+	state := "enable"
+	if disabled {
+		state = "disable"
+	}
+	fakeUserManager.calls = append(fakeUserManager.calls, state+":"+userID)
+	return nil
+}
+
+func resetFakeUserManager() []string {
+	fakeUserManager.mu.Lock()
+	defer fakeUserManager.mu.Unlock()
+	c := fakeUserManager.calls
+	fakeUserManager.calls, fakeUserManager.err = nil, nil
+	return c
+}
+
+func (e *env) mediaUser(serverID int64, name string, admin bool, plays int) int64 {
+	e.t.Helper()
+	res, err := e.db.W.Exec(`INSERT INTO media_users(server_id,remote_id,name,is_admin,first_seen_at,last_seen_at) VALUES(?,?,?,?,1,1)`,
+		serverID, "r-"+name, name, admin)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	id, _ := res.LastInsertId()
+	for i := 0; i < plays; i++ {
+		if _, err := e.db.W.Exec(`INSERT INTO plays(server_id,media_user_id,user_name,started_at,last_seen_at,watched_ms,state) VALUES(?,?,?,?,?,?,'ended')`,
+			serverID, id, name, 1000+i, 2000+i, 60_000); err != nil {
+			e.t.Fatal(err)
+		}
+	}
+	return id
+}
+
+type personOut struct {
+	ID       int64
+	Name     string
+	Plays    int64
+	Accounts []struct {
+		ID       int64
+		ServerID int64 `json:"server_id"`
+	}
+}
+
+func auditCount(e *env, action string) int {
+	var n int
+	_ = e.db.R.QueryRow(`SELECT COUNT(*) FROM audit_log WHERE action=?`, action).Scan(&n)
+	return n
+}
+
+func TestPeopleLinkingAndScope(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	s1, s2 := e.addServer(a, "One"), e.addServer(a, "Two")
+	u1 := e.mediaUser(s1, "alice", false, 2)
+	u2 := e.mediaUser(s2, "Alice", false, 3)
+	u3 := e.mediaUser(s2, "bob", false, 0)
+
+	// Suggestions only: nothing is linked until an administrator confirms.
+	var sug struct {
+		Items []struct {
+			Reason   string
+			Accounts []struct{ ID int64 }
+		}
+	}
+	if code := a.do("GET", "/api/v1/people/suggestions", nil, &sug); code != 200 || len(sug.Items) != 1 || len(sug.Items[0].Accounts) != 2 {
+		t.Fatalf("suggestions: %d %+v", code, sug)
+	}
+	var linked int
+	e.db.R.QueryRow(`SELECT COUNT(*) FROM media_users WHERE person_id IS NOT NULL`).Scan(&linked)
+	if linked != 0 {
+		t.Fatal("suggestions linked accounts")
+	}
+
+	var p personOut
+	if code := a.do("POST", "/api/v1/people", map[string]any{"name": "Alice", "user_ids": []int64{u1, u2}}, &p); code != 201 || len(p.Accounts) != 2 || p.Plays != 5 {
+		t.Fatalf("create: %d %+v", code, p)
+	}
+	if auditCount(e, "person.created") != 1 || auditCount(e, "person.linked") != 2 {
+		t.Fatal("create and links not audited")
+	}
+	pid := itoa(p.ID)
+
+	// Already linked elsewhere: refused with 409.
+	var other personOut
+	a.do("POST", "/api/v1/people", map[string]any{"name": "Other"}, &other)
+	if code := a.do("POST", "/api/v1/people/"+itoa(other.ID)+"/accounts", map[string]any{"user_id": u1}, nil); code != 409 {
+		t.Fatalf("relink: %d", code)
+	}
+
+	// The user page shows the person with combined totals.
+	var prof struct {
+		User struct {
+			PersonName *string `json:"person_name"`
+		}
+		Person *personOut
+	}
+	a.do("GET", "/api/v1/users/"+itoa(u1), nil, &prof)
+	if prof.Person == nil || prof.Person.Plays != 5 || prof.User.PersonName == nil || *prof.User.PersonName != "Alice" {
+		t.Fatalf("profile person = %+v", prof)
+	}
+
+	// History and the users list filter by person.
+	var hist struct{ Total int64 }
+	a.do("GET", "/api/v1/history?person_id="+pid, nil, &hist)
+	if hist.Total != 5 {
+		t.Fatalf("history by person = %d", hist.Total)
+	}
+	var ul struct{ Total int64 }
+	a.do("GET", "/api/v1/users?person_id="+pid, nil, &ul)
+	if ul.Total != 2 {
+		t.Fatalf("users by person = %d", ul.Total)
+	}
+	a.do("GET", "/api/v1/users?linked=0", nil, &ul)
+	if ul.Total != 1 {
+		t.Fatalf("unlinked users = %d", ul.Total)
+	}
+
+	// A scoped account sees only the account on its server, and cannot tell
+	// that the person has another one.
+	scoped := e.account(a, "scopedpeople", "admin", []int64{s1})
+	var sp personOut
+	if code := scoped.do("GET", "/api/v1/people/"+pid, nil, &sp); code != 200 || len(sp.Accounts) != 1 || sp.Accounts[0].ServerID != s1 || sp.Plays != 2 {
+		t.Fatalf("scoped person: %d %+v", code, sp)
+	}
+	var list struct{ Items []personOut }
+	scoped.do("GET", "/api/v1/people", nil, &list)
+	if len(list.Items) != 1 || len(list.Items[0].Accounts) != 1 {
+		t.Fatalf("scoped list: %+v", list.Items)
+	}
+	scoped.do("GET", "/api/v1/users/"+itoa(u1), nil, &prof)
+	if prof.Person == nil || prof.Person.Plays != 2 || len(prof.Person.Accounts) != 1 {
+		t.Fatalf("scoped profile person: %+v", prof.Person)
+	}
+	scoped.do("GET", "/api/v1/history?person_id="+pid, nil, &hist)
+	if hist.Total != 2 {
+		t.Fatalf("scoped history by person = %d", hist.Total)
+	}
+	if code := scoped.do("GET", "/api/v1/people/"+itoa(other.ID), nil, nil); code != 404 {
+		t.Fatalf("scoped read of a person with no visible account: %d", code)
+	}
+	// Scoped accounts cannot change people, even with users.manage.
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{"POST", "/api/v1/people", map[string]any{"name": "x"}},
+		{"GET", "/api/v1/people/suggestions", nil},
+		{"PATCH", "/api/v1/people/" + pid, map[string]any{"name": "x"}},
+		{"DELETE", "/api/v1/people/" + pid, nil},
+		{"POST", "/api/v1/people/" + pid + "/accounts", map[string]any{"user_id": u3}},
+		{"DELETE", "/api/v1/people/" + pid + "/accounts/" + itoa(u1), nil},
+		{"POST", "/api/v1/labels", map[string]any{"name": "x"}},
+		{"PUT", "/api/v1/users/" + itoa(u1) + "/labels", map[string]any{"label_ids": []int64{}}},
+	} {
+		if code := scoped.do(c.method, c.path, c.body, nil); code != 403 {
+			t.Errorf("scoped %s %s: %d, want 403", c.method, c.path, code)
+		}
+	}
+
+	// A viewer can read but not change.
+	viewer := e.account(a, "peopleviewer", "viewer", nil)
+	if code := viewer.do("GET", "/api/v1/people", nil, nil); code != 200 {
+		t.Fatalf("viewer list: %d", code)
+	}
+	if code := viewer.do("POST", "/api/v1/people", map[string]any{"name": "x"}, nil); code != 403 {
+		t.Fatalf("viewer create: %d", code)
+	}
+
+	// Rename, unlink, delete. Deleting unlinks and keeps accounts and history.
+	if code := a.do("PATCH", "/api/v1/people/"+pid, map[string]any{"name": "Alice B."}, &p); code != 200 || p.Name != "Alice B." {
+		t.Fatalf("rename: %d %+v", code, p)
+	}
+	if code := a.do("DELETE", "/api/v1/people/"+pid+"/accounts/"+itoa(u2), nil, &p); code != 200 || len(p.Accounts) != 1 {
+		t.Fatalf("unlink: %d %+v", code, p)
+	}
+	if code := a.do("DELETE", "/api/v1/people/"+pid, nil, nil); code != 200 {
+		t.Fatalf("delete: %d", code)
+	}
+	if auditCount(e, "person.unlinked") != 2 || auditCount(e, "person.deleted") != 1 || auditCount(e, "person.updated") != 1 {
+		t.Fatal("unlink/delete not audited")
+	}
+	var users, plays int
+	e.db.R.QueryRow(`SELECT COUNT(*) FROM media_users`).Scan(&users)
+	e.db.R.QueryRow(`SELECT COUNT(*) FROM plays`).Scan(&plays)
+	if users != 3 || plays != 5 {
+		t.Fatalf("delete removed data: users=%d plays=%d", users, plays)
+	}
+}
+
+func TestLabelsAPI(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	s1, s2 := e.addServer(a, "One"), e.addServer(a, "Two")
+	u1 := e.mediaUser(s1, "alice", false, 1)
+	u2 := e.mediaUser(s2, "bob", false, 2)
+	var fam, kids struct{ ID int64 }
+	if code := a.do("POST", "/api/v1/labels", map[string]any{"name": "Family", "kind": "group", "color": "#336699"}, &fam); code != 201 {
+		t.Fatalf("create group: %d", code)
+	}
+	a.do("POST", "/api/v1/labels", map[string]any{"name": "Kids"}, &kids)
+	if code := a.do("POST", "/api/v1/labels", map[string]any{"name": "kids"}, nil); code != 400 {
+		t.Fatalf("duplicate: %d", code)
+	}
+	for _, u := range []int64{u1, u2} {
+		if code := a.do("PUT", "/api/v1/users/"+itoa(u)+"/labels", map[string]any{"label_ids": []int64{fam.ID, kids.ID}}, nil); code != 200 {
+			t.Fatalf("assign: %d", code)
+		}
+	}
+	var ul struct {
+		Total int64
+		Items []struct {
+			Labels []struct{ Name string }
+		}
+	}
+	a.do("GET", "/api/v1/users?label_id="+itoa(kids.ID), nil, &ul)
+	if ul.Total != 2 || len(ul.Items[0].Labels) != 2 {
+		t.Fatalf("users by label: %+v", ul)
+	}
+	var hist struct{ Total int64 }
+	a.do("GET", "/api/v1/history?label_id="+itoa(fam.ID), nil, &hist)
+	if hist.Total != 3 {
+		t.Fatalf("history by group = %d", hist.Total)
+	}
+	scoped := e.account(a, "scopedlabels", "operator", []int64{s2})
+	var labels struct {
+		Items []struct {
+			Name    string
+			Members int64
+		}
+	}
+	scoped.do("GET", "/api/v1/labels", nil, &labels)
+	if len(labels.Items) != 2 || labels.Items[0].Members != 1 {
+		t.Fatalf("scoped labels: %+v", labels.Items)
+	}
+	scoped.do("GET", "/api/v1/history?label_id="+itoa(fam.ID), nil, &hist)
+	if hist.Total != 2 {
+		t.Fatalf("scoped history by group = %d", hist.Total)
+	}
+	if code := a.do("DELETE", "/api/v1/labels/"+itoa(kids.ID), nil, nil); code != 200 {
+		t.Fatalf("delete label: %d", code)
+	}
+	if auditCount(e, "label.created") != 2 || auditCount(e, "media_user.labels_set") != 2 || auditCount(e, "label.deleted") != 1 {
+		t.Fatal("label changes not audited")
+	}
+}
+
+func TestServerSideEnableDisable(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	resetFakeUserManager()
+	t.Cleanup(func() { resetFakeUserManager() })
+	s1, s2 := e.addServer(a, "One"), e.addServer(a, "Two")
+	bob := e.mediaUser(s1, "bob", false, 0)
+	boss := e.mediaUser(s1, "boss", true, 0)
+	carol := e.mediaUser(s2, "carol", false, 0)
+
+	var prof struct{ Management Management }
+	a.do("GET", "/api/v1/users/"+itoa(bob), nil, &prof)
+	if !prof.Management.Available {
+		t.Fatalf("management = %+v", prof.Management)
+	}
+	a.do("GET", "/api/v1/users/"+itoa(boss), nil, &prof)
+	if prof.Management.Available || !strings.Contains(prof.Management.Reason, "Administrator") {
+		t.Fatalf("admin management = %+v", prof.Management)
+	}
+
+	path := "/api/v1/users/" + itoa(bob)
+	if code := a.do("POST", path+"/disable", map[string]any{}, nil); code != 400 {
+		t.Fatalf("unconfirmed: %d", code)
+	}
+	if code := a.do("POST", path+"/disable", map[string]any{"confirm": true}, nil); code != 200 {
+		t.Fatalf("disable: %d", code)
+	}
+	var disabled bool
+	e.db.R.QueryRow(`SELECT is_disabled FROM media_users WHERE id=?`, bob).Scan(&disabled)
+	if !disabled || auditCount(e, "media_user.disabled") != 1 {
+		t.Fatalf("disabled=%v audit=%d", disabled, auditCount(e, "media_user.disabled"))
+	}
+	if code := a.do("POST", path+"/enable", map[string]any{"confirm": true}, nil); code != 200 {
+		t.Fatalf("enable: %d", code)
+	}
+	if code := a.do("POST", "/api/v1/users/"+itoa(boss)+"/disable", map[string]any{"confirm": true}, nil); code != 409 {
+		t.Fatalf("disable admin: %d", code)
+	}
+	if got := strings.Join(resetFakeUserManager(), ","); got != "disable:r-bob,enable:r-bob" {
+		t.Fatalf("provider calls = %s", got)
+	}
+
+	// The server refusing is reported, and nothing is recorded as changed.
+	fakeUserManager.mu.Lock()
+	fakeUserManager.err = &providers.Error{Kind: providers.ErrUnsupported, Hint: "Cannot disable the last enabled user."}
+	fakeUserManager.mu.Unlock()
+	var eb errorBody
+	if code := a.do("POST", path+"/disable", map[string]any{"confirm": true}, &eb); code != 409 || !strings.Contains(eb.Error.Message, "last enabled") {
+		t.Fatalf("refused: %d %+v", code, eb)
+	}
+	resetFakeUserManager()
+
+	// Scope: an account limited to server one cannot reach server two's users.
+	scoped := e.account(a, "scopedmanager", "admin", []int64{s1})
+	if code := scoped.do("POST", "/api/v1/users/"+itoa(carol)+"/disable", map[string]any{"confirm": true}, nil); code != 404 {
+		t.Fatalf("scoped out-of-scope disable: %d", code)
+	}
+	if code := scoped.do("POST", path+"/disable", map[string]any{"confirm": true}, nil); code != 200 {
+		t.Fatalf("scoped in-scope disable: %d", code)
+	}
+	// Without users.manage: refused.
+	op := e.account(a, "opnomanage", "operator", nil)
+	if code := op.do("POST", path+"/enable", map[string]any{"confirm": true}, nil); code != 403 {
+		t.Fatalf("operator enable: %d", code)
+	}
+
+	// A server without the capability shows the reason and refuses.
+	caps, _ := json.Marshal(providers.Capabilities{providers.CapUserManagement: {Support: providers.SupportUnavailable, Note: "No endpoint for this."}})
+	if _, err := e.db.W.Exec(`UPDATE servers SET capabilities=? WHERE id=?`, string(caps), s2); err != nil {
+		t.Fatal(err)
+	}
+	a.do("GET", "/api/v1/users/"+itoa(carol), nil, &prof)
+	if prof.Management.Available || prof.Management.Reason != "No endpoint for this." {
+		t.Fatalf("unsupported management = %+v", prof.Management)
+	}
+	if code := a.do("POST", "/api/v1/users/"+itoa(carol)+"/disable", map[string]any{"confirm": true}, nil); code != 409 {
+		t.Fatalf("disable without capability: %d", code)
+	}
+	if calls := resetFakeUserManager(); len(calls) != 1 {
+		t.Fatalf("provider calls = %v", calls)
+	}
+}

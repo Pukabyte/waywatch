@@ -17,6 +17,8 @@
 ## Features
 
 - [Capability matrix](capability-matrix.md): what each media server supports
+- [Users, linked people, labels and groups](users.md): linking accounts
+  across servers, labels and groups, enabling and disabling accounts
 - [Metric definitions](metrics.md): how plays, watch time and statistics are
   counted
 - [Overview dashboard](dashboard.md): widgets, layouts and the default layout

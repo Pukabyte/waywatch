@@ -58,7 +58,7 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/stream", "Live", "Server-Sent Events. Needs activity.view or notifications.view: activity.view receives sessions, play.*, server.*, user.new and device.new; notifications.view receives the notification topic", false, nil, s.stream},
 		{"GET", "/api/v1/images/{server}/{item}", "Live", "Artwork proxy (?kind=primary|backdrop|thumb&w=)", false, P(auth.PermActivityView), s.image},
 
-		{"GET", "/api/v1/history", "History", "Search playback history (server_id, user_id, provider, method, type, outcome, from, to, q, sort, limit, offset)", false, P(auth.PermHistoryView), s.listHistory},
+		{"GET", "/api/v1/history", "History", "Search playback history (server_id, user_id, person_id, label_id, provider, method, type, outcome, from, to, q, sort, limit, offset)", false, P(auth.PermHistoryView), s.listHistory},
 		{"GET", "/api/v1/history/export", "History", "Export history (?format=csv|json plus the list filters)", false, P(auth.PermHistoryView), s.exportHistory},
 		{"GET", "/api/v1/history/{id}", "History", "One play with its event timeline", false, P(auth.PermHistoryView), s.getHistory},
 		{"DELETE", "/api/v1/history/{id}", "History", "Delete one finished play", false, P(auth.PermHistoryDelete), s.deleteHistory},
@@ -69,8 +69,8 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/stats/top", "Statistics", "Most played media (kind=movie|show|episode|track)", false, P(auth.PermStatsView), s.statsTop},
 		{"GET", "/api/v1/stats/concurrency", "Statistics", "Peak simultaneous plays per bucket (bucket=hour|day)", false, P(auth.PermStatsView), s.statsConcurrency},
 
-		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
-		{"GET", "/api/v1/users/{id}", "Users", "User profile: totals, devices, clients, recent plays", false, P(auth.PermUsersView), s.getUser},
+		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, person_id, label_id, linked=0|1, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
+		{"GET", "/api/v1/users/{id}", "Users", "User profile: totals, devices, clients, recent plays, labels, linked person (combined totals) and server-side management availability", false, P(auth.PermUsersView), s.getUser},
 		{"GET", "/api/v1/libraries", "Libraries", "Libraries and item counts (server_id)", false, P(auth.PermLibrariesView), s.listLibraries},
 		{"GET", "/api/v1/devices", "Devices", "Client devices seen in playback (server_id)", false, P(auth.PermUsersView), s.listDevices},
 
@@ -108,6 +108,7 @@ func (s *Server) table() []route {
 	rt = append(rt, s.infraRoutes()...)
 	rt = append(rt, s.pushRoutes()...)
 	rt = append(rt, s.dashboardRoutes()...)
+	rt = append(rt, s.peopleRoutes()...)
 	return rt
 }
 

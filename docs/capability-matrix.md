@@ -33,7 +33,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Libraries and item counts | Yes | Yes | Libraries need an unscoped admin key; no counts |
 | Artwork | Yes | Yes | No (signed, expiring URLs only) |
 | Client buffering state | No | No | No |
-| User enable/disable | Not yet | Not yet | No verified endpoint |
+| User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No: no documented endpoint |
 | Server device registry | Not yet | Not yet | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Scope (probed; scheduled reports) |
 | Scheduled tasks | Not yet | Not yet | Not yet |

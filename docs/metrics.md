@@ -90,7 +90,7 @@ container overhead and paused buffering. The monitoring agent
 | Metric | Definition |
 |---|---|
 | Plays | Ended plays that **started** within the range |
-| Unique users | Distinct media server accounts among those plays (accounts on different servers count separately unless linked) |
+| Unique users | Distinct media server accounts among those plays. Accounts linked to one person still count separately here; combined totals for a linked person are shown, labelled as combined, on the user page and the People page ([users.md](users.md)) |
 | Direct play / direct stream / transcode | Play method as last reported by the server for the play |
 | Peak concurrency | Maximum number of plays active at the same instant within each bucket; back-to-back plays are not concurrent |
 | Uptime | Share of Waywatch's own polls that succeeded. Measures reachability **from Waywatch**, not from viewers |

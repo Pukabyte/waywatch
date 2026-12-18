@@ -51,6 +51,8 @@ func (f *fakeProvider) DetectCapabilities(ctx context.Context) (providers.Capabi
 		providers.CapSessions:     {Support: providers.SupportNative},
 		providers.CapStopPlayback: {Support: providers.SupportNative},
 		providers.CapSendMessage:  {Support: providers.SupportNative},
+		// Kept only because the fake implements UserManager (people_api_test.go).
+		providers.CapUserManagement: {Support: providers.SupportNative},
 	}, nil
 }
 func (f *fakeProvider) Sessions(ctx context.Context) ([]providers.Session, error) {
