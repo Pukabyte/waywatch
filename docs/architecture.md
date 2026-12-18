@@ -18,6 +18,7 @@ internal/providers      provider contract, normalized model, capabilities, regis
   all/                  registers every adapter
 internal/sessions       state machine (pure), persistence, per-server tracker workers, inventory sync
 internal/analytics      statistics queries and time bucketing
+internal/rollups        pre-aggregated finished plays (hour, day, month) kept exact by triggers and a refresh worker
 internal/events         in-process pub/sub (feeds SSE, notifications, rules, incidents, diagnostics)
 internal/notify         notification engine: rules, channels, templates, delivery workers, TLS expiry check
 internal/privacy        IP storage and masking settings, selective history deletion, forget user
@@ -65,7 +66,8 @@ e2e/                    Playwright browser tests and the fake Jellyfin test fixt
    changes (and from remote probe results reported by agents); diagnostics
    samples transcoder progress from session snapshots.
 7. **Background jobs** run alongside: scheduled reports, integration
-   checks, infrastructure rollups, the daily retention job and the daily
+   checks, infrastructure rollups, play rollups for statistics (see
+   [performance](performance.md)), the daily retention job and the daily
    backup. `cmd/waywatch/main.go` starts them and, on shutdown, stops the
    producers first so the notifier drains last.
 

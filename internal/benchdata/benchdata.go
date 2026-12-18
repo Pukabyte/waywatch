@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/rollups"
 )
 
 // SettingKey labels a database as synthetic benchmark data.
@@ -305,6 +306,11 @@ func Generate(ctx context.Context, db *database.DB, spec Spec) (*Result, error) 
 		return nil, err
 	}
 	if err := genChecks(ctx, db, r, servers, spec, now, res); err != nil {
+		return nil, err
+	}
+	// Bring the play rollups up to date, as the running server's rollup
+	// worker would shortly after these plays ended.
+	if _, err := rollups.Refresh(ctx, db, spec.Now); err != nil {
 		return nil, err
 	}
 	label, _ := json.Marshal(res)

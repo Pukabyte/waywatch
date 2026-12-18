@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/csv"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -176,10 +178,68 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 			return nil, nil, false, badRequest("search text is too long")
 		}
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
-		where = append(where, `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`)
+		cond := `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`
+		if m := searchMatch(v); m != "" {
+			// The trigram index (plays_search) narrows the candidates; the
+			// LIKE condition still decides, so results are unchanged.
+			cond = `p.id IN (SELECT rowid FROM plays_search WHERE plays_search MATCH ?) AND ` + cond
+			args = append(args, m)
+		}
+		where = append(where, cond)
 		args = append(args, like, like, like, like)
 	}
+	if q.Get("user_id") != "" {
+		// A user's plays are best found through the user's index; keep
+		// SQLite off the method, type and outcome indexes (a unary + does
+		// not change the value).
+		for i, w := range where {
+			switch w {
+			case "p.play_method=?", "p.item_type=?", "p.outcome=?":
+				where[i] = "+" + w
+			}
+		}
+	}
 	return where, args, q.Get("include_active") != "1", nil
+}
+
+// searchMatch returns an FTS5 query for the plays_search trigram index
+// that every play whose text contains v matches: all of v's
+// three-character pieces (the index folds case, so it matches at least
+// what LIKE does). Text shorter than three characters has no pieces and
+// returns "": the search then reads every play, as before the index.
+func searchMatch(v string) string {
+	r := []rune(v)
+	if len(r) < 3 {
+		return ""
+	}
+	seen := map[string]bool{}
+	var parts []string
+	for i := 0; i+3 <= len(r); i++ {
+		t := string(r[i : i+3])
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		parts = append(parts, `"`+strings.ReplaceAll(t, `"`, `""`)+`"`)
+	}
+	return strings.Join(parts, " AND ")
+}
+
+// filteredOnEnum reports whether the conditions filter on play method,
+// media type or outcome without a user: finished plays matching those are
+// counted from their partial indexes (plays_ended_method, _type,
+// _outcome). With a user filter the user's index is far more selective.
+func filteredOnEnum(where []string) bool {
+	enum := false
+	for _, w := range where {
+		switch w {
+		case "p.media_user_id=?":
+			return false
+		case "p.play_method=?", "p.item_type=?", "p.outcome=?":
+			enum = true
+		}
+	}
+	return enum
 }
 
 // noIndex disables index use for the indexed columns of the history
@@ -213,6 +273,10 @@ func historyCount(r *http.Request, p *auth.Principal, db interface {
 		all += ` WHERE ` + cond
 	}
 	var n int64
+	if endedOnly && filteredOnEnum(where) {
+		err := db.QueryRowContext(r.Context(), all+` AND p.state='ended'`, args...).Scan(&n)
+		return n, err
+	}
 	if !endedOnly {
 		err := db.QueryRowContext(r.Context(), all, args...).Scan(&n)
 		return n, err
@@ -226,6 +290,58 @@ func historyCount(r *http.Request, p *auth.Principal, db interface {
 	}
 	err = db.QueryRowContext(r.Context(), `SELECT (`+all+`) - (`+active+`)`, append(append([]any{}, args...), args...)...).Scan(&n)
 	return n, err
+}
+
+// searchPage reads every play matching where (a text search through the
+// plays_search index) once, keeping its id and sort keys, and returns how
+// many there are and the ids of the requested page in order.
+func searchPage(r *http.Request, db interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, where string, args []any, sortBy string, limit, offset int) (int64, []int64, error) {
+	join := ""
+	if strings.Contains(where, "s.provider") {
+		join = ` JOIN servers s ON s.id=p.server_id`
+	}
+	rows, err := db.QueryContext(r.Context(), `SELECT p.id, p.started_at, p.watched_ms FROM plays p`+join+` WHERE `+where, args...)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	type match struct{ id, started, watched int64 }
+	var all []match
+	for rows.Next() {
+		var m match
+		if err := rows.Scan(&m.id, &m.started, &m.watched); err != nil {
+			return 0, nil, err
+		}
+		all = append(all, m)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, nil, err
+	}
+	key := func(m match) int64 { return m.started }
+	desc := true
+	switch sortBy {
+	case "started_asc":
+		desc = false
+	case "watched_desc":
+		key = func(m match) int64 { return m.watched }
+	}
+	slices.SortFunc(all, func(a, b match) int {
+		c := cmp.Compare(key(a), key(b))
+		if c == 0 {
+			c = cmp.Compare(a.id, b.id)
+		}
+		if desc {
+			return -c
+		}
+		return c
+	})
+	ids := []int64{}
+	for i := offset; i < len(all) && i < offset+limit; i++ {
+		ids = append(ids, all[i].id)
+	}
+	return int64(len(all)), ids, nil
 }
 
 func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
@@ -243,12 +359,28 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
 	case "watched_desc":
 		order = "p.watched_ms DESC, p.id DESC"
 	}
-	total, err := historyCount(r, p, s.DB.R)
-	if err != nil {
+	var total int64
+	pageQ, pageArgs := `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+
+		` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)
+	if searchMatch(strings.TrimSpace(r.URL.Query().Get("q"))) != "" {
+		// Indexed text search: one pass over the matches gives both the
+		// total and the page, instead of reading every match twice.
+		var ids []int64
+		if total, ids, err = searchPage(r, s.DB.R, where, args, r.URL.Query().Get("sort"), limit, offset); err != nil {
+			return err
+		}
+		pageQ, pageArgs = `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE p.id IN (`+
+			strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`) ORDER BY `+order, nil
+		if len(ids) == 0 {
+			pageQ = `SELECT ` + historyCols + ` FROM plays p JOIN servers s ON s.id=p.server_id WHERE 0`
+		}
+		for _, id := range ids {
+			pageArgs = append(pageArgs, id)
+		}
+	} else if total, err = historyCount(r, p, s.DB.R); err != nil {
 		return err
 	}
-	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+
-		` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)...)
+	rows, err := s.DB.R.QueryContext(r.Context(), pageQ, pageArgs...)
 	if err != nil {
 		return err
 	}

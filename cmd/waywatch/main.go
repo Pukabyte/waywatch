@@ -32,6 +32,7 @@ import (
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
 	"github.com/TaakoOfficial/waywatch/internal/reports"
 	"github.com/TaakoOfficial/waywatch/internal/retention"
+	"github.com/TaakoOfficial/waywatch/internal/rollups"
 	"github.com/TaakoOfficial/waywatch/internal/rules"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
@@ -107,6 +108,7 @@ func run() error {
 	diagSvc := diagnostics.NewService(db, hub, srvStore, log, version, diagnostics.Options{})
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
 	an := analytics.New(db)
+	rollupWorker := rollups.NewWorker(db, log, 0) // keeps the statistics rollups up to date
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
 	intStore := integrations.NewStore(db, box)
 	intStore.UserAgent = "Waywatch/" + version
@@ -141,6 +143,7 @@ func run() error {
 		incidentSvc.Wait()
 		importer.Wait()
 		infraSvc.Wait()
+		rollupWorker.Wait()
 		notifier.Wait()
 	}
 	// The notifier, incidents, diagnostics and rule engine subscribe to the hub before the tracker publishes.
@@ -152,6 +155,7 @@ func run() error {
 		intManager.Start,
 		importer.Start,
 		func(ctx context.Context) error { infraSvc.Start(ctx); return nil },
+		rollupWorker.Start,
 	} {
 		if err := start(workCtx); err != nil {
 			stopWork()
