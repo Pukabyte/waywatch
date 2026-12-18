@@ -93,10 +93,20 @@ export const test = base.extend<Fixtures, WorkerFixtures>({
 
 /** Signs in through the login form and waits until the app has loaded. */
 export async function signIn(page: Page, username: string, password: string): Promise<void> {
-	await page.goto('/login');
-	await page.getByLabel('Username').fill(username);
-	await page.getByLabel('Password').fill(password);
-	await page.getByRole('button', { name: 'Sign in' }).click();
+	// Sign-in is limited per client address (10 per minute), and every test
+	// signs in from 127.0.0.1. When a fast run hits the limit, wait for the
+	// window to pass and try again instead of failing on the product's own
+	// protection.
+	for (let attempt = 1; ; attempt++) {
+		await page.goto('/login');
+		await page.getByLabel('Username').fill(username);
+		await page.getByLabel('Password').fill(password);
+		const response = page.waitForResponse((r) => r.url().endsWith('/api/v1/auth/login') && r.request().method() === 'POST');
+		await page.getByRole('button', { name: 'Sign in' }).click();
+		if ((await response).status() !== 429 || attempt >= 3) return;
+		test.info().setTimeout(test.info().timeout + 75_000);
+		await page.waitForTimeout(61_000);
+	}
 }
 
 /** Signs out with the button in the navigation sidebar. */
