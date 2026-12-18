@@ -274,7 +274,7 @@
       "TranscodingStartPositionTicks": 0,
       "Width": 1920,
       "Height": 1080,
-      "AudioChannels": 2,
+      "AudioChannels": 6,
       "TranscodeReasons": [
         "AudioCodecNotSupported",
         "SubtitleCodecNotSupported"

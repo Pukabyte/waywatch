@@ -448,18 +448,23 @@ func hasStep(ti *transcodingInfo, step string) bool {
 	return false
 }
 
-// mapOutput describes what the server delivers. Bitrate units are not stated
-// in the spec (presumably bits/s, UNVERIFIED). HDR: tone mapping means SDR
-// output; a copied video stream keeps the source range; otherwise unknown.
+// mapOutput describes what the server delivers. Bitrate is in bits/s (a
+// 1.5 Mbit/s limit was reported as 1500000 by Emby 4.10.3). HDR: tone mapping
+// means SDR output; a copied video stream keeps the source range; otherwise
+// unknown.
+//
+// TranscodingInfo.AudioChannels is not the output channel count: Emby 4.10.3
+// reported 6 while its ffmpeg command downmixed the AC-3 5.1 source to stereo
+// AAC (-ac 2). It is therefore ignored, and the output channel count is only
+// known when audio is copied (then it equals the source).
 func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamInfo {
 	o := &providers.StreamInfo{
-		Container:     ti.Container,
-		VideoCodec:    ti.VideoCodec,
-		AudioCodec:    ti.AudioCodec,
-		Width:         ti.Width,
-		Height:        ti.Height,
-		Bitrate:       ti.Bitrate,
-		AudioChannels: ti.AudioChannels,
+		Container:  ti.Container,
+		VideoCodec: ti.VideoCodec,
+		AudioCodec: ti.AudioCodec,
+		Width:      ti.Width,
+		Height:     ti.Height,
+		Bitrate:    ti.Bitrate,
 	}
 	switch {
 	case hasStep(ti, "ToneMapping"):
@@ -477,9 +482,7 @@ func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamI
 		if o.AudioCodec == "" {
 			o.AudioCodec = src.AudioCodec
 		}
-		if o.AudioChannels == 0 {
-			o.AudioChannels = src.AudioChannels
-		}
+		o.AudioChannels = src.AudioChannels
 	}
 	return o
 }

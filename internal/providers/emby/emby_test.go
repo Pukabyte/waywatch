@@ -286,7 +286,9 @@ func TestSessionsMapping(t *testing.T) {
 	if tc.Source != wantSrc {
 		t.Errorf("source:\n got %+v\nwant %+v", tc.Source, wantSrc)
 	}
-	wantOut := &providers.StreamInfo{Container: "ts", VideoCodec: "h264", AudioCodec: "aac", Width: 1920, Height: 1080, Bitrate: 8192000, AudioChannels: 2}
+	// TranscodingInfo.AudioChannels (6) repeats the source, not the output
+	// (verified on Emby 4.10.3), so a re-encoded output's channels are unknown.
+	wantOut := &providers.StreamInfo{Container: "ts", VideoCodec: "h264", AudioCodec: "aac", Width: 1920, Height: 1080, Bitrate: 8192000}
 	if !reflect.DeepEqual(tc.Output, wantOut) {
 		t.Errorf("output:\n got %+v\nwant %+v", tc.Output, wantOut)
 	}
