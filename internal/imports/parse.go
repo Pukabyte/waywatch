@@ -54,6 +54,8 @@ func parserFor(k Kind) (parseFunc, error) {
 		return parsePlaybackReportingTSV, nil
 	case KindGenericCSV:
 		return parseGenericCSV, nil
+	case KindTautulli:
+		return parseTautulli, nil
 	}
 	return nil, fmt.Errorf("no file parser for %q", k)
 }

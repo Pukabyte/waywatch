@@ -141,7 +141,7 @@ func (s *Service) readyImport(ctx context.Context, id int64) (*Import, error) {
 
 // canCreateUsers: sources whose user ids are the media server's own ids.
 func canCreateUsers(k Kind) bool {
-	return k == KindServerPull || k == KindPlaybackReporting || k == KindJellystat || k == KindGenericCSV
+	return k == KindServerPull || k == KindPlaybackReporting || k == KindJellystat || k == KindGenericCSV || k == KindTautulli
 }
 
 func (s *Service) targets(ctx context.Context, allowed func(int64) bool) ([]Target, error) {
@@ -332,6 +332,18 @@ func suggestServer(imp *Import, ps *PreviewServer, targets []Target) (*int64, st
 			}
 		}
 	}
+	if imp.Kind == KindTautulli {
+		var plex []Target
+		for _, t := range targets {
+			if t.Provider == string(providers.KindPlex) {
+				plex = append(plex, t)
+			}
+		}
+		if len(plex) == 1 {
+			return &plex[0].ID, "only_plex_server"
+		}
+		return nil, ""
+	}
 	if len(targets) == 1 && ps.ServerKey == "" {
 		return &targets[0].ID, "only_server"
 	}
@@ -465,8 +477,12 @@ func (s *Service) SetMapping(ctx context.Context, id int64, m Mapping, allowed f
 			if !allowed(*d.TargetServerID) {
 				return inputErr("You cannot import into server %d.", *d.TargetServerID)
 			}
-			if _, err := s.servers.Get(ctx, *d.TargetServerID); err != nil {
+			srv, err := s.servers.Get(ctx, *d.TargetServerID)
+			if err != nil {
 				return inputErr("Server %d does not exist.", *d.TargetServerID)
+			}
+			if imp.Kind == KindTautulli && srv.Provider != providers.KindPlex {
+				return inputErr("Tautulli history can only be imported into a Plex server; %s is a %s server.", srv.Name, srv.Provider)
 			}
 		}
 		target[d.ServerKey] = d.TargetServerID
