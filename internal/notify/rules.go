@@ -117,6 +117,7 @@ func (s *Service) NotifyRule(n RuleNotice) bool {
 // then through any notification rules with the rule_matched trigger. Runs on
 // the event loop goroutine.
 func (s *Service) ruleNotice(ctx context.Context, n RuleNotice) {
+	defer s.flushState(ctx)
 	at := n.At
 	if at.IsZero() {
 		at = s.now()
