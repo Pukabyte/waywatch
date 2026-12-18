@@ -120,6 +120,11 @@ func fp(v float64) *float64 { return &v }
 // pointOf converts a run result. Values that were not measured stay nil.
 func pointFrom(res *Result) Point {
 	p := Point{OK: res.OK, Requests: res.Requests, FailedRequests: res.FailedRequests}
+	// In a comparison the test file is the point of the test: an endpoint
+	// that answers the first request but fails the test file has failed.
+	if res.Range != nil && (res.Range.Error != "" || res.Range.Status >= 400) {
+		p.OK = false
+	}
 	if res.DNS != nil && res.DNS.MS != nil && res.DNS.Error == "" {
 		p.DNSMS = fp(*res.DNS.MS)
 	}
@@ -132,7 +137,7 @@ func pointFrom(res *Result) Point {
 	if res.HTTP != nil && res.HTTP.Error == "" && res.HTTP.Status > 0 {
 		p.TTFBMS = fp(res.HTTP.TTFBMS)
 	}
-	if res.Range != nil && res.Range.Error == "" && res.Range.Status > 0 {
+	if res.Range != nil && res.Range.Error == "" && res.Range.Status > 0 && res.Range.Status < 400 {
 		p.RangeMS = fp(res.Range.TTFBMS)
 		sup := res.Range.Supported
 		p.RangeSupported = &sup
@@ -724,7 +729,7 @@ func CompareFindings(list []ComparisonEndpoint) []Finding {
 				Severity: SevInfo, Confidence: Confirmed,
 				Summary: fmt.Sprintf("A transfer from %s ran at the configured bandwidth limit (%d Mbit/s), so its real throughput may be higher and throughput comparisons with it are limited.", e.Label, e.Result.Limits.MaxMbps)})
 		}
-		if e.Kind == "cdn" || e.Kind == "proxy" || e.CDN != nil {
+		if p.OK && (e.Kind == "cdn" || e.Kind == "proxy" || e.CDN != nil) {
 			switch e.CacheVerdict {
 			case VerdictCachedOnRepeat, VerdictCached:
 				out = append(out, Finding{Code: "cache_hit", Category: "endpoint_comparison", Title: e.Label + ": repeat served from cache",
