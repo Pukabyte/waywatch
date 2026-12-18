@@ -1,0 +1,35 @@
+{
+  "SystemUpdateLevel": "Release",
+  "OperatingSystemDisplayName": "Win32NT",
+  "HasPendingRestart": false,
+  "IsShuttingDown": false,
+  "HasImageEnhancers": false,
+  "OperatingSystem": "Windows",
+  "SupportsLibraryMonitor": true,
+  "SupportsLocalPortConfiguration": true,
+  "SupportsWakeServer": true,
+  "WebSocketPortNumber": 18296,
+  "CompletedInstallations": [],
+  "CanSelfRestart": true,
+  "CanSelfUpdate": true,
+  "CanLaunchWebBrowser": true,
+  "HttpServerPortNumber": 18296,
+  "SupportsHttps": false,
+  "HttpsPortNumber": 18297,
+  "HasUpdateAvailable": false,
+  "SupportsAutoRunAtStartup": true,
+  "HardwareAccelerationRequiresPremiere": true,
+  "WakeOnLanInfo": [
+    {
+      "MacAddress": "02005E000001",
+      "BroadcastAddress": "255.255.255.255",
+      "Port": 9
+    }
+  ],
+  "IsInMaintenanceMode": false,
+  "LocalAddresses": [],
+  "RemoteAddresses": [],
+  "ServerName": "LIVECHECK-HOST",
+  "Version": "4.10.3.0",
+  "Id": "e2c9ff671d7e56df4f47d9a6b04c4057"
+}

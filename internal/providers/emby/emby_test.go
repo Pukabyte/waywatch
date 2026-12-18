@@ -286,7 +286,9 @@ func TestSessionsMapping(t *testing.T) {
 	if tc.Source != wantSrc {
 		t.Errorf("source:\n got %+v\nwant %+v", tc.Source, wantSrc)
 	}
-	wantOut := &providers.StreamInfo{Container: "ts", VideoCodec: "h264", AudioCodec: "aac", Width: 1920, Height: 1080, Bitrate: 8192000, AudioChannels: 2}
+	// TranscodingInfo.AudioChannels (6) repeats the source, not the output
+	// (verified on Emby 4.10.3), so a re-encoded output's channels are unknown.
+	wantOut := &providers.StreamInfo{Container: "ts", VideoCodec: "h264", AudioCodec: "aac", Width: 1920, Height: 1080, Bitrate: 8192000}
 	if !reflect.DeepEqual(tc.Output, wantOut) {
 		t.Errorf("output:\n got %+v\nwant %+v", tc.Output, wantOut)
 	}
@@ -339,6 +341,21 @@ func TestTranscodeSpeedAcrossObservations(t *testing.T) {
 		t.Fatal(err)
 	}
 	approx(t, "Speed", got[1].Transcode.Speed, 4.0)
+
+	// A second observation a few milliseconds later (a WebSocket push followed
+	// by the poll it triggers) repeats the speed instead of dropping it.
+	clock = clock.Add(5 * time.Millisecond)
+	ti["TranscodingPositionTicks"] = pos + 40*1e7 + 1e5
+	body, _ = json.Marshal(list)
+	got, _ = p.Sessions(context.Background())
+	approx(t, "Speed right after", got[1].Transcode.Speed, 4.0)
+
+	// The baseline stays at the older sample: 2 s later, 8 s more content.
+	clock = clock.Add(2 * time.Second)
+	ti["TranscodingPositionTicks"] = pos + 48*1e7
+	body, _ = json.Marshal(list)
+	got, _ = p.Sessions(context.Background())
+	approx(t, "Speed from older baseline", got[1].Transcode.Speed, 8.0/(2.005))
 
 	// A transcoder restart (start position moved) resets the baseline.
 	clock = clock.Add(10 * time.Second)
@@ -588,7 +605,7 @@ func TestCapabilities(t *testing.T) {
 	if caps[providers.CapTranscodeDetails].Note != "" || caps[providers.CapSessions].Note != "" {
 		t.Errorf("unexpected version notes on 4.10: %+v", caps[providers.CapTranscodeDetails])
 	}
-	if !strings.Contains(caps[providers.CapRealtimeEvents].Note, "unverified") {
+	if !strings.Contains(caps[providers.CapRealtimeEvents].Note, "4.10.3") || !strings.Contains(caps[providers.CapRealtimeEvents].Note, "polling remains the fallback") {
 		t.Errorf("realtime note = %q", caps[providers.CapRealtimeEvents].Note)
 	}
 	if !strings.Contains(caps[providers.CapHWAccelInfo].Note, "Premiere") {

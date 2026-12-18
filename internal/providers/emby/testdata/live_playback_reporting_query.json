@@ -1,0 +1,80 @@
+{
+  "colums": [
+    "rowid",
+    "DateCreated",
+    "UserId",
+    "ItemId",
+    "ItemType",
+    "ItemName",
+    "PlaybackMethod",
+    "ClientName",
+    "DeviceName",
+    "PlayDuration",
+    "PauseDuration",
+    "RemoteAddress",
+    "TranscodeReasons"
+  ],
+  "results": [
+    [
+      "1",
+      "2026-12-17 18:38:12.7713079",
+      "8222f7076386fdd93c34370eedcd7d21",
+      "10",
+      "Movie",
+      "Test Pattern",
+      "DirectPlay",
+      "Livecheck Player",
+      "Livecheck Device",
+      "4",
+      "3",
+      "127.0.0.1",
+      null
+    ],
+    [
+      "2",
+      "2026-12-17 18:38:18.922938",
+      "8222f7076386fdd93c34370eedcd7d21",
+      "9",
+      "Movie",
+      "Ten Bit Sky",
+      "Transcode (v:h264 a:aac)",
+      "Livecheck Player",
+      "Livecheck Device",
+      "1",
+      "0",
+      "127.0.0.1",
+      "ContainerBitrateExceedsLimit DirectPlayError"
+    ],
+    [
+      "3",
+      "2026-12-17 18:42:27.1771669",
+      "8222f7076386fdd93c34370eedcd7d21",
+      "10",
+      "Movie",
+      "Test Pattern",
+      "DirectPlay",
+      "Livecheck Player",
+      "Livecheck Device",
+      "12",
+      "12",
+      "127.0.0.1",
+      null
+    ],
+    [
+      "4",
+      "2026-12-17 18:42:41.492524",
+      "8222f7076386fdd93c34370eedcd7d21",
+      "9",
+      "Movie",
+      "Ten Bit Sky",
+      "Transcode (v:h264 a:aac)",
+      "Livecheck Player",
+      "Livecheck Device",
+      "1",
+      "0",
+      "127.0.0.1",
+      "ContainerBitrateExceedsLimit DirectPlayError"
+    ]
+  ],
+  "message": ""
+}

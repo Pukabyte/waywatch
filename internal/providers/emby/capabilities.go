@@ -52,8 +52,8 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 
 	caps := providers.Capabilities{
 		providers.CapSessions: native(sessionsNote),
-		providers.CapRealtimeEvents: native("WebSocket /embywebsocket with SessionsStart. SessionsStart on Emby 4.x and WebSocket " +
-			"access with a dashboard API key are unverified; realtime is only reported once the server pushes a session list, and polling remains the fallback."),
+		providers.CapRealtimeEvents: native("WebSocket /embywebsocket with SessionsStart (checked with a dashboard API key on Emby 4.10.3). " +
+			"Realtime is only reported once the server pushes a session list, and polling remains the fallback."),
 		providers.CapTranscodeDetails: native(transcodeNote),
 		providers.CapHWAccelInfo:      native(hwNote),
 		providers.CapTranscodeSpeed: native("Speed is measured from transcoder progress between observations (first observation has none). " +
@@ -62,7 +62,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		providers.CapStopPlayback:  native(""),
 		providers.CapSendMessage:   native("Only clients that support DisplayMessage show messages."),
 		providers.CapLibraries:     native(""),
-		providers.CapLibraryCounts: native("Counts non-folder items per library; the library ID used as ParentId is unverified, so a count may be missing."),
+		providers.CapLibraryCounts: native("Counts non-folder items per library."),
 		providers.CapRecentlyAdded: native(""),
 		providers.CapLibraryItems: native("Pages through each library's items (GET /Items). Whether file sizes are returned with an API key is unverified; " +
 			"items without a reported size are shown as unknown."),
@@ -72,8 +72,9 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 			"recorded only as suspected stalls."),
 	}
 
-	// Administrator access gates users, devices and scheduled tasks. Whether a
-	// dashboard API key passes admin checks is UNVERIFIED, hence the probe.
+	// Administrator access gates users, devices and scheduled tasks. A
+	// dashboard API key passed these checks on Emby 4.10.3; the probe stays
+	// because other versions and key types are not checked.
 	adminErr := p.client.Do(ctx, http.MethodGet, "/Users/Query", url.Values{"Limit": {"1"}}, nil, &userQuery{})
 	adminCaps := []providers.Capability{providers.CapUsers, providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks}
 	switch {

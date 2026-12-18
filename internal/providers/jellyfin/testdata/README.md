@@ -1,6 +1,8 @@
-# Jellyfin test fixtures: SYNTHESIZED, not captured
+# Jellyfin test fixtures
 
-Every JSON file here was **written by hand from the Jellyfin 12.4.0 OpenAPI schema and server source**. None was captured from a live server. All IDs, names, IPs, paths and tags are fake. See `docs/research/jellyfin-api.md` for the sources.
+The fixtures listed in the table below are **SYNTHESIZED**. They were written by hand from the Jellyfin 12.4.0 OpenAPI schema and server source, not captured from a live server. All IDs, names, IPs, paths and tags in them are fake. See `docs/research/jellyfin-api.md` for the sources.
+
+Files named `live_*.json` were **captured** from a Jellyfin 12.4.0 test server with a generated test library (see `docs/research/live-verification.md`). Host names, server IDs and addresses were replaced, and item and user IDs are those of the throwaway test server. They are used by `live_test.go`.
 
 Each DTO fixture was machine-checked against `jellyfin-openapi-stable.json` (12.4.0): property names, types, enum values, 32-hex "N" Guids and UTC date format.
 

@@ -11,9 +11,10 @@ explains how media reaches your viewers (direct play, remux or transcode, and
 why).
 
 > [!WARNING]
-> Waywatch is in early development (pre-alpha). The provider adapters have been
-> tested against fixtures built from each server's published API schema, **not
-> yet against live servers**. See [Status](#status).
+> Waywatch is in early development (pre-alpha). The Jellyfin and Emby adapters
+> have been checked against one version of each server on a local test
+> library; the Plex and Silo adapters only against fixtures built from their
+> published APIs. See [Status](#status).
 
 ## Highlights
 
@@ -116,7 +117,8 @@ arm64 with SHA-256 checksums. See [docs/development.md](docs/development.md).
 | Database, migrations, auth, roles, API tokens, audit log | Implemented, tested |
 | Session state machine and history | Implemented, tested |
 | Statistics API | Implemented, tested |
-| Jellyfin, Emby, Silo adapters | Implemented against schema-derived fixtures; **live verification pending** |
+| Jellyfin and Emby adapters ([live verification](docs/research/live-verification.md)) | Verified against Jellyfin 12.4.0 and Emby 4.10.3.0 on Windows with a local test library (sessions, transcodes, stop and message, realtime events, Playback Reporting import); other versions, hardware transcoding, reverse proxies and remote clients **untested** |
+| Silo adapter | Implemented against the published API and synthesized fixtures; **not yet tested against a live server** |
 | Plex adapter (sessions, stop with Plex Pass, libraries, artwork, realtime, view history; [docs/research/plex-api.md](docs/research/plex-api.md)) | Implemented from Plex's official API reference against synthesized fixtures; **not yet tested against a live server** |
 | People, labels and groups; enabling and disabling accounts on Jellyfin and Emby ([docs/users.md](docs/users.md)) | Implemented, tested; account enable/disable **not yet verified against live servers** |
 | Library item tracking and analytics, "new media added" notifications ([docs/library.md](docs/library.md)) | Implemented for Jellyfin, Emby, Plex and Silo, tested against synthesized fixtures and the e2e test server; **live behaviour unverified** |

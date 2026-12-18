@@ -210,8 +210,10 @@ type streams struct {
 
 // selectStreams picks the streams in play. PlayState.MediaSource (4.9+) is
 // the most reliable; otherwise the matching NowPlayingItem.MediaSources entry,
-// otherwise NowPlayingItem.MediaStreams. Whether /Sessions includes streams
-// on 4.8 is UNVERIFIED: when none are present, the source codecs stay empty.
+// otherwise NowPlayingItem.MediaStreams. Emby 4.10.3 sent no
+// PlayState.MediaSource and filled NowPlayingItem.MediaStreams. Whether 4.8
+// includes streams is UNVERIFIED: when none are present, the source codecs
+// stay empty.
 func selectStreams(s *sessionInfo) streams {
 	it := s.NowPlayingItem
 	st := streams{container: it.Container, bitrate: it.Bitrate, width: it.Width, height: it.Height}
@@ -448,18 +450,23 @@ func hasStep(ti *transcodingInfo, step string) bool {
 	return false
 }
 
-// mapOutput describes what the server delivers. Bitrate units are not stated
-// in the spec (presumably bits/s, UNVERIFIED). HDR: tone mapping means SDR
-// output; a copied video stream keeps the source range; otherwise unknown.
+// mapOutput describes what the server delivers. Bitrate is in bits/s (a
+// 1.5 Mbit/s limit was reported as 1500000 by Emby 4.10.3). HDR: tone mapping
+// means SDR output; a copied video stream keeps the source range; otherwise
+// unknown.
+//
+// TranscodingInfo.AudioChannels is not the output channel count: Emby 4.10.3
+// reported 6 while its ffmpeg command downmixed the AC-3 5.1 source to stereo
+// AAC (-ac 2). It is therefore ignored, and the output channel count is only
+// known when audio is copied (then it equals the source).
 func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamInfo {
 	o := &providers.StreamInfo{
-		Container:     ti.Container,
-		VideoCodec:    ti.VideoCodec,
-		AudioCodec:    ti.AudioCodec,
-		Width:         ti.Width,
-		Height:        ti.Height,
-		Bitrate:       ti.Bitrate,
-		AudioChannels: ti.AudioChannels,
+		Container:  ti.Container,
+		VideoCodec: ti.VideoCodec,
+		AudioCodec: ti.AudioCodec,
+		Width:      ti.Width,
+		Height:     ti.Height,
+		Bitrate:    ti.Bitrate,
 	}
 	switch {
 	case hasStep(ti, "ToneMapping"):
@@ -477,9 +484,7 @@ func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamI
 		if o.AudioCodec == "" {
 			o.AudioCodec = src.AudioCodec
 		}
-		if o.AudioChannels == 0 {
-			o.AudioChannels = src.AudioChannels
-		}
+		o.AudioChannels = src.AudioChannels
 	}
 	return o
 }
@@ -489,6 +494,7 @@ func mapOutput(ti *transcodingInfo, src providers.StreamInfo) *providers.StreamI
 type speedSample struct {
 	pos, start float64
 	at         time.Time
+	speed      *float64 // last computed speed, repeated for observations under a second apart
 }
 
 func speedKey(s *sessionInfo) string {
@@ -503,8 +509,12 @@ func speedKey(s *sessionInfo) string {
 // realtime). This is used instead of Framerate / source fps because Emby's
 // Framerate semantics are unverified. It is nil on the first observation,
 // after a transcoder restart (start position changed or position moved
-// back), when less than a second has passed, or when the position did not
-// move (finished or throttled: no rate information).
+// back), or when the position did not move (finished or throttled: no rate
+// information). An observation less than a second after the stored sample
+// repeats the last computed speed. Against Emby 4.10.3 each WebSocket
+// session push is mapped and then wakes the tracker's poll a few milliseconds
+// later; without this the poll result, which the tracker keeps, never had a
+// speed.
 func (p *Provider) observeSpeed(s *sessionInfo, ti *transcodingInfo, now time.Time) *float64 {
 	if ti.TranscodingPositionTicks == nil {
 		return nil
@@ -523,13 +533,21 @@ func (p *Provider) observeSpeed(s *sessionInfo, ti *transcodingInfo, now time.Ti
 	}
 	dt := now.Sub(prev.at)
 	if dt < time.Second {
-		return nil // keep the older sample as a longer baseline
+		// Keep the older sample as a longer baseline.
+		if prev.speed == nil {
+			return nil
+		}
+		v := *prev.speed
+		return &v
 	}
-	p.speed[key] = cur
 	dpos := cur.pos - prev.pos
 	if dpos <= 0 {
+		p.speed[key] = cur
 		return nil
 	}
 	v := (dpos / 1e7) / dt.Seconds()
-	return &v
+	cur.speed = &v
+	p.speed[key] = cur
+	out := v
+	return &out
 }

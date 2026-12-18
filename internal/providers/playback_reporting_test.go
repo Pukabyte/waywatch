@@ -1,6 +1,8 @@
 package providers
 
 import (
+	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -83,4 +85,60 @@ func FuzzPlaybackReportingRow(f *testing.F) {
 			}
 		}
 	})
+}
+
+// lockedMessage is the plugin's message for a query that hit its write lock,
+// as Jellyfin's Playback Reporting 19.0.0.0 returned it on Jellyfin 12.4
+// (stack trace shortened).
+const lockedMessage = "Error Running Query</br>database is locked<pre>SQLitePCL.pretty.SQLiteException: database is locked\n   at SQLitePCL.pretty.SQLiteException.Throw(...)</pre>"
+
+func TestReadPlaybackReportingRetriesLockedDatabase(t *testing.T) {
+	old := prBusyRetries
+	prBusyRetries = []time.Duration{time.Millisecond, time.Millisecond}
+	t.Cleanup(func() { prBusyRetries = old })
+
+	cols := []string{"rowid", "DateCreated", "UserId", "ItemId", "ItemType", "ItemName", "PlaybackMethod", "ClientName", "DeviceName", "PlayDuration"}
+	row := []string{"1", "2026-12-17 18:39:06.442372", "u1", "i1", "Movie", "Test Pattern (2024)", "DirectPlay", "Livecheck Player", "Livecheck Device", "34"}
+	calls := 0
+	q := func(_ context.Context, _ string) ([]string, [][]string, string, error) {
+		calls++
+		if calls == 1 {
+			return nil, nil, lockedMessage, nil
+		}
+		return cols, [][]string{row}, "", nil
+	}
+	var got []HistoricalPlay
+	err := ReadPlaybackReporting(context.Background(), q, PRJellyfin, "src", HistoryImportOptions{}, nil, func(h HistoricalPlay) error {
+		got = append(got, h)
+		return nil
+	})
+	if err != nil || len(got) != 1 || calls != 2 {
+		t.Fatalf("err=%v plays=%d calls=%d, want one play after one retry", err, len(got), calls)
+	}
+
+	// A lock that never clears fails as a server error, with the plugin's
+	// message but not its stack trace.
+	calls = 0
+	locked := func(_ context.Context, _ string) ([]string, [][]string, string, error) {
+		calls++
+		return nil, nil, lockedMessage, nil
+	}
+	err = ReadPlaybackReporting(context.Background(), locked, PRJellyfin, "src", HistoryImportOptions{}, nil, func(HistoricalPlay) error { return nil })
+	if KindOf(err) != ErrServer || calls != 3 {
+		t.Fatalf("err=%v calls=%d, want server_error after 3 attempts", err, calls)
+	}
+	if !strings.Contains(err.Error(), "database is locked") || strings.Contains(err.Error(), "SQLitePCL") {
+		t.Errorf("error text = %q", err.Error())
+	}
+
+	// Other plugin errors are not retried.
+	calls = 0
+	bad := func(_ context.Context, _ string) ([]string, [][]string, string, error) {
+		calls++
+		return nil, nil, "Error Running Query</br>no such table: PlaybackActivity", nil
+	}
+	err = ReadPlaybackReporting(context.Background(), bad, PRJellyfin, "src", HistoryImportOptions{}, nil, func(HistoricalPlay) error { return nil })
+	if KindOf(err) != ErrProtocol || calls != 1 {
+		t.Fatalf("err=%v calls=%d, want one protocol error", err, calls)
+	}
 }

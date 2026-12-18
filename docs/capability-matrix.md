@@ -7,12 +7,20 @@ as unavailable with a reason. The **Servers** page shows the live result for
 each server, and that result outranks this document.
 
 This table summarizes what the adapters in `internal/providers/{jellyfin,emby,plex,silo}`
-report. It reflects the code, not tests against live servers.
+report.
 
-> [!warning] Unverified
-> No adapter has been tested against a live server yet. The adapters are built
-> from the published API documentation and source code (see `docs/research/`),
-> and they are tested against recorded or synthesized fixtures.
+> [!note] Verification
+> The Jellyfin and Emby adapters were verified against **Jellyfin 12.4.0** and
+> **Emby 4.10.3.0** on Windows with a local test library. The run covered
+> sessions, transcodes, commands, events and the Playback Reporting import.
+> See [research/live-verification.md](research/live-verification.md) for what
+> was and was not covered. Other versions and setups (hardware transcoding,
+> reverse proxies, remote clients) are untested.
+>
+> The **Plex** and **Silo** adapters have not been tested against a live
+> server. They are built from the published API documentation (and, for Silo,
+> its source code; see `docs/research/`) and tested against synthesized
+> fixtures.
 
 Legend: **Yes** = native support, used by Waywatch. **Plugin** = needs a server
 plugin. **Scope** = depends on the API key's scope or admin rights (detected).
@@ -22,7 +30,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Capability | Jellyfin (10.11+) | Emby (4.8.0.80+) | Plex (PMS 1.43.6+ reference) | Silo (`/api/v2`) |
 |---|---|---|---|---|
 | Live sessions | Yes | Yes | Scope: owner's token | Scope: `admin:monitor:read` |
-| Realtime events | Version: 10.11+ (WebSocket) | Yes (WebSocket; API-key access unverified, polling is the fallback) | Yes (WebSocket wakes the poller; message format community-documented; off when the server disables its event stream) | Scope; lifecycle events only, positions are still polled |
+| Realtime events | Version: 10.11+ (WebSocket) | Yes (WebSocket with an API key; polling until the first session push) | Yes (WebSocket wakes the poller; message format community-documented; off when the server disables its event stream) | Scope; lifecycle events only, positions are still polled |
 | Transcode details | Yes | Yes (HDR type and CPU need 4.8.0.80+) | Yes (per-stream decisions; no transcode reasons) | Yes (no dynamic range on live sessions) |
 | Hardware acceleration info | Yes (configured accelerator) | Yes | Yes (engine names from community-documented fields) | Version: when the build reports it |
 | Transcode speed | Yes (encoder fps ÷ source fps) | Yes (measured from transcoder progress) | Yes (reported by Plex; community-documented field) | No |
@@ -35,7 +43,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Client buffering state | No | No | No (Plex's `buffering` player state is treated as playing) | No |
 | User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No (managed on plex.tv) | No: no documented endpoint |
 | Server device registry | Not yet | Not yet | No documented endpoint | Not yet |
-| Recently added | Yes (scheduled reports) | Yes (scheduled reports; `/Items` without a user ID unverified) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
+| Recently added | Yes (scheduled reports) | Yes (scheduled reports) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
 | Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library; sizes and API-key access unverified) | Yes (section listings; HDR and external ids only when Plex includes them, unverified) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
 | Scheduled tasks | Not yet | Not yet | Not yet | Not yet |
 | History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Yes (views only; full history from Tautulli; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |

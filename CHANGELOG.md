@@ -58,6 +58,7 @@ All notable changes are documented here. The project follows
 - Temperature, swap, network throughput, network error, container CPU and container memory alerts as notification triggers and rule conditions, and an optional re-arm margin (`hysteresis`) on host resource triggers.
 - Cooldowns, deduplication, hold timers, pending escalations and alert episodes survive restarts; agent and probe changes that happen while Waywatch is stopped are notified after it starts.
 - API reference page with search, permission filtering and "Try it" (GET by default; other methods behind a switch and a confirmation). The OpenAPI document now describes parameters, request and response schemas and access, generated from the handlers.
+- `scripts/livecheck`, a harness that checks an adapter against a real server; first run against Jellyfin 12.4.0 and Emby 4.10.3.0 (see `docs/research/live-verification.md`).
 - CI runs vet and tests on Windows and macOS; a release dry-run workflow builds every binary, checksum and image without publishing; an agent container smoke test runs the server and agent images end to end on Linux.
 
 ### Security
@@ -74,6 +75,10 @@ An internal audit is written up in [docs/security-audit.md](docs/security-audit.
 - Agent enrollment is now written to the audit log.
 
 ### Fixed
+- History import from Playback Reporting no longer fails when the plugin's database is briefly locked (found against a live Jellyfin server).
+- Jellyfin sessions show one container name instead of the demuxer list.
+- Emby transcodes no longer report the source's audio channel count as the output's.
+- Emby transcode speed is shown while the WebSocket connection is active.
 - The server API key could appear in JSON structured logs.
 - A server that was offline across a restart produced a second offline notification.
 - An import cancelled just as its analysis started was marked failed instead of cancelled.

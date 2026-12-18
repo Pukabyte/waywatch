@@ -40,7 +40,8 @@ skipped content.
 ### Timestamped position reports
 
 Some servers (Silo) timestamp each position report and may return the same
-report on several polls. Waywatch never extrapolates a position between reports.
+report on several polls. Waywatch never extrapolates a position between reports
+(Jellyfin and Emby do so themselves; see [Suspected stalls](#suspected-stalls)).
 A poll that repeats the previous report (same timestamp, same state) carries no
 new position information, so nothing is counted for it and it cannot trigger a
 suspected stall. The next fresh report is measured against the time of the last
@@ -76,6 +77,13 @@ If the server reports a session as *playing* but its position does not advance
 for two consecutive observations, Waywatch records a `stall_suspected` event.
 This is **not** confirmed buffering: server-side state alone cannot prove what
 the client experienced.
+
+Jellyfin (checked on 12.4.0) and Emby (checked on 4.10.3.0) advance a playing
+session's position themselves between client progress reports. So a client
+that freezes, or stops reporting, can keep looking as if it is playing, and
+no stall is suspected. A suspected stall appears only when the server's own
+position stops moving. See
+[research/live-verification.md](research/live-verification.md).
 
 ## Bandwidth
 

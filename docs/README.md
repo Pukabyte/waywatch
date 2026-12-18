@@ -53,6 +53,7 @@
 ## Research
 
 Background research the adapters and importers are built on:
+[live verification against Jellyfin and Emby](research/live-verification.md),
 [Jellyfin API](research/jellyfin-api.md), [Emby API](research/emby-api.md),
 [Plex API](research/plex-api.md), [Silo API](research/silo-api.md),
 [library item listings](research/library-items.md),
@@ -66,7 +67,10 @@ Background research the adapters and importers are built on:
 [Security policy](../SECURITY.md) · [Contributing](../CONTRIBUTING.md) ·
 [License](../LICENSE.md)
 
-The adapters, integrations and notification delivery to external services
-are implemented from published documentation and tested against local
-fixtures and test servers; they have not yet been verified against live
-services. The pages above say so where it matters.
+The Jellyfin and Emby adapters were verified against Jellyfin 12.4.0 and
+Emby 4.10.3.0 on Windows with a local test library
+([live verification](research/live-verification.md)). The Silo adapter,
+integrations and notification delivery to external services are implemented
+from published documentation and tested against local fixtures and test
+servers, but have not been verified against live services. The pages above
+say so where it matters.
