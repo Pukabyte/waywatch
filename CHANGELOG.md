@@ -5,6 +5,8 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.6] - 2026-12-20
+
 ### Added
 
 - Clicking a stream in the overview's "Playing now" widget opens Live Activity scrolled to that stream with its details shown.
