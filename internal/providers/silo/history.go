@@ -136,10 +136,10 @@ func (e historyEntry) play() (providers.HistoricalPlay, error) {
 		Source:        historySource,
 		UserID:        e.UserID,
 		UserName:      e.Username,
-		Client:        str(e.ClientName),
+		Client:        display(str(e.ClientName)),
 		ClientVersion: str(e.ClientVersion),
 		DeviceID:      str(e.DeviceID),
-		DeviceName:    str(e.DevicePlatform), // Silo reports a platform, not a device name
+		DeviceName:    display(str(e.DevicePlatform)), // Silo reports a platform, not a device name
 		RemoteAddress: str(e.ClientIP),
 		Method:        mapMethod(e.PlayMethod),
 		StartedAt:     e.StartedAt,

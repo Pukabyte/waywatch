@@ -18,29 +18,32 @@
 	};
 </script>
 
-{#if items.length === 0}
-	<p class="py-4 text-center text-sm text-subtle">Playback events appear here as they happen.</p>
-{:else}
-	<ol class="divide-y divide-line">
-		{#each items as e (e.id)}
-			{@const m = meta[e.topic]}
-			<li class="flex items-start gap-2.5 py-2 text-sm">
-				<Icon name={m.icon} size={14} class="mt-0.5 {m.cls}" />
-				<div class="min-w-0 flex-1">
-					<p class="truncate text-fg">
-						<span class="font-medium">{e.play.user_name || 'Someone'}</span>
-						<span class="text-muted">{m.verb}</span>
-						{e.play.series_title ? `${e.play.series_title} · ${e.play.title}` : e.play.title}
-					</p>
-					<p class="text-xs text-subtle">
-						<span class="num">{relativeTime(e.at, clock.now)}</span> · {e.play.server_name}
-						{#if e.topic === 'play.stopped'}
-							· watched <span class="num">{formatDuration(e.play.watched_ms)}</span>
-							· <a class="link" href={resolve('history') + `?play=${e.play.play_id}`}>details</a>
-						{/if}
-					</p>
-				</div>
-			</li>
-		{/each}
-	</ol>
-{/if}
+<!-- A fixed height, so new events never push the page around. -->
+<div class="h-96 overflow-y-auto" role="region" aria-label="Event list" tabindex="-1">
+	{#if items.length === 0}
+		<p class="py-4 text-center text-sm text-subtle">Playback events appear here as they happen.</p>
+	{:else}
+		<ol class="divide-y divide-line">
+			{#each items as e (e.id)}
+				{@const m = meta[e.topic]}
+				<li class="flex items-start gap-2.5 py-2 text-sm">
+					<Icon name={m.icon} size={14} class="mt-0.5 {m.cls}" />
+					<div class="min-w-0 flex-1">
+						<p class="truncate text-fg">
+							<span class="font-medium">{e.play.user_name || 'Someone'}</span>
+							<span class="text-muted">{m.verb}</span>
+							{e.play.series_title ? `${e.play.series_title} · ${e.play.title}` : e.play.title}
+						</p>
+						<p class="truncate text-xs text-subtle">
+							<span class="num">{relativeTime(e.at, clock.now)}</span> · {e.play.server_name}
+							{#if e.topic === 'play.stopped'}
+								· watched <span class="num">{formatDuration(e.play.watched_ms)}</span>
+								· <a class="link" href={resolve('history') + `?play=${e.play.play_id}`}>details</a>
+							{/if}
+						</p>
+					</div>
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</div>

@@ -38,12 +38,13 @@ func init() {
 
 // Provider talks to one Silo server.
 type Provider struct {
-	cfg  providers.Config
-	c    *httpx.Client
-	pub  *httpx.Client // same server, no credentials
-	now  func() time.Time
-	seqM sync.Mutex
-	seq  map[string]int64 // last command sequence sent, per session
+	cfg     providers.Config
+	c       *httpx.Client
+	pub     *httpx.Client // same server, no credentials
+	now     func() time.Time
+	seqM    sync.Mutex
+	seq     map[string]int64 // last command sequence sent, per session
+	posters posterCache
 }
 
 var (
@@ -56,6 +57,7 @@ var (
 	_ providers.LibraryItemLister   = (*Provider)(nil)
 	_ providers.ScheduledTaskLister = (*Provider)(nil)
 	_ providers.EventStreamer       = (*Provider)(nil)
+	_ providers.ImageFetcher        = (*Provider)(nil)
 )
 
 // New builds a Silo provider.

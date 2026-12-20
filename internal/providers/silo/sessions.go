@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -40,8 +41,8 @@ func mapSession(s playbackSession) providers.Session {
 		UserID:        s.UserID,
 		UserName:      s.Username,
 		DeviceID:      s.DeviceID,
-		DeviceName:    firstNonEmpty(s.DevicePlatform, s.ClientLabel, s.ClientName),
-		Client:        firstNonEmpty(s.ClientName, s.ClientLabel),
+		DeviceName:    display(firstNonEmpty(s.DevicePlatform, s.ClientLabel, s.ClientName)),
+		Client:        display(firstNonEmpty(s.ClientName, s.ClientLabel)),
 		ClientVersion: s.ClientVersion,
 		RemoteAddress: s.ClientIP,
 		IsRemote:      isRemote(s.StreamLocation, s.ClientIP),
@@ -277,6 +278,19 @@ func heightOf(res string) int {
 		return 0
 	}
 	return n
+}
+
+// display decodes percent-escapes some clients leave in their names
+// ("Plezy%20Linux" becomes "Plezy Linux"). Text that is not valid escaping is
+// returned unchanged.
+func display(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	if d, err := url.PathUnescape(s); err == nil {
+		return d
+	}
+	return s
 }
 
 func firstNonEmpty(vals ...string) string {

@@ -175,7 +175,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		"Imports finished plays from /api/v2/admin/playback-history. The importer follows Silo's source and OpenAPI contract; it is unverified against a live server.",
 		needMonitor)
 
-	caps[providers.CapImages] = unavailable("Silo serves artwork only through signed, expiring URLs (possibly on object storage) rather than by item ID with the API key; not supported yet.")
+	caps[providers.CapImages] = providers.CapabilityStatus{Support: providers.SupportNative, Note: "Primary artwork only, from the signed poster URLs in Silo's catalog. Unverified against a live server."}
 	caps[providers.CapActivityLog] = unavailable("Silo's audit log needs an unscoped administrator key and is not read by Waywatch yet.")
 	caps[providers.CapUserManagement] = unavailable("Silo's published API documents reading accounts (/api/v2/admin/users) but no endpoint to enable or disable one, so Waywatch cannot do it.")
 

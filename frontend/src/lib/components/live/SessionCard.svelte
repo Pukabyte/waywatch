@@ -17,6 +17,7 @@
 		resolutionLabel,
 		toMs
 	} from '../../format.ts';
+	import { neverShrink } from '../../never-shrink.ts';
 	import type { LiveSession, StreamInfo } from '../../types.ts';
 	import Icon from '../Icon.svelte';
 	import MethodBadge from '../MethodBadge.svelte';
@@ -60,6 +61,7 @@
 
 <article
 	class="card flex flex-col overflow-hidden"
+	use:neverShrink={!expanded}
 	aria-labelledby="{id}-t"
 >
 	<div class="flex gap-3 p-pad">
@@ -76,12 +78,21 @@
 					<h3 id="{id}-t" class="truncate font-semibold text-fg" title={titles.primary}>{titles.primary}</h3>
 					{#if titles.secondary}<p class="truncate text-sm text-muted" title={titles.secondary}>{titles.secondary}</p>{/if}
 				</div>
+					{#if s.stall_suspected}
+					<span
+						class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warn"
+						title="Position has not advanced while playing. Not confirmed by the client."
+					>
+						<Icon name="alert" size={12} />Stall suspected
+					</span>
+				{:else}
 				<span
-					class="inline-flex shrink-0 items-center gap-1 text-xs font-medium {s.state === 'playing' ? 'text-ok' : s.state === 'paused' ? 'text-warn' : 'text-subtle'}"
-				>
-					<Icon name={s.state === 'paused' ? 'pause' : 'play'} size={12} />
-					{s.state === 'playing' ? 'Playing' : s.state === 'paused' ? 'Paused' : 'Unknown'}
-				</span>
+						class="inline-flex shrink-0 items-center gap-1 text-xs font-medium {s.state === 'playing' ? 'text-ok' : s.state === 'paused' ? 'text-warn' : 'text-subtle'}"
+					>
+						<Icon name={s.state === 'paused' ? 'pause' : 'play'} size={12} />
+						{s.state === 'playing' ? 'Playing' : s.state === 'paused' ? 'Paused' : 'Unknown'}
+					</span>
+				{/if}
 			</div>
 
 			<p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
@@ -170,12 +181,6 @@
 		{#if reasons.length}
 			<p class="text-muted"><span class="text-subtle">Transcode reasons</span> {reasons.map(humanize).join(', ')}</p>
 		{/if}
-		{#if s.stall_suspected}
-			<p class="flex items-start gap-1.5 rounded border border-warn/30 bg-warn-soft px-2 py-1 text-fg">
-				<Icon name="alert" size={13} class="mt-px text-warn" />
-				<span><span class="font-medium">Stall suspected</span> — position has not advanced while playing. Not confirmed by the client.</span>
-			</p>
-		{/if}
 	</div>
 
 	<div class="min-h-3 flex-1"></div>
@@ -243,6 +248,7 @@
 				<section>
 					<h4 class="eyebrow mb-2">Session</h4>
 					<dl class="kv text-xs">
+						{#if s.stall_suspected}<dt>Stall suspected</dt><dd>Position has not advanced while playing. Not confirmed by the client.</dd>{/if}
 						{#if tc}
 							<dt>Decisions</dt>
 							<dd>Video {tc.video_decision || '—'}, audio {tc.audio_decision || '—'}</dd>

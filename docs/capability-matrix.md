@@ -46,7 +46,7 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Send message | Yes (clients with DisplayMessage) | Yes (clients with DisplayMessage) | No | Scope: `admin:sessions:control` |
 | Users | Yes | Scope: admin key | No (users are recorded from sessions) | Scope: `admin:monitor:read` |
 | Libraries and item counts | Yes | Yes | Yes | Libraries need an unscoped admin key; no counts |
-| Artwork | Yes | Yes | Yes (artwork stored on the server) | No (signed, expiring URLs only) |
+| Artwork | Yes | Yes | Yes (artwork stored on the server) | Posters only, from the signed URLs in the catalog (unverified live) |
 | Client buffering state | No | No | No (Plex's `buffering` player state is treated as playing) | No |
 | User enable/disable | Yes (not administrators; [users.md](users.md#enabling-and-disabling-accounts-on-the-server)) | Scope: admin key (not administrators) | No (managed on plex.tv) | No: no documented endpoint |
 | Server device registry | Not yet | Not yet | No documented endpoint | Not yet |

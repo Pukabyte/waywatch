@@ -219,3 +219,11 @@ func TestJellyfinProtocolSubtitleUnknown(t *testing.T) {
 		t.Errorf("SubtitleBurnIn = %v, want unknown", *s.SubtitleBurnIn)
 	}
 }
+
+func TestDisplayDecodesEscapedClientNames(t *testing.T) {
+	for in, want := range map[string]string{"Plezy%20Linux": "Plezy Linux", "Plain": "Plain", "100%": "100%", "50% off": "50% off"} {
+		if got := display(in); got != want {
+			t.Errorf("display(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

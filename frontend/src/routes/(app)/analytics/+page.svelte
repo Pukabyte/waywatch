@@ -124,6 +124,7 @@
 		'hour_of_day',
 		'day_of_week',
 		'method',
+		'server',
 		'user',
 		'client',
 		'source_resolution',
@@ -306,6 +307,7 @@
 	const plainName = (it: BreakdownItem) => humanize(it.label || it.key) || 'Unknown';
 
 	const methodOption = $derived(hbar('method', methodName, methodColor));
+	const serverOption = $derived(hbar('server'));
 	const userOption = $derived(hbar('user'));
 	const clientOption = $derived(hbar('client'));
 	const srcResOption = $derived(hbar('source_resolution'));
@@ -471,6 +473,20 @@
 		onretry={() => loadDim('method')}
 		height={180}
 	/>
+	{#if !scope.serverId}
+		<ChartCard
+			title="Servers"
+			note="Plays per media server. Watch time is in the table view."
+			option={serverOption}
+			label={summaryText('server', 'Bar chart of plays by media server')}
+			loading={bd.server.loading}
+			error={bd.server.error}
+			empty={!bd.server.loading && items('server').length === 0}
+			table={table('server', label, 'Server')}
+			onretry={() => loadDim('server')}
+			height={180}
+		/>
+	{/if}
 	<ChartCard
 		title="Top users"
 		note="Plays per media server user. Watch time is in the table view."

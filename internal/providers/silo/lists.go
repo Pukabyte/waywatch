@@ -56,8 +56,8 @@ func (p *Provider) Devices(ctx context.Context) ([]providers.Device, error) {
 		for _, d := range col.Items {
 			dev := providers.Device{
 				ID:           d.DeviceID,
-				Name:         firstNonEmpty(d.DeviceName, d.DevicePlatform, d.DeviceID),
-				Client:       d.DevicePlatform,
+				Name:         display(firstNonEmpty(d.DeviceName, d.DevicePlatform, d.DeviceID)),
+				Client:       display(d.DevicePlatform),
 				LastUserID:   d.UserID,
 				LastUserName: d.Username,
 			}

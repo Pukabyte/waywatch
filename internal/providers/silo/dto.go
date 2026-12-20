@@ -164,6 +164,7 @@ type catalogItem struct {
 	SeriesTitle   string    `json:"series_title,omitempty"`
 	SeasonNumber  *int      `json:"season_number,omitempty"`
 	EpisodeNumber *int      `json:"episode_number,omitempty"`
+	PosterURL     string    `json:"poster_url,omitempty"`
 }
 
 type catalogCollection struct {

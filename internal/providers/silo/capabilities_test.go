@@ -26,7 +26,7 @@ func TestDetectCapabilitiesUnscopedKey(t *testing.T) {
 		}
 	}
 	unavailable := []providers.Capability{
-		providers.CapTranscodeSpeed, providers.CapClientBuffering, providers.CapImages, providers.CapLibraryCounts,
+		providers.CapTranscodeSpeed, providers.CapClientBuffering, providers.CapLibraryCounts,
 		providers.CapUserManagement, providers.CapActivityLog,
 	}
 	for _, c := range unavailable {
