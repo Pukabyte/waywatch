@@ -5,6 +5,14 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- Clicking a stream in the overview's "Playing now" widget opens Live Activity scrolled to that stream with its details shown.
+
+### Fixed
+
+- Silo client names joined with plus signs, such as `Jellyfin+for+Android+TV`, are decoded.
+
 ## [0.1.0-beta.5] - 2026-12-20
 
 ### Added

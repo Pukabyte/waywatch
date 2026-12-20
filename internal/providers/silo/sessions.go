@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -280,18 +281,23 @@ func heightOf(res string) int {
 	return n
 }
 
-// display decodes percent-escapes some clients leave in their names
-// ("Plezy%20Linux" becomes "Plezy Linux"). Text that is not valid escaping is
-// returned unchanged.
+// display decodes escaping some clients leave in their names: percent
+// escapes ("Plezy%20Linux") and form-style plus signs ("Jellyfin+for+TV").
+// Ordinary text, including "C++" and "50% off", is returned unchanged.
 func display(s string) string {
-	if !strings.Contains(s, "%") {
+	if strings.ContainsAny(s, " \t") {
 		return s
 	}
-	if d, err := url.PathUnescape(s); err == nil {
+	if !strings.Contains(s, "%") && !plusJoined.MatchString(s) {
+		return s
+	}
+	if d, err := url.QueryUnescape(s); err == nil {
 		return d
 	}
 	return s
 }
+
+var plusJoined = regexp.MustCompile(`[A-Za-z0-9]\+[A-Za-z0-9]`)
 
 func firstNonEmpty(vals ...string) string {
 	for _, v := range vals {

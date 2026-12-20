@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { clock } from '../../clock.svelte.ts';
 	import { livePosition, sessionBitrate } from '../../live.svelte.ts';
@@ -26,15 +27,21 @@
 
 	interface Props {
 		session: LiveSession;
+		/** Opened from a link: scroll here, show the details and highlight it. */
+		focused?: boolean;
 		observedAt: number | null;
 		canMessage?: boolean;
 		canStop?: boolean;
 		onmessage?: (s: LiveSession) => void;
 		onstop?: (s: LiveSession) => void;
 	}
-	let { session: s, observedAt, canMessage = false, canStop = false, onmessage, onstop }: Props = $props();
+	let { session: s, focused = false, observedAt, canMessage = false, canStop = false, onmessage, onstop }: Props = $props();
 
-	let expanded = $state(false);
+	let expanded = $state(untrack(() => focused));
+	let el: HTMLElement;
+	onMount(() => {
+		if (focused) el.scrollIntoView({ block: 'center' });
+	});
 	const id = $derived(`sess-${s.server_id}-${s.id}`.replace(/[^\w-]/g, '_'));
 	const titles = $derived(itemTitles(s.item));
 	const pos = $derived(livePosition(s, observedAt, clock.now));
@@ -60,7 +67,8 @@
 </script>
 
 <article
-	class="card flex flex-col overflow-hidden"
+	bind:this={el}
+	class="card flex flex-col overflow-hidden {focused ? 'ring-2 ring-accent' : ''}"
 	use:neverShrink={!expanded}
 	aria-labelledby="{id}-t"
 >

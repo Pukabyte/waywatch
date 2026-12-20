@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { live, sessionBitrate } from '#lib/live.svelte.ts';
 	import { directory, scope } from '#lib/directory.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
@@ -29,6 +30,7 @@
 				(!method || s.method === method)
 		)
 	);
+	const focusKey = $derived(page.url.searchParams.get('session'));
 	const providers = $derived([...new Set(live.servers.map((s) => s.provider))]);
 	const observed = (sid: number) => toMs(live.snapshots[sid]?.observed_at);
 	const bandwidth = $derived(all.reduce((n, s) => n + sessionBitrate(s), 0));
@@ -119,6 +121,7 @@
 					{#each sessions as s (`${s.server_id}:${s.id}`)}
 						<SessionCard
 							session={s}
+							focused={focusKey === `${s.server_id}:${s.id}`}
 							observedAt={observed(s.server_id)}
 							canMessage={can('streams.message') && hasCap(caps(s.server_id), 'send_message')}
 							canStop={can('streams.terminate') && hasCap(caps(s.server_id), 'stop_playback')}

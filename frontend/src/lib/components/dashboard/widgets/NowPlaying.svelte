@@ -40,10 +40,16 @@
 				{@const t = itemTitles(x.item)}
 				{@const pos = livePosition(x, toMs(live.snapshots[x.server_id]?.observed_at), clock.now)}
 				{@const pct = progressPct(pos, x.item.duration_ms)}
-				<li class="flex items-center gap-3 px-pad py-row">
+				<li class="relative flex items-center gap-3 px-pad py-row hover:bg-raised/50">
 					<Poster serverId={x.server_id} itemId={x.item.image_item_id || x.item.id} type={x.item.type} width={80} class="aspect-[2/3] w-8 shrink-0 rounded" />
 					<div class="min-w-0 flex-1">
-						<p class="truncate text-sm font-medium text-fg">{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</p>
+						<p class="truncate text-sm font-medium text-fg">
+							<a
+								class="after:absolute after:inset-0 hover:underline"
+								href={resolve('activity') + '?session=' + encodeURIComponent(`${x.server_id}:${x.id}`)}
+								title="Show this stream's details"
+							>{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</a>
+						</p>
 						<p class="truncate text-xs text-muted">{x.user_name} · {x.client} · {x.server_name}</p>
 						<div class="mt-1 h-1 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 							{#if pct !== null}<div class="h-full {x.state === 'paused' ? 'bg-subtle' : 'bg-accent'}" style="width: {pct}%"></div>{/if}

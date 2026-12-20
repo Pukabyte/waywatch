@@ -221,7 +221,7 @@ func TestJellyfinProtocolSubtitleUnknown(t *testing.T) {
 }
 
 func TestDisplayDecodesEscapedClientNames(t *testing.T) {
-	for in, want := range map[string]string{"Plezy%20Linux": "Plezy Linux", "Plain": "Plain", "100%": "100%", "50% off": "50% off"} {
+	for in, want := range map[string]string{"Plezy%20Linux": "Plezy Linux", "Plain": "Plain", "100%": "100%", "50% off": "50% off", "Jellyfin+for+Android+TV": "Jellyfin for Android TV", "C++": "C++"} {
 		if got := display(in); got != want {
 			t.Errorf("display(%q) = %q, want %q", in, got, want)
 		}
