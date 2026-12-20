@@ -133,10 +133,18 @@ func (t *Tracker) Provider(serverID int64) (providers.Provider, error) {
 	t.mu.RLock()
 	w := t.workers[serverID]
 	t.mu.RUnlock()
-	if w == nil || w.prov == nil {
+	if w == nil {
 		return nil, errors.New("server is not connected")
 	}
-	return w.prov, nil
+	// The worker sets its provider from its own goroutine, after it is
+	// registered, so read it under provMu.
+	w.provMu.RLock()
+	prov := w.prov
+	w.provMu.RUnlock()
+	if prov == nil {
+		return nil, errors.New("server is not connected")
+	}
+	return prov, nil
 }
 
 // Acquire takes one of the slots that bound simultaneous provider requests
@@ -182,7 +190,8 @@ type worker struct {
 	wake   chan struct{}
 
 	srv      *servers.Server
-	prov     providers.Provider
+	prov     providers.Provider // written once by run; other goroutines read it under provMu
+	provMu   sync.RWMutex
 	machine  *Machine
 	realtime bool
 	failures int
@@ -211,7 +220,9 @@ func (w *worker) run(ctx context.Context) {
 		log.Error("cannot create provider", "err", err)
 		return
 	}
+	w.provMu.Lock()
 	w.prov = prov
+	w.provMu.Unlock()
 	w.machine = NewMachine(w.id, w.t.cfg)
 	if active, err := w.t.store.LoadActive(ctx, w.id); err != nil {
 		log.Error("cannot restore active plays", "err", err)
