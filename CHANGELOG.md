@@ -5,6 +5,8 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.8] - 2026-12-20
+
 ### Changed
 
 - Discord notifications are sent as "Waywatch" with the Waywatch icon as the avatar by default, and the default embed has an author line, a severity emoji, and Platform and Alert fields. ntfy notifications carry the Waywatch icon.
