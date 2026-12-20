@@ -158,6 +158,10 @@ type metadataDTO struct {
 	Genre []tagDTO `json:"Genre"`
 	Role  []tagDTO `json:"Role"`
 	Guid  []tagDTO `json:"Guid"`
+	// Live sessions carry a lowercase scalar "guid" ("plex://movie/…"). Go
+	// matches JSON names case-insensitively, so without its own exact-name
+	// field it would be decoded into Guid and fail with a type error.
+	SessionGUID string `json:"guid"`
 }
 
 type tagDTO struct {

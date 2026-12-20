@@ -305,3 +305,23 @@ func TestHTTPClientTimeoutClassified(t *testing.T) {
 	}
 	assertNoToken(t, err)
 }
+
+// A live session's lowercase scalar "guid" must not collide with the
+// uppercase "Guid" tag array (encoding/json matches names case-insensitively).
+func TestMetadataDecodesScalarAndTagGuid(t *testing.T) {
+	for name, body := range map[string]string{
+		"scalar only":     `{"guid":"plex://movie/5d776b59ad5437001f79c6f8"}`,
+		"scalar and tags": `{"guid":"plex://movie/5d776b59ad5437001f79c6f8","Guid":[{"id":"imdb://tt0088763"},{"id":"tmdb://105"}]}`,
+	} {
+		var m metadataDTO
+		if err := json.Unmarshal([]byte(body), &m); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if m.SessionGUID != "plex://movie/5d776b59ad5437001f79c6f8" {
+			t.Errorf("%s: guid = %q", name, m.SessionGUID)
+		}
+		if want := strings.Contains(body, "Guid"); want != (len(m.Guid) == 2) {
+			t.Errorf("%s: tags = %+v", name, m.Guid)
+		}
+	}
+}
