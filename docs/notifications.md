@@ -377,8 +377,13 @@ default:
 
 Every channel has a sensible default: the defaults are listed in
 `internal/notify/template.go`. Discord defaults to an embed coloured by
-severity (info blue, success green, warning yellow, critical red) with the
-server name in the footer.
+severity (info blue, success green, warning yellow, critical red). It has a
+Waywatch author line with the icon, a severity emoji in the title, Platform
+and Alert fields, and the server name in the footer. Messages are sent as
+"Waywatch" with the Waywatch icon as the avatar unless the channel sets
+`username` or `avatar_url`. Discord (and ntfy, for its notification icon)
+fetch that icon from `raw.githubusercontent.com`; Waywatch itself does not.
+Set `avatar_url` to your own image to avoid that.
 
 ### Fields
 
@@ -518,7 +523,7 @@ All HTTP channels use Waywatch's SSRF-safe client (browser push is stricter; see
 | `telegram` | `bot_token`*, `chat_id`, `parse_mode` (empty, `HTML`, `MarkdownV2`), `message_thread_id`, `disable_notification`, `disable_link_preview`, `api_base_url` | `sendMessage` with JSON. Text ≤ 4096 characters. Plain text by default. |
 | `email` | `host`, `port` (587), `security` (`starttls` default, `tls`, `none`), `username`, `password`*, `from`, `to` (≤ 20) | Notes below the table. |
 | `gotify` | `server_url`, `token`*, `priority` (0–10, default 5), `markdown` | `POST /message` with `X-Gotify-Key`. |
-| `ntfy` | `server_url` (default `https://ntfy.sh`), `topic`*, `token`* or `username` + `password`*, `priority` (1–5), `tags`, `markdown` | JSON published to the server root. The topic is a secret because anyone who knows an ntfy.sh topic can read it. Message ≤ 4000 bytes. |
+| `ntfy` | `server_url` (default `https://ntfy.sh`), `topic`*, `token`* or `username` + `password`*, `priority` (1–5), `tags`, `markdown` | JSON published to the server root, with the Waywatch icon as the notification icon. The topic is a secret because anyone who knows an ntfy.sh topic can read it. Message ≤ 4000 bytes. |
 | `webhook` | `url`*, `header_name`, `header_value`*, `signing_secret`* | Generic JSON webhook. Body and signature are described below the table. |
 | `inapp` | none | Stored in Waywatch and shown in the web UI. |
 | `browser_push` | `subject`, `ttl_seconds` (default 86400), `urgency` | Web Push to the browsers people turned on. See [Browser push](#browser-push). |

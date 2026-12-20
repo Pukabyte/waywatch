@@ -40,8 +40,8 @@ var discordSpec = &kindSpec{
 		Docs: "Channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL.",
 		Fields: []FieldSpec{
 			{Key: "webhook_url", Type: "string", Required: true, Secret: true, Description: "Discord webhook URL (https://discord.com/api/webhooks/...)"},
-			{Key: "username", Type: "string", Description: "Override the webhook's display name"},
-			{Key: "avatar_url", Type: "string", Description: "Override the webhook's avatar (https URL)"},
+			{Key: "username", Type: "string", Default: DefaultDiscordUsername, Description: "Display name for messages (default Waywatch)"},
+			{Key: "avatar_url", Type: "string", Default: DefaultDiscordAvatar, Description: "Avatar for messages (https URL; default the Waywatch icon)"},
 		}},
 	build: func(cfg json.RawMessage, sec map[string]string) (driver, error) {
 		d := &discordDriver{url: sec["webhook_url"]}
@@ -76,6 +76,12 @@ func (d *discordDriver) discord() bool          { return true }
 func (d *discordDriver) payload(r *Rendered) any {
 	p := *r.Discord
 	p.Username, p.AvatarURL = d.cfg.Username, d.cfg.AvatarURL
+	if p.Username == "" {
+		p.Username = DefaultDiscordUsername
+	}
+	if p.AvatarURL == "" {
+		p.AvatarURL = DefaultDiscordAvatar
+	}
 	return p
 }
 
@@ -468,6 +474,7 @@ func (d *ntfyDriver) payload(r *Rendered) any {
 	if d.cfg.Markdown {
 		p["markdown"] = true
 	}
+	p["icon"] = DefaultDiscordAvatar // ntfy shows it as the notification icon
 	return p
 }
 

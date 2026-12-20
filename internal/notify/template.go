@@ -328,6 +328,20 @@ var defaults = map[Trigger]defaultTemplate{
 
 const defaultFooter = "Waywatch · {{.ServerName}}"
 
+// Discord shows these unless the channel sets its own name and avatar. The
+// avatar is fetched by Discord from this public address, never by Waywatch.
+const (
+	DefaultDiscordUsername = "Waywatch"
+	DefaultDiscordAvatar   = "https://raw.githubusercontent.com/TaakoOfficial/waywatch/main/docs/images/icon.png"
+)
+
+var severityEmoji = map[string]string{
+	SevInfo:     "ℹ️",
+	SevSuccess:  "✅",
+	SevWarning:  "⚠️",
+	SevCritical: "🔴",
+}
+
 var severityColors = map[string]int{
 	SevInfo:     0x3498DB,
 	SevSuccess:  0x2ECC71,
@@ -451,7 +465,13 @@ type discordFooter struct {
 	Text string `json:"text"`
 }
 
+type discordAuthor struct {
+	Name    string `json:"name"`
+	IconURL string `json:"icon_url,omitempty"`
+}
+
 type discordEmbed struct {
+	Author      *discordAuthor `json:"author,omitempty"`
 	Title       string         `json:"title,omitempty"`
 	Description string         `json:"description,omitempty"`
 	URL         string         `json:"url,omitempty"`
@@ -504,8 +524,14 @@ func (r *renderer) discord(dt *DiscordTemplate, base *Rendered) *discordPayload 
 		if et == nil {
 			et = &EmbedTemplate{}
 		}
-		e := discordEmbed{Timestamp: r.ev.At.UTC().Format(time.RFC3339)}
+		e := discordEmbed{
+			Timestamp: r.ev.At.UTC().Format(time.RFC3339),
+			Author:    &discordAuthor{Name: DefaultDiscordUsername, IconURL: DefaultDiscordAvatar},
+		}
 		e.Title = base.Title
+		if et.Title == "" && severityEmoji[base.Severity] != "" {
+			e.Title = severityEmoji[base.Severity] + " " + base.Title
+		}
 		if et.Title != "" {
 			e.Title = r.field("embed title", et.Title, "", discordTitleMax)
 			if r.ev.Test || r.ev.Sample {
@@ -537,6 +563,15 @@ func (r *renderer) discord(dt *DiscordTemplate, base *Rendered) *discordPayload 
 		if footer != "" {
 			e.Footer = &discordFooter{Text: footer}
 		}
+		if len(et.Fields) == 0 {
+			// Default highlights; a custom field list replaces them.
+			if p := providerName(r.ev.Provider); p != "" {
+				e.Fields = append(e.Fields, discordField{Name: "Platform", Value: p, Inline: true})
+			}
+			if n := triggerName(r.ev.Trigger); n != "" && r.ev.Trigger != "" {
+				e.Fields = append(e.Fields, discordField{Name: "Alert", Value: n, Inline: true})
+			}
+		}
 		for i, f := range et.Fields {
 			if i >= maxEmbedFields {
 				break
@@ -555,6 +590,14 @@ func (r *renderer) discord(dt *DiscordTemplate, base *Rendered) *discordPayload 
 		p.Content = truncateRunes(base.Title, discordContentMax)
 	}
 	return p
+}
+
+// providerName is the display name of a provider id ("emby" becomes "Emby").
+func providerName(p string) string {
+	if p == "" {
+		return ""
+	}
+	return strings.ToUpper(p[:1]) + p[1:]
 }
 
 func embedSize(e *discordEmbed) int {

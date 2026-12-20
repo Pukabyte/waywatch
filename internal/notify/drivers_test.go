@@ -109,9 +109,15 @@ func TestDriverPayloads(t *testing.T) {
 					t.Fatal("mentions must be disabled")
 				}
 				e := m["embeds"].([]any)[0].(map[string]any)
-				if !strings.HasPrefix(e["title"].(string), "[Test] Playback started:") || e["color"].(float64) != float64(severityColors[SevInfo]) ||
+				if !strings.Contains(e["title"].(string), "[Test] Playback started:") || e["color"].(float64) != float64(severityColors[SevInfo]) ||
 					e["footer"].(map[string]any)["text"] != "Waywatch · Sample Server" || e["timestamp"] != "2026-12-01T12:00:00Z" {
 					t.Fatalf("embed %v", e)
+				}
+				if a := e["author"].(map[string]any); a["name"] != "Waywatch" || a["icon_url"] != DefaultDiscordAvatar {
+					t.Fatalf("author %v", a)
+				}
+				if m["avatar_url"] != DefaultDiscordAvatar {
+					t.Fatalf("avatar %v", m["avatar_url"])
 				}
 				if _, ok := m["content"]; ok {
 					t.Fatal("embed mode must not send content")
@@ -374,5 +380,18 @@ func TestParseRetryAfterDate(t *testing.T) {
 	h := http.Header{"Retry-After": {now.Add(90 * time.Second).Format(http.TimeFormat)}}
 	if d := parseRetryAfter(h, now); d != 90*time.Second {
 		t.Fatalf("got %s", d)
+	}
+}
+
+func TestDiscordDefaultsToWaywatchIdentity(t *testing.T) {
+	d := &discordDriver{}
+	p := d.payload(&Rendered{Discord: &discordPayload{}}).(discordPayload)
+	if p.Username != DefaultDiscordUsername || p.AvatarURL != DefaultDiscordAvatar {
+		t.Fatalf("payload %+v", p)
+	}
+	d.cfg.Username, d.cfg.AvatarURL = "Mine", "https://example.com/a.png"
+	p = d.payload(&Rendered{Discord: &discordPayload{}}).(discordPayload)
+	if p.Username != "Mine" || p.AvatarURL != "https://example.com/a.png" {
+		t.Fatalf("custom payload %+v", p)
 	}
 }
