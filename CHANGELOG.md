@@ -5,6 +5,18 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.5] - 2026-12-20
+
+### Added
+
+- Analytics has a Servers chart ranking media servers by plays.
+
+### Fixed
+
+- Live Activity and the overview no longer jump around: the recent events list has a fixed height, and a stall warning replaces the status label instead of adding a row. Cards no longer shrink once they have grown.
+- Silo streams show poster art (read from the signed poster URLs in Silo's catalog; not yet verified against a live server).
+- Client and device names that arrive percent-encoded from Silo, such as `Plezy%20Linux`, are decoded.
+
 ## [0.1.0-beta.4] - 2026-12-18
 
 Fixes found by checking Waywatch against live Jellyfin, Emby, Plex and Tautulli servers, real host sensors and public CDNs, and faster statistics at large history sizes. The limitations listed for 0.1.0-beta.1 still apply, except where noted under Verified.

@@ -68,7 +68,7 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.4`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.5`): the
 `latest` tag only follows final releases.
 
 ```sh
@@ -146,7 +146,7 @@ Builds from source are for development; to run Waywatch, use the image. See
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
 | API reference in the web interface (Settings → About), generated from the route table and handlers | Implemented, tested |
 | CI on Linux, Windows and macOS; release dry run; agent container smoke test | Workflows in place; see the latest CI run for their status |
-| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine; **not measured on Linux or in a container**. Play rollups and a trigram search index keep year-long and all-time statistics, filtered history and text search under 200 ms at 1M plays; year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) are still above it |
+| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine, with the single-request benchmarks at 1M plays also run on a GitHub-hosted Linux runner; load and memory **not measured on Linux, and nothing measured in a container**. On Windows, play rollups and a trigram search index keep year-long and all-time statistics, filtered history and text search under 200 ms at 1M plays; year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) are still above it |
 | Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
 ## Documentation
