@@ -5,6 +5,13 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.7] - 2026-12-20
+
+### Fixed
+
+- Live Plex sessions failed to decode because their scalar `guid` was read into the tag list `Guid`; it now has its own field.
+- A data race between adding a server and reading its provider (`Tracker.Provider`) that made the race-detector test fail intermittently in CI.
+
 ## [0.1.0-beta.6] - 2026-12-20
 
 ### Added
