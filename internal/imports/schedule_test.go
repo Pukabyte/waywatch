@@ -3,11 +3,15 @@ package imports
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"testing"
 	"time"
 
+	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
+	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
 
 func newEmbyServer(t *testing.T, e *testEnv) int64 {
@@ -99,5 +103,50 @@ func TestScheduleFilterFailsClosedForMissingActiveIdentity(t *testing.T) {
 	e.wait(imp.ID, StatusReady)
 	if err := e.svc.removeUnsettled(e.ctx, imp.ID, nil); err == nil {
 		t.Fatal("missing session identity accepted")
+	}
+}
+
+func TestAutomaticEmbyScheduleCommitsOnceAndDedupesRepeat(t *testing.T) {
+	e := newTestEnv(t)
+	id := newEmbyServer(t, e)
+	user := "11111111111111111111111111111111"
+	e.mediaUser(id, user, "Emby user")
+	trackerCtx, stopTracker := context.WithCancel(e.ctx)
+	tracker := sessions.NewTracker(e.st, sessions.NewStore(e.db), events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), sessions.DefaultConfig(), time.Millisecond, 4)
+	if err := tracker.Start(trackerCtx); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopTracker(); tracker.Wait() })
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, x := range tracker.Snapshots() {
+			if x.ServerID == id && x.Status == "online" {
+				goto trackerReady
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("Emby tracker did not produce an online snapshot")
+trackerReady:
+	e.svc.UseTracker(tracker)
+	start := e.svc.now().Add(-time.Hour)
+	pullFake.mu.Lock()
+	pullFake.plays = []providers.HistoricalPlay{{
+		Key: "pr:test|" + user + "|movie", Source: "emby-playback-reporting",
+		UserID: user, UserName: "Emby user", Item: providers.MediaItem{ID: "movie", Title: "Movie"},
+		StartedAt: start, StoppedAt: start.Add(time.Minute), WatchedMS: 60000,
+	}}
+	pullFake.mu.Unlock()
+	if err := e.svc.runEmbySchedule(e.ctx, id, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(`SELECT count(*) FROM plays WHERE server_id=?`, id); got != 1 {
+		t.Fatalf("plays after first run = %d", got)
+	}
+	if err := e.svc.runEmbySchedule(e.ctx, id, "UTC"); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.count(`SELECT count(*) FROM plays WHERE server_id=?`, id); got != 1 {
+		t.Fatalf("repeat created %d plays", got)
 	}
 }

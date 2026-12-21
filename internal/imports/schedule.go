@@ -113,7 +113,7 @@ func (s *Service) runSchedule(ctx context.Context, schedule HistorySchedule) {
 }
 
 func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone string) (runErr error) {
-	imp, err := s.CreatePull(ctx, serverID, Options{TimeZone: timeZone}, "system")
+	imp, err := s.CreatePull(ctx, serverID, Options{TimeZone: timeZone, Since: s.now().Add(-7 * 24 * time.Hour).UnixMilli()}, "system")
 	if err != nil {
 		return err
 	}
@@ -166,6 +166,13 @@ func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone 
 	if err = s.removeUnsettled(ctx, imp.ID, s.activePairs(serverID)); err != nil {
 		return err
 	}
+	duplicates, err := s.Duplicates(ctx, imp.ID)
+	if err != nil {
+		return err
+	}
+	if duplicates.Checked == duplicates.Existing+duplicates.Probable {
+		return s.Delete(ctx, imp.ID)
+	}
 	if err = s.Commit(ctx, imp.ID, func(int64) bool { return true }); err != nil {
 		return err
 	}
@@ -191,6 +198,9 @@ func (s *Service) waitSchedule(ctx context.Context, id int64, want string) (*Imp
 		}
 		select {
 		case <-ctx.Done():
+			// The scheduler owns this job. Cancelling it prevents a timed-out
+			// provider request from keeping the single import slot occupied.
+			_ = s.Cancel(id)
 			return nil, ctx.Err()
 		case <-t.C:
 		}

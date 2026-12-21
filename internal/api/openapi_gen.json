@@ -4298,7 +4298,27 @@
       "request_body": {
         "content_type": "application/json",
         "schema": {
-          "$ref": "#/components/schemas/imports.HistorySchedule"
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "interval_seconds": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "time_zone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
         }
       },
       "responses": {

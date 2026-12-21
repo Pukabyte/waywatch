@@ -399,6 +399,12 @@ func (s *Service) CreatePull(ctx context.Context, serverID int64, opt Options, a
 		return nil, err
 	}
 	if err := s.Analyze(ctx, id, opt); err != nil {
+		// Analyze can refuse a pull while another import owns the single job
+		// slot. Do not leave that just-created Uploaded import consuming one
+		// of the open-import limit.
+		cctx, cancel := s.cleanupCtx()
+		_ = s.Delete(cctx, id)
+		cancel()
 		return nil, err
 	}
 	return s.Get(ctx, id)
