@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -95,7 +96,7 @@ func (s *Server) stopSession(w http.ResponseWriter, r *http.Request) error {
 		_ = ctl.SendMessage(r.Context(), sessionID, "Waywatch", body.Message, 10*time.Second)
 	}
 	if err := ctl.StopPlayback(r.Context(), sessionID); err != nil {
-		return &apiError{Status: 502, Code: "provider_error", Message: "The media server rejected the request: " + err.Error()}
+		return providerFailure(err)
 	}
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "session.stopped", sessionID,
 		map[string]any{"server_id": serverID, "message": body.Message})
@@ -128,7 +129,7 @@ func (s *Server) messageSession(w http.ResponseWriter, r *http.Request) error {
 		timeout = 10 * time.Second
 	}
 	if err := ctl.SendMessage(r.Context(), sessionID, body.Header, body.Text, timeout); err != nil {
-		return &apiError{Status: 502, Code: "provider_error", Message: "The media server rejected the request: " + err.Error()}
+		return providerFailure(err)
 	}
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "session.messaged", sessionID,
 		map[string]any{"server_id": serverID, "text": body.Text})
@@ -305,4 +306,31 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) error {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'")
 	_, _ = io.Copy(w, io.LimitReader(body, 10<<20))
 	return nil
+}
+
+// providerFailure reports a media server command that failed. It carries the
+// provider's hint, for example that a Silo API key lacks the scope for stop and
+// message, so the page can tell the administrator how to fix it.
+func providerFailure(err error) *apiError {
+	e := &apiError{Status: 502, Code: "provider_error", Message: "The media server rejected the request: " + err.Error()}
+	var pe *providers.Error
+	if errors.As(err, &pe) {
+		e.Hint = pe.Hint
+		if e.Hint == "" {
+			e.Hint = commandStatusHint(pe.StatusCode)
+		}
+	}
+	return e
+}
+
+// commandStatusHint explains the statuses a media server commonly answers a
+// stop or message command with when the provider gave no hint of its own.
+func commandStatusHint(status int) string {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return "The media server refused the command for this API key or token. Use an administrator key (on Silo, one with the admin:sessions:control scope) and check it has not been revoked."
+	case http.StatusNotFound:
+		return "The session has probably already ended."
+	}
+	return ""
 }

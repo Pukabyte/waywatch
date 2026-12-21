@@ -5,6 +5,15 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.10] - 2026-12-21
+
+### Fixed
+
+- When stopping a stream or sending a message fails, the page now shows why.
+  A Silo key without the `admin:sessions:control` scope, a refused or revoked
+  key on any server, and a session that has already ended each get a plain
+  explanation instead of a bare "HTTP 403".
+
 ## [0.1.0-beta.9] - 2026-12-20
 
 ### Added
