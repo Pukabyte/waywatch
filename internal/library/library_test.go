@@ -693,3 +693,95 @@ func TestIncrementalResumesAfterAnError(t *testing.T) {
 		t.Fatal("resumed pass must keep its changed-since time")
 	}
 }
+
+func TestCommittedPagesClearStaleSyncError(t *testing.T) {
+	t.Run("complete", func(t *testing.T) {
+		h := newHarness(t)
+		st, err := h.svc.beginPass(h.ctx, h.id, h.fake.libs[:1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `UPDATE library_sync SET last_error='previous timeout' WHERE server_id=?`, h.id); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.savePage(h.ctx, h.id, st, passLibrary{ID: "movies", Name: "Movies"},
+			[]providers.LibraryItem{movie("m1", "Alpha", 2001, 100)}, "next", false, nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.state().LastError; got != "" {
+			t.Fatalf("last error after committed complete page = %q, want empty", got)
+		}
+	})
+
+	t.Run("incremental", func(t *testing.T) {
+		h := newHarness(t)
+		if _, err := h.svc.beginPass(h.ctx, h.id, h.fake.libs[:1]); err != nil {
+			t.Fatal(err)
+		}
+		st, err := h.svc.beginIncremental(h.ctx, h.id, h.fake.libs[:1], h.now.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `UPDATE library_sync SET last_error='previous timeout' WHERE server_id=?`, h.id); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.saveIncrementalPage(h.ctx, h.id, st, passLibrary{ID: "movies", Name: "Movies"},
+			[]providers.LibraryItem{movie("m1", "Alpha", 2001, 100)}, "next", false); err != nil {
+			t.Fatal(err)
+		}
+		if got := h.state().LastError; got != "" {
+			t.Fatalf("last error after committed incremental page = %q, want empty", got)
+		}
+	})
+}
+
+func TestPageRollbackPreservesSyncError(t *testing.T) {
+	const prior = "previous timeout"
+
+	t.Run("complete", func(t *testing.T) {
+		h := newHarness(t)
+		st, err := h.svc.beginPass(h.ctx, h.id, h.fake.libs[:1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `UPDATE library_sync SET last_error=? WHERE server_id=?`, prior, h.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `CREATE TRIGGER reject_library_error_clear
+			BEFORE UPDATE OF last_error ON library_sync WHEN NEW.last_error = ''
+			BEGIN SELECT RAISE(ABORT, 'reject error clear'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.savePage(h.ctx, h.id, st, passLibrary{ID: "movies", Name: "Movies"}, nil, "next", false, nil); err == nil {
+			t.Fatal("savePage succeeded despite transaction-aborting trigger")
+		}
+		if got := h.state().LastError; got != prior {
+			t.Fatalf("last error after rolled-back complete page = %q, want %q", got, prior)
+		}
+	})
+
+	t.Run("incremental", func(t *testing.T) {
+		h := newHarness(t)
+		if _, err := h.svc.beginPass(h.ctx, h.id, h.fake.libs[:1]); err != nil {
+			t.Fatal(err)
+		}
+		st, err := h.svc.beginIncremental(h.ctx, h.id, h.fake.libs[:1], h.now.Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `UPDATE library_sync SET last_error=? WHERE server_id=?`, prior, h.id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := h.db.W.ExecContext(h.ctx, `CREATE TRIGGER reject_library_error_clear
+			BEFORE UPDATE OF last_error ON library_sync WHEN NEW.last_error = ''
+			BEGIN SELECT RAISE(ABORT, 'reject error clear'); END`); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.saveIncrementalPage(h.ctx, h.id, st, passLibrary{ID: "movies", Name: "Movies"}, nil, "next", false); err == nil {
+			t.Fatal("saveIncrementalPage succeeded despite transaction-aborting trigger")
+		}
+		if got := h.state().LastError; got != prior {
+			t.Fatalf("last error after rolled-back incremental page = %q, want %q", got, prior)
+		}
+	})
+}

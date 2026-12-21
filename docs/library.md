@@ -60,7 +60,8 @@ A background job reads each server's libraries page by page:
   item library is 1 000 pages. Removals are found with SQL, not in memory.
 - **Resuming.** The position in each library is saved with every page. After
   an error or a restart, the sync continues where it stopped, after 15
-  minutes for errors. The error is shown on the Libraries page.
+  minutes for errors. The error is shown on the Libraries page and clears
+  once a later page is successfully committed.
 - **Per server.** The sync can be turned off for one server on the Libraries
   page (`PATCH /api/v1/library/sync/{id}`). A sync in progress stops at the
   next page; tracked items are kept.
