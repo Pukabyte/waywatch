@@ -8,7 +8,8 @@
 		ruleMode,
 		ruleToggleInput,
 		type AutomatedRule,
-		type Catalog
+		type Catalog,
+		type RuleTemplate
 	} from '../../rules.ts';
 	import { toast } from '../../toast.svelte.ts';
 	import Dialog from '../Dialog.svelte';
@@ -46,9 +47,28 @@
 	// ------------------------------------------------ edit / create
 	let editOpen = $state(false);
 	let editing = $state<AutomatedRule | null>(null);
-	function openEditor(r: AutomatedRule | null) {
+	let fromTemplate = $state<RuleTemplate | null>(null);
+	function openEditor(r: AutomatedRule | null, template: RuleTemplate | null = null) {
 		editing = r;
+		fromTemplate = template;
 		editOpen = true;
+	}
+
+	// ------------------------------------------------ templates
+	let templatesOpen = $state(false);
+	const templates = $derived(catalog.templates ?? []);
+	const templateGroups = $derived(
+		[
+			{ id: 'sharing', label: 'Account sharing (for review)' },
+			{ id: 'playback', label: 'Playback' },
+			{ id: 'server', label: 'Servers' }
+		]
+			.map((g) => ({ ...g, items: templates.filter((t) => t.category === g.id) }))
+			.filter((g) => g.items.length > 0)
+	);
+	function useTemplate(t: RuleTemplate) {
+		templatesOpen = false;
+		openEditor(null, t);
 	}
 
 	// ------------------------------------------------ enable toggle
@@ -96,6 +116,11 @@
 >
 	{#snippet actions()}
 		{#if manage.allowed}
+			{#if templates.length > 0}
+				<button type="button" class="btn btn-sm" onclick={() => (templatesOpen = true)} data-arule-templates>
+					<Icon name="zap" size={14} /> From a template
+				</button>
+			{/if}
 			<button type="button" class="btn btn-primary btn-sm" onclick={() => openEditor(null)} data-new-arule>
 				<Icon name="plus" size={14} /> New rule
 			</button>
@@ -191,7 +216,32 @@
 </Section>
 
 {#if manage.allowed}
-	<RuleEditor bind:open={editOpen} rule={editing} {catalog} onsaved={() => void onchanged()} />
+	<RuleEditor bind:open={editOpen} rule={editing} template={fromTemplate} {catalog} onsaved={() => void onchanged()} />
+
+	<Dialog bind:open={templatesOpen} title="Start from a template" size="lg">
+		<p class="text-sm text-muted">
+			Templates fill in a rule you can change before saving. Each one only sends a notification, starts in dry-run mode and
+			needs you to choose the channels. Nothing is created until you save.
+		</p>
+		{#each templateGroups as g (g.id)}
+			<h3 class="mt-4 text-sm font-medium text-fg">{g.label}</h3>
+			<ul class="mt-2 space-y-2">
+				{#each g.items as t (t.id)}
+					<li class="flex items-start justify-between gap-3 rounded-md border border-line p-3">
+						<div class="min-w-0">
+							<p class="font-medium text-fg">{t.name}</p>
+							<p class="mt-0.5 text-xs text-muted">{t.description}</p>
+							{#if t.notes}<p class="mt-1 text-xs text-subtle">{t.notes}</p>{/if}
+						</div>
+						<button type="button" class="btn btn-sm shrink-0" onclick={() => useTemplate(t)}>Use template</button>
+					</li>
+				{/each}
+			</ul>
+		{/each}
+		{#snippet footer()}
+			<button type="button" class="btn btn-ghost" onclick={() => (templatesOpen = false)}>Close</button>
+		{/snippet}
+	</Dialog>
 
 	<Dialog bind:open={deleteOpen} title="Delete rule?" size="sm">
 		<p class="text-sm text-muted">“{deleting?.name}” stops immediately. Its activity log entries are kept.</p>

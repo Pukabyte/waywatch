@@ -4,8 +4,8 @@
 // (hidden or truncated), selective deletion of playback history, and
 // forgetting a media server user.
 //
-// Waywatch performs no geolocation: it never looks addresses up in a local
-// database or an external service.
+// Geolocation is off by default and, when an administrator opts in, fully
+// offline (see internal/geo): it never uses an external service.
 package privacy
 
 import (

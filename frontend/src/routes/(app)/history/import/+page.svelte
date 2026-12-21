@@ -229,7 +229,7 @@
 		</section>
 	{/if}
 {:else if starting && sources.data}
-	<ImportStart sources={sources.data} oncreated={started} />
+	<ImportStart sources={sources.data} initialSource={page.url.searchParams.get('source')} oncreated={started} />
 {:else if !starting}
 	<section class="card" aria-labelledby="imp-list-h">
 		<h2 id="imp-list-h" class="sr-only">Imports</h2>

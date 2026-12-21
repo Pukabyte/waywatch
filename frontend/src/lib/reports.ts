@@ -37,6 +37,8 @@ export interface Branding {
 	title: string;
 	footer: string;
 	show_logo: boolean;
+	/** Posters next to movies and series in Recently added (needs inline-image support, such as email). */
+	show_posters: boolean;
 }
 
 export interface ChannelRef {
@@ -164,6 +166,7 @@ export interface ReportForm {
 	title: string;
 	footer: string;
 	showLogo: boolean;
+	showPosters: boolean;
 	channelIds: number[];
 }
 
@@ -184,7 +187,25 @@ export function newReportForm(timezone = browserTimeZone()): ReportForm {
 		title: '',
 		footer: '',
 		showLogo: true,
+		showPosters: false,
 		channelIds: []
+	};
+}
+
+/**
+ * The "What's new" newsletter: a weekly list of what was added to the
+ * libraries, with posters. Pick channels and save.
+ */
+export function newsletterForm(timezone = browserTimeZone()): ReportForm {
+	return {
+		...newReportForm(timezone),
+		name: "What's new",
+		sections: ['recently_added'],
+		frequency: 'weekly',
+		weekday: 5,
+		time: '17:00',
+		title: "What's new on the server",
+		showPosters: true
 	};
 }
 
@@ -206,6 +227,7 @@ export function reportFormFrom(r: Report): ReportForm {
 		title: r.branding.title,
 		footer: r.branding.footer,
 		showLogo: r.branding.show_logo,
+		showPosters: r.branding.show_posters ?? false,
 		channelIds: [...r.channel_ids]
 	};
 }
@@ -273,7 +295,7 @@ export function buildReportInput(
 			schedule,
 			range: f.range,
 			top_n: Number.isInteger(topN) ? topN : LIMITS.topNDefault,
-			branding: { title, footer, show_logo: f.showLogo },
+			branding: { title, footer, show_logo: f.showLogo, show_posters: f.showPosters && f.sections.includes('recently_added') },
 			channel_ids: opts.preview ? [] : [...f.channelIds]
 		},
 		errors

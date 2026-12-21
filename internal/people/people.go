@@ -1,10 +1,12 @@
 // Package people links media server accounts to people and tags them with
 // labels and groups.
 //
-// A person is created only by an explicit administrator action, and accounts
-// are linked to it one at a time. Nothing here links accounts on its own:
-// Suggestions only lists candidates (accounts with the same name on
-// different servers) for an administrator to confirm.
+// A person is created by an administrator, or automatically when accounts with
+// the same name exist on different servers (autolink.go; a setting, on by
+// default). Automatic linking never merges two accounts of one server, never
+// moves a linked account and never relinks an account an administrator
+// unlinked. Suggestions lists the remaining candidates for an administrator
+// to confirm.
 //
 // Every read takes a server scope (nil = every server). A caller restricted
 // to some servers sees a person only through the accounts it may see: other
@@ -68,6 +70,7 @@ type Account struct {
 	Name           string `json:"name"`
 	IsAdmin        bool   `json:"is_admin"`
 	IsDisabled     bool   `json:"is_disabled"`
+	AutoLinked     bool   `json:"auto_linked"`
 	Plays          int64  `json:"plays"`
 	WatchedMS      int64  `json:"watched_ms"`
 	LastActivityAt *int64 `json:"last_activity_at"`
@@ -102,14 +105,14 @@ func scopeCond(scope []int64, col string) (string, []any) {
 	return col + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(scope)), ",") + ")", args
 }
 
-const accountCols = `u.id,u.server_id,s.name,s.provider,u.name,u.is_admin,u.is_disabled,
+const accountCols = `u.id,u.server_id,s.name,s.provider,u.name,u.is_admin,u.is_disabled,u.auto_linked,
 	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	u.last_activity_at`
 
 func scanAccount(row interface{ Scan(...any) error }, extra ...any) (Account, error) {
 	var a Account
-	dst := append([]any{&a.ID, &a.ServerID, &a.ServerName, &a.Provider, &a.Name, &a.IsAdmin, &a.IsDisabled, &a.Plays, &a.WatchedMS, &a.LastActivityAt}, extra...)
+	dst := append([]any{&a.ID, &a.ServerID, &a.ServerName, &a.Provider, &a.Name, &a.IsAdmin, &a.IsDisabled, &a.AutoLinked, &a.Plays, &a.WatchedMS, &a.LastActivityAt}, extra...)
 	return a, row.Scan(dst...)
 }
 
@@ -313,7 +316,11 @@ func link(ctx context.Context, tx *sql.Tx, personID, userID int64) (LinkedAccoun
 	if n >= MaxAccountsPerPerson {
 		return a, invalid(fmt.Sprintf("a person can have at most %d accounts", MaxAccountsPerPerson))
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=? WHERE id=? AND person_id IS NULL`, personID, userID); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=?, auto_linked=0 WHERE id=? AND person_id IS NULL`, personID, userID); err != nil {
+		return a, err
+	}
+	// An explicit link lifts an earlier "never link automatically".
+	if _, err := tx.ExecContext(ctx, `DELETE FROM people_link_ignores WHERE media_user_id=?`, userID); err != nil {
 		return a, err
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE people SET updated_at=? WHERE id=?`, database.NowMS(), personID)
@@ -376,7 +383,11 @@ func (s *Store) Delete(ctx context.Context, id int64) ([]LinkedAccount, error) {
 			unlinked = append(unlinked, a)
 		}
 		rows.Close()
-		if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=NULL WHERE person_id=?`, id); err != nil {
+		// Accounts of a deleted person are not linked again automatically.
+		if err := ignoreAccounts(ctx, tx, `SELECT id FROM media_users WHERE person_id=?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=NULL, auto_linked=0 WHERE person_id=?`, id); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM people WHERE id=?`, id)
@@ -420,7 +431,10 @@ func (s *Store) Unlink(ctx context.Context, personID, userID int64) (LinkedAccou
 		if err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=NULL WHERE id=?`, userID); err != nil {
+		if err := ignoreAccounts(ctx, tx, `SELECT ? AS id`, userID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE media_users SET person_id=NULL, auto_linked=0 WHERE id=?`, userID); err != nil {
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE people SET updated_at=? WHERE id=?`, database.NowMS(), personID)

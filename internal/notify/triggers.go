@@ -90,6 +90,13 @@ var playFields = []Field{
 	{"Device", "string", "Device name"},
 	{"Method", "string", "direct_play, direct_stream, transcode or unknown"},
 	{"PlayID", "int", "Waywatch history id of the play"},
+	{"Why", "string", "Why the stream is transcoded, in words (for example \"audio codec not supported by the client\"); empty when the server gives no reason"},
+	{"Video", "string", "What happens to the video, for example \"Video: transcoding HEVC 4K to H.264 1080p\"; empty when not reported"},
+	{"Audio", "string", "What happens to the audio, for example \"Audio: transcoding TrueHD 7.1 to AAC stereo\""},
+	{"Subtitles", "string", "Subtitle handling, set when subtitles are burned in or in play"},
+	{"Hardware", "string", "Hardware: the encoder in use, or software encoding; empty when direct"},
+	{"Speed", "string", "Transcoder speed against realtime, set only when the server reports it"},
+	{"Container", "string", "Container change, for example \"Container: mkv to ts\""},
 }
 
 var stopFields = []Field{
@@ -99,7 +106,7 @@ var stopFields = []Field{
 	{"Completion", "string", "Position reached as a percentage, for example 87%; empty when the duration is unknown"},
 }
 
-var sessionListField = Field{"Sessions", "list", "Live sessions counted; each has User, Title, Client, Device, Method, State and Mbps"}
+var sessionListField = Field{"Sessions", "list", "Live sessions counted; each has User, Title, Client, Device, Method, State, Mbps, Why, Video, Audio, Subtitles, Hardware, Speed and Container"}
 
 var triggerInfos = []TriggerInfo{
 	{
@@ -256,11 +263,13 @@ func sampleEvent(t Trigger, now time.Time) *Event {
 	play := map[string]any{
 		"User": "sample-user", "Title": "Sample Episode", "SeriesTitle": "Sample Series", "FullTitle": "Sample Series - Sample Episode",
 		"ItemType": "episode", "Client": "Sample Client", "Device": "Sample Device", "Method": "transcode", "PlayID": int64(0),
+		"Why": "audio codec not supported by the client", "Video": "Video: untouched (H.264 1080p)", "Audio": "Audio: transcoding TrueHD 7.1 to AAC stereo",
+		"Subtitles": "", "Container": "", "Hardware": "", "Speed": "", "Detail": "", "Reasons": []any{},
 	}
 	stop := map[string]any{"Outcome": "completed", "Watched": "42m", "WatchedMinutes": int64(42), "Completion": "95%"}
 	sessions := []any{
-		map[string]any{"User": "sample-user", "Title": "Sample Movie", "Client": "Sample Client", "Device": "Sample Device", "Method": "transcode", "State": "playing", "Mbps": 8.0},
-		map[string]any{"User": "another-sample-user", "Title": "Sample Series - Sample Episode", "Client": "Sample Client", "Device": "Sample TV", "Method": "transcode", "State": "playing", "Mbps": 4.5},
+		map[string]any{"User": "sample-user", "Title": "Sample Movie", "Client": "Sample Client", "Device": "Sample Device", "Method": "transcode", "State": "playing", "Mbps": 8.0, "Why": "audio codec not supported by the client; subtitle format not supported by the client", "Video": "Video: untouched (H.264 1080p)", "Audio": "Audio: transcoding TrueHD 7.1 to AAC stereo", "Subtitles": "Subtitles: PGS", "Container": "", "Hardware": "Hardware: software encoding", "Speed": "Speed: 1.4x realtime", "Detail": "", "Reasons": []any{}},
+		map[string]any{"User": "another-sample-user", "Title": "Sample Series - Sample Episode", "Client": "Sample Client", "Device": "Sample TV", "Method": "transcode", "State": "playing", "Mbps": 4.5, "Why": "video codec not supported by the client", "Video": "Video: transcoding HEVC 4K HDR10 to H.264 1080p", "Audio": "Audio: untouched (AAC stereo)", "Subtitles": "", "Container": "", "Hardware": "Hardware: vaapi", "Speed": "Speed: 2.1x realtime", "Detail": "", "Reasons": []any{}},
 	}
 	switch t {
 	case TrigPlayStarted:

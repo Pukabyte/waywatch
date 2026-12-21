@@ -10,3 +10,8 @@ declare global {
 }
 
 export {};
+
+interface ImportMetaEnv {
+	/** "1" in the static demo build (pnpm build:demo); unset otherwise. */
+	readonly VITE_DEMO?: string;
+}

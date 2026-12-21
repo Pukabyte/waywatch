@@ -10,6 +10,8 @@
   flag and default, for the server and the agent
 - [Upgrading, backups and restore](upgrading.md): upgrades, migrations,
   restoring, the secret key
+- [Backup, restore and migration](backup-and-migration.md): what to back up,
+  restoring, moving host, changing the base URL, disaster recovery
 - [Troubleshooting](troubleshooting.md): symptoms, causes and fixes
 - [Privacy and data retention](privacy.md): what is stored, for how long,
   and how to delete it
@@ -36,6 +38,22 @@
   [example Grafana dashboard](grafana-dashboard.json)
 - [External integrations](integrations.md)
 - [History import](imports.md)
+
+## Integrations
+
+Connecting Waywatch to other tools:
+
+- [External integrations](integrations.md): Sonarr, Radarr, Prowlarr, Seerr,
+  download clients and uptime monitors, and the
+  [Requests page](integrations.md#requests-and-whether-they-were-watched)
+  (who requested what, and whether it was watched)
+- [Home Assistant](home-assistant.md): REST sensors and automations from a
+  small read-only summary endpoint, no custom component
+- [Prometheus metrics](prometheus.md) and the
+  [example Grafana dashboard](grafana-dashboard.json); the metric
+  definitions are in [metrics.md](metrics.md)
+- [Notifications](notifications.md): Discord, Slack, ntfy, Gotify, webhooks and more
+- [REST API](api.md): scripts, tokens and the OpenAPI document
 
 ## Building on Waywatch
 

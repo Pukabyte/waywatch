@@ -100,6 +100,7 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/openapi.json", "System", "This OpenAPI document", false, nil, s.openapi},
 	}
 	rt = append(rt, s.privacyRoutes()...)
+	rt = append(rt, s.geoRoutes()...)
 	rt = append(rt, s.reportRoutes()...)
 	rt = append(rt, s.integrationRoutes()...)
 	rt = append(rt, s.ruleRoutes()...)
@@ -110,6 +111,7 @@ func (s *Server) table() []route {
 	rt = append(rt, s.dashboardRoutes()...)
 	rt = append(rt, s.peopleRoutes()...)
 	rt = append(rt, s.libraryRoutes()...)
+	rt = append(append(rt, s.requestRoutes()...), s.haRoutes()...)
 	return rt
 }
 

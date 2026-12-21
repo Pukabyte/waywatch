@@ -129,7 +129,17 @@ class LiveStore {
 		this.#close();
 		if (this.#timer) clearTimeout(this.#timer);
 		this.status = this.#attempt === 0 && !this.loaded ? 'connecting' : 'reconnecting';
-		const es = new EventSource('/api/v1/stream', { withCredentials: true });
+		if (import.meta.env.VITE_DEMO === '1') {
+			// Static demo build: a simulated stream, no network.
+			void import('./demo/stream.ts').then(({ DemoStream }) => {
+				if (this.#started && this.#es === null) this.#wire(new DemoStream() as unknown as EventSource);
+			});
+			return;
+		}
+		this.#wire(new EventSource('/api/v1/stream', { withCredentials: true }));
+	}
+
+	#wire(es: EventSource): void {
 		this.#es = es;
 
 		es.onopen = () => {

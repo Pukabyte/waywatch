@@ -7,6 +7,7 @@ import {
 	formatRunDuration,
 	rangePhrase,
 	newReportForm,
+	newsletterForm,
 	orderSections,
 	reportFormFrom,
 	runTriggerLabel,
@@ -24,7 +25,7 @@ const report: Report = {
 	schedule: { frequency: 'monthly', time: '07:30', day_of_month: 3, timezone: 'Europe/Berlin' },
 	range: 'previous_week',
 	top_n: 5,
-	branding: { title: 'Home', footer: 'Thanks', show_logo: false },
+	branding: { title: 'Home', footer: 'Thanks', show_logo: false, show_posters: false },
 	channel_ids: [4],
 	channels: [{ id: 4, name: 'Mail', kind: 'email', enabled: true }],
 	next_run_at: null,
@@ -38,6 +39,25 @@ function delivery(ok: boolean): DeliveryResult {
 	return { channel_id: 1, channel_name: 'x', channel_kind: 'webhook', ok, status: ok ? 'sent' : 'failed', attempts: 1 };
 }
 
+describe('newsletter preset', () => {
+	it('is a weekly recently-added list with posters', () => {
+		const f = newsletterForm('Europe/Berlin');
+		f.channelIds = [2];
+		const { input, errors } = buildReportInput(f);
+		expect(errors).toEqual({});
+		expect(input.sections).toEqual(['recently_added']);
+		expect(input.schedule).toEqual({ frequency: 'weekly', time: '17:00', weekday: 5, timezone: 'Europe/Berlin' });
+		expect(input.branding.show_posters).toBe(true);
+	});
+
+	it('drops posters when the section is removed', () => {
+		const f = newsletterForm('UTC');
+		f.channelIds = [2];
+		f.sections = ['summary'];
+		expect(buildReportInput(f).input.branding.show_posters).toBe(false);
+	});
+});
+
 describe('report form', () => {
 	it('builds input for a new weekly report', () => {
 		const f = newReportForm('America/Chicago');
@@ -50,7 +70,7 @@ describe('report form', () => {
 		expect(input.schedule).toEqual({ frequency: 'weekly', time: '08:00', weekday: 1, timezone: 'America/Chicago' });
 		expect(input.range).toBe('');
 		expect(input.top_n).toBe(10);
-		expect(input.branding).toEqual({ title: '', footer: '', show_logo: true });
+		expect(input.branding).toEqual({ title: '', footer: '', show_logo: true, show_posters: false });
 	});
 
 	it('round-trips an existing report and keeps an explicit range', () => {

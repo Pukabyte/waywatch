@@ -4,6 +4,11 @@ Every number Waywatch shows is defined here. Values are labelled as
 **measured**, **estimated** or **unavailable**; Waywatch never fills gaps with
 invented values.
 
+Related figures are available to monitoring tools: the Prometheus metrics
+are listed in [prometheus.md](prometheus.md) (with an example
+[Grafana dashboard](grafana-dashboard.json)), and Home Assistant can read a
+small summary ([home-assistant.md](home-assistant.md)).
+
 ## How history is recorded
 
 Waywatch observes each server's session list (by polling, plus push events where
@@ -126,6 +131,8 @@ incomplete, and why.
 | Resolution | From the main video stream: 4K (width ≥ 3800 or height ≥ 2000), 1080p (≥ 1900 or ≥ 1000), 720p (≥ 1260 or ≥ 700), 576p, 480p, SD. The same classes as for playback. |
 | Most watched | Present items with the most plays in the range. For series, the plays of their episodes. |
 | Least watched | Present items with at least one play in the range, fewest first |
+| Cold content | Present items added at least *N* days ago whose last finished play, in the whole history, is older than *N* days or does not exist. Reclaimable storage sums only items with a reported size and counts the others separately. |
+| Completion | Per play, the furthest position over the run time (at most 100%); averaged over plays with a known run time |
 | Never watched | Present items with no play in Waywatch's whole history (imports included) that were added at least *N* days ago (default 30). "Never" means "not since the oldest play Waywatch has", which the page shows. A series is never watched when none of its episodes was played. |
 | Popular genres / actors | Plays in the range of tracked items, counted once for each genre (or actor) of the played item. An episode without its own genres or cast uses its series'. |
 | Transcoding frequency | Plays in the range of tracked items, and how many of them had the play method `transcode`, per item and per stored format |

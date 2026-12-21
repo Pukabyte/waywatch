@@ -44,6 +44,10 @@ type WatchItem struct {
 	Plays        int64  `json:"plays"`
 	WatchedMS    int64  `json:"watched_ms"`
 	LastPlayedAt *int64 `json:"last_played_at"`
+	// Completion is the average percentage reached over the plays in the
+	// range that have a known run time (nil when none has one, and for
+	// never watched items).
+	Completion *float64 `json:"completion_pct"`
 }
 
 // WatchResult is a most, least or never watched list.
@@ -109,7 +113,7 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 		if q.Kind == "least" {
 			order = "COUNT(*) ASC, SUM(p.watched_ms) ASC"
 		}
-		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.watched_ms),0), MAX(p.started_at)`+
+		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.watched_ms),0), MAX(p.started_at), `+completionExpr+
 			itemJoins+` `+plays+` WHERE `+w+` AND p.state='ended' AND p.started_at>=? AND p.started_at<?
 			GROUP BY i.id ORDER BY `+order+`, i.id LIMIT ?`, append(args, from, to, q.Limit)...)
 	case "never":
@@ -139,7 +143,7 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 				return nil, err
 			}
 		}
-		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL`+itemJoins+` WHERE `+never+
+		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+itemJoins+` WHERE `+never+
 			` ORDER BY i.size_bytes IS NULL, i.size_bytes DESC, COALESCE(i.added_at, i.first_seen_at), i.id LIMIT ?`, append(nargs, q.Limit)...)
 	default:
 		return nil, badRequest("kind must be most, least or never")
@@ -165,7 +169,7 @@ func scanWatch(rows *sql.Rows) (WatchItem, error) {
 	err := rows.Scan(&it.ID, &it.ServerID, &it.ServerName, &it.RemoteID, &it.LibraryID, &it.LibraryName, &it.Type, &it.Title, &it.ParentTitle,
 		&it.SeasonNumber, &it.EpisodeNumber, &it.Year, &it.AddedAt, &it.RuntimeMS, &it.Container, &it.VideoCodec, &it.Resolution, &it.HDR,
 		&audio, &it.Bitrate, &it.SizeBytes, &it.IMDbID, &it.TMDbID, &it.TVDbID, &it.FirstSeenAt, &it.LastSeenAt, &it.RemovedAt,
-		&wi.Plays, &wi.WatchedMS, &wi.LastPlayedAt)
+		&wi.Plays, &wi.WatchedMS, &wi.LastPlayedAt, &wi.Completion)
 	it.AudioCodecs = []string{}
 	if audio != "" {
 		it.AudioCodecs = strings.Split(audio, ",")
@@ -310,7 +314,7 @@ func (s *Service) Transcoding(ctx context.Context, f Filter, limit int) (*Transc
 	rows.Close()
 	res.Resolution, res.VideoCodec, res.HDR, res.Container = sortFormats(dims[0]), sortFormats(dims[1]), sortFormats(dims[2]), sortFormats(dims[3])
 
-	rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0`+itemJoins+join+
+	rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0, NULL`+itemJoins+join+
 		` GROUP BY i.id HAVING SUM(p.play_method='transcode')>0 ORDER BY 29 DESC, 28 DESC, i.id LIMIT ?`, append(qargs, limit)...)
 	if err != nil {
 		return nil, err
@@ -395,7 +399,7 @@ func (s *Service) Recommendations(ctx context.Context, f Filter, minPlays, limit
 	join := ` JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id
 		WHERE ` + w + ` AND i.removed_at IS NULL AND p.state='ended' AND p.started_at>=? AND p.started_at<?`
 	qargs := append(append([]any{}, args...), from, to)
-	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0`+itemJoins+join+
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0, NULL`+itemJoins+join+
 		` GROUP BY i.id HAVING COUNT(*)>=? AND SUM(p.play_method='transcode')*1.0/COUNT(*)>=? ORDER BY 29 DESC, i.id LIMIT ?`,
 		append(qargs, minPlays, RecommendMinShare, limit)...)
 	if err != nil {

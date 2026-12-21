@@ -57,6 +57,11 @@
 <td width="{{.Bar}}%" height="8" style="height:8px;background-color:#3d6bff;font-size:0;line-height:0;">&nbsp;</td>
 <td height="8" style="height:8px;background-color:#e8ebf2;font-size:0;line-height:0;">&nbsp;</td>
 </tr></table>
+{{- else if .Img}}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="vertical-align:top;padding-right:10px;"><img src="{{.Img}}" width="40" alt="" style="display:block;border:0;width:40px;height:auto;border-radius:3px;"></td>
+<td style="vertical-align:middle;color:#1c2230;">{{.Text}}</td>
+</tr></table>
 {{- else}}{{.Text}}{{if .Sub}}<div style="font-size:11px;color:#7a8294;">{{.Sub}}</div>{{end}}{{end}}
 </td>
 {{- end}}

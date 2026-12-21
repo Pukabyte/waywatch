@@ -116,6 +116,7 @@ func (s *Server) rulesCatalog(w http.ResponseWriter, r *http.Request) error {
 		"servers":         support,
 		"settings":        eng.Settings(),
 		"max_replay_days": rules.MaxReplayDays,
+		"templates":       rules.Templates(),
 	}
 	if infraTargetsAllowed(p) {
 		agents, checks, err := s.infraTargetsFor(r)

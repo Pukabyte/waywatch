@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
 	combinedCaption,
+	entryHref,
+	entryPlatforms,
+	genreCoverage,
+	type DirectoryEntry,
 	groupByPerson,
 	managesPeople,
 	managesServerAccounts,
@@ -84,5 +88,30 @@ describe('people', () => {
 		expect(g.map((x) => x.person?.name ?? null)).toEqual(['amy', 'Zed', null]);
 		expect(g[1].users.map((x) => x.id)).toEqual([2, 4]);
 		expect(g[2].users.map((x) => x.id)).toEqual([1]);
+	});
+});
+
+describe('users directory', () => {
+	const acct = (id: number, server_id: number, provider: 'jellyfin' | 'emby') =>
+		({ id, server_id, server_name: `S${server_id}`, provider, name: 'x' }) as unknown as DirectoryEntry['accounts'][number];
+	const person: DirectoryEntry = {
+		kind: 'person',
+		person_id: 7,
+		name: 'Dana',
+		accounts: [acct(1, 1, 'jellyfin'), acct(2, 2, 'emby'), acct(3, 2, 'emby')],
+		plays: 0,
+		watched_ms: 0,
+		last_activity_at: null
+	};
+	it('links people to the person page and accounts to the account page', () => {
+		expect(entryHref(person)).toBe('users/person/7');
+		expect(entryHref({ ...person, kind: 'account', person_id: null, accounts: [acct(9, 1, 'emby')] })).toBe('users/9');
+	});
+	it('lists each server once for the platform badges', () => {
+		expect(entryPlatforms(person).map((p) => p.server_name)).toEqual(['S1', 'S2']);
+	});
+	it('computes genre coverage', () => {
+		expect(genreCoverage(1, 3)).toBe(33);
+		expect(genreCoverage(0, 0)).toBeNull();
 	});
 });

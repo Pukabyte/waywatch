@@ -26,6 +26,8 @@ export interface PersonAccount {
 	name: string;
 	is_admin: boolean;
 	is_disabled: boolean;
+	/** Linked by Waywatch itself (same name on another server), not by an administrator. */
+	auto_linked?: boolean;
 	plays: number;
 	watched_ms: number;
 	last_activity_at: number | null;
@@ -185,4 +187,79 @@ export function groupByPerson<T extends PeopleUser>(users: readonly T[]): { pers
 	);
 	if (loose.length) out.push({ person: null, users: loose });
 	return out;
+}
+
+/** One row of the users list: a person with its accounts, or an unlinked account. */
+export interface DirectoryEntry {
+	kind: 'person' | 'account';
+	person_id: number | null;
+	name: string;
+	accounts: PersonAccount[];
+	plays: number;
+	watched_ms: number;
+	last_activity_at: number | null;
+}
+
+export interface DirectoryList {
+	total: number;
+	items: DirectoryEntry[];
+}
+
+export interface CountStat {
+	label: string;
+	plays: number;
+	watched_ms: number;
+}
+
+/** A person's combined activity (GET /api/v1/people/{id}/profile). */
+export interface PersonProfile {
+	profile: {
+		person: Person;
+		totals: {
+			plays: number;
+			watched_ms: number;
+			completed: number;
+			transcode_pct: number | null;
+			first_play_at: number | null;
+			last_play_at: number | null;
+		};
+		servers: {
+			server_id: number;
+			server_name: string;
+			provider: ProviderKind;
+			accounts: number;
+			plays: number;
+			watched_ms: number;
+			last_activity_at: number | null;
+		}[];
+		devices: { name: string; client: string; plays: number; watched_ms: number; last_at: number }[];
+		clients: CountStat[];
+		types: CountStat[];
+		genres: CountStat[];
+		/** Plays that could be matched to a catalogued item with genres. */
+		genre_plays: number;
+	};
+	recent: HistoryRow[];
+}
+
+/** Where a users-list row leads: the person page, or the account page for an unlinked account. */
+export function entryHref(e: DirectoryEntry): `users/person/${number}` | `users/${number}` {
+	return e.kind === 'person' && e.person_id !== null ? `users/person/${e.person_id}` : `users/${e.accounts[0]?.id ?? 0}`;
+}
+
+/** Distinct servers of an entry's accounts, in order, for the platform badges. */
+export function entryPlatforms(e: DirectoryEntry): { provider: ProviderKind; server_name: string }[] {
+	const seen = new Set<number>();
+	const out: { provider: ProviderKind; server_name: string }[] = [];
+	for (const a of e.accounts) {
+		if (seen.has(a.server_id)) continue;
+		seen.add(a.server_id);
+		out.push({ provider: a.provider, server_name: a.server_name });
+	}
+	return out;
+}
+
+/** Share of plays whose genre is known, as a whole percent, or null with no plays. */
+export function genreCoverage(genrePlays: number, plays: number): number | null {
+	return plays > 0 ? Math.round((genrePlays / plays) * 100) : null;
 }

@@ -303,7 +303,7 @@ type defaultTemplate struct{ title, body string }
 
 var defaults = map[Trigger]defaultTemplate{
 	TrigPlayStarted: {"Playback started: {{.FullTitle}}",
-		"{{.User}} started {{.FullTitle}} on {{.Device}} ({{.Client}}), server {{.ServerName}}. Method: {{.Method}}."},
+		"{{.User}} started {{.FullTitle}} on {{.Device}} ({{.Client}}), server {{.ServerName}}. Method: {{.Method}}.{{if .Why}} Why: {{.Why}}.{{end}}{{if .Video}}\n- {{.Video}}{{end}}{{if .Audio}}\n- {{.Audio}}{{end}}{{if .Subtitles}}\n- {{.Subtitles}}{{end}}"},
 	TrigPlayStopped: {"Playback stopped: {{.FullTitle}}",
 		"{{.User}} stopped {{.FullTitle}} on {{.ServerName}} after {{.Watched}}{{if .Completion}} at {{.Completion}}{{end}}. Outcome: {{.Outcome}}."},
 	TrigPlayCompleted: {"Finished: {{.FullTitle}}",
@@ -313,7 +313,7 @@ var defaults = map[Trigger]defaultTemplate{
 	TrigServerRestored: {"Server back online: {{.ServerName}}",
 		"{{.ServerName}} is reachable again{{if .DownFor}} after {{.DownFor}} offline{{end}}."},
 	TrigTranscodes: {"{{.Transcodes}} transcodes on {{.ServerName}}",
-		"{{.ServerName}} is transcoding {{.Transcodes}} sessions (threshold {{.Threshold}}).{{range .Sessions}}\n- {{.User}}: {{.Title}} ({{.Client}}){{end}}"},
+		"{{.ServerName}} is transcoding {{.Transcodes}} sessions (threshold {{.Threshold}}).{{range .Sessions}}\n- {{.User}}: {{.Title}} ({{.Client}}){{if .Why}}\n    Why: {{.Why}}{{end}}{{if .Video}}\n    {{.Video}}{{end}}{{if .Audio}}\n    {{.Audio}}{{end}}{{if .Subtitles}}\n    {{.Subtitles}}{{end}}{{if .Speed}}\n    {{.Speed}}{{end}}{{end}}"},
 	TrigBandwidth: {"Bandwidth above {{.ThresholdMbps}} Mbps on {{.ServerName}}",
 		"Estimated streaming bitrate on {{.ServerName}} is {{.Mbps}} Mbps across {{.Streams}} playing sessions (threshold {{.ThresholdMbps}} Mbps). This is an estimate from reported stream bitrates, not a measurement.{{range .Sessions}}\n- {{.User}}: {{.Title}} ({{.Mbps}} Mbps){{end}}"},
 	TrigNewUser: {"New user on {{.ServerName}}: {{.User}}",
@@ -565,12 +565,7 @@ func (r *renderer) discord(dt *DiscordTemplate, base *Rendered) *discordPayload 
 		}
 		if len(et.Fields) == 0 {
 			// Default highlights; a custom field list replaces them.
-			if p := providerName(r.ev.Provider); p != "" {
-				e.Fields = append(e.Fields, discordField{Name: "Platform", Value: p, Inline: true})
-			}
-			if n := triggerName(r.ev.Trigger); n != "" && r.ev.Trigger != "" {
-				e.Fields = append(e.Fields, discordField{Name: "Alert", Value: n, Inline: true})
-			}
+			e.Fields = r.defaultFields(&e, et.Description == "" && dt.Content == "")
 		}
 		for i, f := range et.Fields {
 			if i >= maxEmbedFields {

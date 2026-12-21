@@ -1,19 +1,26 @@
 <script lang="ts">
 	// First wizard step: choose a source, then upload a file or read from a server.
+	import { untrack } from 'svelte';
 	import { api, errorText } from '../../api.ts';
 	import { formatBytes, providerLabel } from '../../format.ts';
 	import { browserTimeZone, uploadFile, type Import, type ImportKind, type SourcesResponse } from '../../imports.ts';
+	import { preselectedSource } from '../../onboarding.ts';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
 	import TimeZoneSelect from './TimeZoneSelect.svelte';
 
 	interface Props {
 		sources: SourcesResponse;
+		/** A ?source= value to preselect; ignored unless it is a known source id. */
+		initialSource?: string | null;
 		oncreated: (imp: Import) => void;
 	}
-	let { sources, oncreated }: Props = $props();
+	let { sources, initialSource = null, oncreated }: Props = $props();
 
-	let kind = $state<ImportKind | ''>('');
+	// Read once: the page only passes ?source= when it opens the start screen.
+	let kind = $state<ImportKind | ''>(
+		untrack(() => (preselectedSource(initialSource, sources.sources.map((s) => s.kind)) as ImportKind | null) ?? '')
+	);
 	let file = $state<File | null>(null);
 	let serverId = $state<number | null>(null);
 	let timeZone = $state(browserTimeZone());

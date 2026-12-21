@@ -4,6 +4,10 @@ Waywatch can expose its state at `/metrics` in the Prometheus text exposition
 format (version 0.0.4). The endpoint is **off by default**. The exposition is
 written by hand (`internal/promtext`), so it adds no dependency.
 
+How the numbers are counted (plays, watch time, bandwidth estimates) is defined
+in [metrics.md](metrics.md). Home Assistant users can skip Prometheus and read
+a flat summary instead: [home-assistant.md](home-assistant.md).
+
 ## Enabling and authentication
 
 Turn it on under **Settings > Metrics** (permission `settings.manage`), or

@@ -41,6 +41,10 @@ type Data struct {
 	Bandwidth    *Bandwidth           `json:"bandwidth,omitempty"`
 	Availability *AvailabilitySection `json:"availability,omitempty"`
 	Recent       *Recent              `json:"recently_added,omitempty"`
+
+	// posters holds the artwork fetched for the Recently added section,
+	// keyed by posterKey. It is not part of the JSON document.
+	posters map[string]*poster
 }
 
 // ServerRef names a server in a report.
@@ -155,6 +159,9 @@ type RecentItem struct {
 	Year    *int      `json:"year,omitempty"`
 	Type    string    `json:"type"`
 	AddedAt time.Time `json:"added_at"`
+	// ImageID is the media server's id of the item whose artwork represents
+	// it. It is only used to fetch posters and is not exported.
+	ImageID string `json:"-"`
 }
 
 // RecentShow groups added episodes by series.
@@ -162,6 +169,7 @@ type RecentShow struct {
 	SeriesTitle string   `json:"series_title"`
 	Episodes    int      `json:"episodes"`
 	Labels      []string `json:"labels"` // e.g. S02E03, at most 6
+	ImageID     string   `json:"-"`      // the series' artwork on the media server
 }
 
 // ProviderSource returns live provider instances (the session tracker).
@@ -277,6 +285,9 @@ func (b *builder) build(ctx context.Context, in *Input, p Period, scope []int64)
 			}
 		case SecRecentlyAdded:
 			d.Recent = b.recent(ctx, p, list)
+			if in.Branding.ShowPosters {
+				d.posters = b.fetchPosters(ctx, d.Recent)
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("section %s: %w", sec, err)
@@ -453,7 +464,7 @@ func fillRecent(rs *RecentServer, items []providers.MediaItem, p Period) {
 		case providers.ItemMovie:
 			rs.MovieCount++
 			if len(rs.Movies) < maxRecentListed {
-				rs.Movies = append(rs.Movies, RecentItem{Title: it.Title, Year: it.Year, Type: string(it.Type), AddedAt: it.AddedAt.UTC()})
+				rs.Movies = append(rs.Movies, RecentItem{Title: it.Title, Year: it.Year, Type: string(it.Type), AddedAt: it.AddedAt.UTC(), ImageID: imageID(it)})
 			}
 		case providers.ItemEpisode:
 			rs.EpisodeCount++
@@ -463,7 +474,7 @@ func fillRecent(rs *RecentServer, items []providers.MediaItem, p Period) {
 			}
 			sh, ok := shows[key]
 			if !ok {
-				sh = &RecentShow{SeriesTitle: key, Labels: []string{}}
+				sh = &RecentShow{SeriesTitle: key, Labels: []string{}, ImageID: imageID(it)}
 				shows[key] = sh
 				order = append(order, key)
 			}
@@ -490,6 +501,15 @@ func fillRecent(rs *RecentServer, items []providers.MediaItem, p Period) {
 	// Every item read was added on or after the period start: older
 	// additions in the period may not have been read.
 	rs.Partial = oldestInRange && len(items) >= recentFetchLimit
+}
+
+// imageID is the id Image() takes for it: the series for an episode when the
+// source knows it, otherwise the item itself.
+func imageID(it providers.MediaItem) string {
+	if it.ImageItemID != "" {
+		return it.ImageItemID
+	}
+	return it.ID
 }
 
 func episodeLabel(it providers.MediaItem) string {

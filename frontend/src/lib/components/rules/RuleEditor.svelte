@@ -13,12 +13,14 @@
 		ITEM_TYPES,
 		newRuleForm,
 		ruleFormFrom,
+		ruleFormFromTemplate,
 		type ActionKind,
 		type AutomatedRule,
 		type Catalog,
 		type ConditionDef,
 		type InfraTarget,
 		type RuleForm,
+		type RuleTemplate,
 		type TestResult
 	} from '../../rules.ts';
 	import { can } from '../../session.svelte.ts';
@@ -33,10 +35,12 @@
 		open: boolean;
 		/** The rule to edit; null creates a new one. */
 		rule: AutomatedRule | null;
+		/** A preset to start a new rule from (ignored when editing). */
+		template?: RuleTemplate | null;
 		catalog: Catalog;
 		onsaved?: () => void;
 	}
-	let { open = $bindable(), rule, catalog, onsaved }: Props = $props();
+	let { open = $bindable(), rule, template = null, catalog, onsaved }: Props = $props();
 
 	const uid = `arule-${Math.random().toString(36).slice(2, 8)}`;
 	let form = $state<RuleForm>(newRuleForm());
@@ -79,7 +83,12 @@
 		if (open && !wasOpen) {
 			const r = rule;
 			const first = conditions.find((c) => c.available) ?? null;
-			form = r ? ruleFormFrom(r, conditions.find((c) => c.id === r.condition) ?? null) : newRuleForm(first);
+			const tpl = r ? null : template;
+			form = r
+				? ruleFormFrom(r, conditions.find((c) => c.id === r.condition) ?? null)
+				: tpl
+					? ruleFormFromTemplate(tpl, conditions.find((c) => c.id === tpl.rule.condition) ?? null)
+					: newRuleForm(first);
 			testMode = 'now';
 			touched = false;
 			saveError = null;

@@ -11,10 +11,10 @@ and links here for the rest.
 
 Waywatch sends nothing to anyone except the media servers and notification
 channels you configure. There is no usage reporting, crash reporting or update
-check. It does no **geolocation**: it never looks up where an IP address is,
-neither in a local database nor with an outside service. (The
-`users.view_ip` permission is described as covering IP addresses and
-locations; Waywatch has no locations to show.)
+check. By default it does no **geolocation** at all. Geolocation is opt-in and
+fully offline: an administrator can point Waywatch at a database file on the
+same machine (see [Geolocation](#geolocation-optional)), and addresses are
+then looked up in that file only. It never uses an outside service.
 
 ### Browser push notifications
 
@@ -59,7 +59,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Playback history | `plays` | Who played what, when, on which device and client, how (direct play, transcode), progress, and the client IP address the media server reported |
 | Event timelines | `play_events` | Start, pause, resume, seek, stop and similar events of each play |
 | Media users | `media_users` | Each server's user accounts: id, name, admin and disabled flags, first and last seen |
-| People, labels and groups | `people`, `labels`, `media_user_labels`, `media_users.person_id` | Names and notes an administrator gave to linked people, which accounts are linked, and the labels and groups assigned to accounts. Created only by administrators; nothing is linked automatically ([users.md](users.md)) |
+| People, labels and groups | `people`, `labels`, `media_user_labels`, `media_users.person_id`, `media_users.auto_linked`, `people_link_ignores` | Names and notes of linked people, which accounts are linked (and whether Waywatch linked them itself), the accounts an administrator unlinked (never linked automatically again), and the labels and groups assigned to accounts. Accounts with the same name on different servers are linked automatically unless an administrator turns that off in Settings; no outside service is involved and only names already stored are compared ([users.md](users.md)) |
 | Devices | `devices` | Client devices: name, client, version, last user. No IP addresses |
 | Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
 | Library items | `library_items`, `library_item_tags`, `library_item_events`, `library_sync`, `library_sync_libraries` | Each library item's title, type, format, size, genres, cast and external ids, when it was added and removed, and the sync state. Media metadata only: nothing about viewers, and no file paths. See [library.md](library.md) |
@@ -109,6 +109,56 @@ Masking covers every place an address appears: the live sessions list, the
 live event stream (SSE), history lists and detail, CSV and JSON exports, user
 profiles and the audit log. The built-in `viewer` role does not have
 `users.view_ip`; `admin` and `operator` do.
+
+## Geolocation (optional)
+
+Off by default. When it is off, nothing in Waywatch looks up where an address
+is, and the interface is unchanged.
+
+To turn it on, an administrator (`settings.manage`) sets the absolute path of a
+MaxMind-format database file (`.mmdb`) in Settings → Privacy → Geolocation
+(`PATCH /api/v1/geo/settings`). Free options that work:
+
+- **DB-IP Lite** (City Lite or Country Lite, CC BY 4.0, from db-ip.com), or
+- **GeoLite2-City / GeoLite2-Country** (free MaxMind account and its licence
+  terms, from maxmind.com).
+
+You download the file yourself and put it where Waywatch can read it, for
+example in the data directory or a mounted volume (in a container, mount it
+read-only). Waywatch never downloads, updates or uploads anything: to refresh
+the data, replace the file and save the setting again. On Windows the file
+stays open while Waywatch has it loaded; clear the setting before replacing it.
+Please read the database's own licence and attribution terms; Waywatch does
+not ship any database.
+
+What it does and does not do:
+
+- **Nothing leaves the machine.** Lookups are reads of the local file. No
+  request is made to any service, and no coordinates or places are stored:
+  locations are computed when a page is read from the addresses already stored
+  on plays, and cached in memory only.
+- **Private and LAN addresses** (RFC 1918, loopback, link-local, IPv6 unique
+  local and the 100.64.0.0/10 shared range used by Tailscale and carrier NAT)
+  show as "Local network".
+- **The IP settings still apply.** With "Do not store", there are no addresses
+  to locate. With "Network only", the stored network is looked up, which is
+  accurate to the country and usually the region. Accounts without
+  `users.view_ip` get no locations when masking is "Hidden", and countries
+  only (never cities) when masking is "Network only". The same applies to the
+  per-user and per-person place lists.
+- **Accuracy.** IP geolocation is approximate: VPNs, mobile carriers and
+  proxies give wrong or distant places, and free databases are coarse at city
+  level. Treat it as a hint.
+
+Where it appears: the **Locations** cards on Analytics (plays and users by
+country, and by city with a simple border-less map when the database has
+cities), and the places an account or person played from through the API.
+Deleting history or forgetting a user removes the addresses and so the
+locations. Backups contain no locations, and the database file path is the
+only thing saved.
+
+Tested with a database built by the test suite in the MaxMind DB format; not
+yet checked against a real GeoLite2 or DB-IP file or on live servers.
 
 ## Retention
 
@@ -202,6 +252,9 @@ replace those backups as well if the data must be gone everywhere.
 | Endpoint | Permission |
 | --- | --- |
 | `GET/PATCH /api/v1/privacy/settings` | `settings.manage` |
+| `GET/PATCH /api/v1/geo/settings` | `settings.manage` |
+| `GET /api/v1/geo/status`, `GET /api/v1/stats/locations` | `stats.view` (and `users.view_ip` for full detail, see Geolocation) |
+| `GET /api/v1/users/{id}/locations`, `GET /api/v1/people/{id}/locations` | `users.view` (and `users.view_ip`, see Geolocation) |
 | `GET /api/v1/privacy/storage`, `POST /api/v1/privacy/storage/compact` | `settings.manage` |
 | `GET/PATCH /api/v1/retention`, `POST /api/v1/retention/preview`, `POST /api/v1/retention/run` | `settings.manage` |
 | `POST /api/v1/privacy/history/preview`, `POST /api/v1/privacy/history/delete` | `history.delete` |

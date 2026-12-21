@@ -82,6 +82,13 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 		return nil, err
 	}
 	w := liveWorld(now, e.live.Snapshots(), srv, nil, persons)
+	if def.Kind == CondNewDevice {
+		m, err := loadRecentDevices(ctx, e.db, now)
+		if err != nil {
+			return nil, err
+		}
+		w.applyDeviceFirstSeen(m)
+	}
 	// Live transcodes that have not been written to history yet count too.
 	seen := map[string]bool{}
 	for _, s := range tc {
@@ -96,6 +103,11 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 		}
 	}
 	w.Transcoded = tc
+	if def.Recent {
+		if w.Recent, err = recentPlays(ctx, e.db, now.Add(-recentMemory), false); err != nil {
+			return nil, err
+		}
+	}
 	res := &TestResult{Mode: ModeNow, To: now.UTC(), Matches: []TestMatch{}, Scanned: len(w.Sessions), Notes: []string{
 		"Evaluated against the sessions playing right now. Hold time and cooldown are not applied in a test.",
 		"Nothing was sent or changed. Actions show what the rule would do with the current settings.",
@@ -231,14 +243,17 @@ func replayPoints(base []time.Time, from, to time.Time, hold time.Duration) []ti
 
 func replayPlays(ctx context.Context, db *database.DB, r *Rule, def *ConditionDef, from, to time.Time, srv map[int64]*ServerState,
 	persons map[string]Person, tr *tracker, record func([]Firing), res *TestResult) error {
-	window := time.Duration(0)
+	window, lookback := time.Duration(0), transcodeMemory
+	if def.Recent {
+		lookback = recentMemory
+	}
 	if _, ok := def.param("window_minutes"); ok {
 		window = minutesParam(r, "window_minutes")
 	}
 	clause, args := serverClause(r, "p.server_id")
 	q := `SELECT ` + playCols + playFrom + ` WHERE p.source='live' AND p.started_at<? AND COALESCE(p.stopped_at,p.last_seen_at)>?` + clause +
 		` ORDER BY p.started_at LIMIT ?`
-	rows, err := db.R.QueryContext(ctx, q, append(append([]any{to.UnixMilli(), from.Add(-transcodeMemory).UnixMilli()}, args...), maxReplayPlays)...)
+	rows, err := db.R.QueryContext(ctx, q, append(append([]any{to.UnixMilli(), from.Add(-lookback).UnixMilli()}, args...), maxReplayPlays)...)
 	if err != nil {
 		return err
 	}
@@ -254,7 +269,7 @@ func replayPlays(ctx context.Context, db *database.DB, r *Rule, def *ConditionDe
 	base := make([]time.Time, 0, len(plays)*3)
 	for _, p := range plays {
 		base = append(base, p.StartedAt, p.end)
-		if window > 0 && p.Method == "transcode" {
+		if window > 0 && (def.Recent || p.Method == "transcode") {
 			base = append(base, p.StartedAt.Add(window))
 		}
 	}
@@ -277,6 +292,7 @@ func replayPlays(ctx context.Context, db *database.DB, r *Rule, def *ConditionDe
 	sort.Slice(byEnd, func(a, b int) bool { return plays[byEnd[a]].end.Before(plays[byEnd[b]].end) })
 	active := map[int]bool{}
 	var tq []int // transcoded plays by start time
+	var rq []int // all plays by start time (window conditions)
 	si, ei := 0, 0
 	for _, t := range pts {
 		if ctx.Err() != nil {
@@ -287,6 +303,9 @@ func replayPlays(ctx context.Context, db *database.DB, r *Rule, def *ConditionDe
 			if plays[si].Method == "transcode" {
 				tq = append(tq, si)
 			}
+			if def.Recent {
+				rq = append(rq, si)
+			}
 			si++
 		}
 		for ei < len(byEnd) && !plays[byEnd[ei]].end.After(t) {
@@ -296,7 +315,13 @@ func replayPlays(ctx context.Context, db *database.DB, r *Rule, def *ConditionDe
 		for len(tq) > 0 && !plays[tq[0]].StartedAt.After(t.Add(-transcodeMemory)) {
 			tq = tq[1:]
 		}
+		for len(rq) > 0 && window > 0 && !plays[rq[0]].StartedAt.After(t.Add(-window)) {
+			rq = rq[1:]
+		}
 		w := &World{Now: t, Servers: states, Persons: persons}
+		for _, i := range rq {
+			w.Recent = append(w.Recent, plays[i].Session)
+		}
 		idx := make([]int, 0, len(active))
 		for i := range active {
 			idx = append(idx, i)

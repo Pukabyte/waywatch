@@ -70,9 +70,21 @@ export interface Catalog {
 	servers: ServerSupport[];
 	settings: EnforcementSettings;
 	max_replay_days: number;
+	/** Built-in presets to start a rule from (read-only, notify-only). */
+	templates?: RuleTemplate[];
 	/** Present for accounts that manage notifications, rules or infrastructure. */
 	agents?: InfraTarget[];
 	checks?: InfraTarget[];
+}
+
+/** A built-in rule preset. It carries no notification channels. */
+export interface RuleTemplate {
+	id: string;
+	name: string;
+	category: string;
+	description: string;
+	notes?: string;
+	rule: Partial<RuleInput> & { name: string; condition: string };
 }
 
 export interface RuleAction {
@@ -398,6 +410,34 @@ export function ruleFormFrom(r: AutomatedRule, cond: ConditionDef | null): RuleF
 		dryRun: r.dry_run,
 		enforce: r.enforce
 	};
+}
+
+/**
+ * A form pre-filled from a template. Dry run stays on, enforcement stays off
+ * and no channel is chosen: the administrator picks those before saving.
+ */
+export function ruleFormFromTemplate(t: RuleTemplate, cond: ConditionDef | null): RuleForm {
+	const r = t.rule;
+	const stored: AutomatedRule = {
+		id: 0,
+		name: r.name,
+		description: r.description ?? t.description,
+		enabled: true,
+		condition: r.condition,
+		params: r.params ?? {},
+		filters: { server_ids: null, ...(r.filters ?? {}) },
+		exceptions: r.exceptions ?? {},
+		actions: r.actions ?? [{ kind: 'notify' }],
+		hold_seconds: r.hold_seconds ?? 0,
+		cooldown_seconds: r.cooldown_seconds ?? cond?.default_cooldown_seconds ?? 900,
+		dry_run: true,
+		enforce: false,
+		enforce_account_id: null,
+		enforce_account: '',
+		created_at: 0,
+		updated_at: 0
+	};
+	return ruleFormFrom(stored, cond);
 }
 
 /** The stored rule as an input, with enabled changed (for the list toggle). */

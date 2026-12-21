@@ -7,6 +7,13 @@ import { defineConfig } from 'vite';
 // unknown path, so the app is a pure SPA (see src/routes/+layout.ts).
 const API_TARGET = process.env.WAYWATCH_API ?? 'http://localhost:8181';
 
+// `pnpm build:demo` (VITE_DEMO=1) builds the static GitHub Pages demo: sample
+// data answered in the browser, served under DEMO_BASE (default /waywatch, the
+// GitHub Pages project path), written to build-demo/ so the embedded UI in
+// ../internal/web/dist is never touched. See docs/development.md.
+const DEMO = process.env.VITE_DEMO === '1';
+const DEMO_BASE = (process.env.DEMO_BASE ?? '/waywatch').replace(/\/+$/, '') as `/${string}`;
+
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
@@ -16,13 +23,27 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter({
-				pages: '../internal/web/dist',
-				assets: '../internal/web/dist',
-				fallback: '200.html',
-				precompress: false,
-				strict: true
-			})
+			adapter: adapter(
+				DEMO
+					? { pages: 'build-demo', assets: 'build-demo', fallback: 'index.html', precompress: false, strict: true }
+					: {
+							pages: '../internal/web/dist',
+							assets: '../internal/web/dist',
+							fallback: '200.html',
+							precompress: false,
+							strict: true
+						}
+			),
+			// The demo posters are bundled only by the demo build.
+			alias: { $demoart: DEMO ? 'src/lib/demo/artwork.ts' : 'src/lib/demo/artwork.stub.ts' },
+			...(DEMO
+				? {
+						// Separate generated files, so a demo build never disturbs .svelte-kit.
+						outDir: '.svelte-kit-demo',
+						paths: { base: DEMO_BASE, relative: false },
+						serviceWorker: { register: false }
+					}
+				: {})
 		})
 	],
 	server: {

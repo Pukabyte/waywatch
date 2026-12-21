@@ -34,6 +34,15 @@ type Session struct {
 	// Address is the client IP address. It is used for exceptions and the
 	// address-count observation and is never written to the rules log.
 	Address string `json:"-"`
+	// Video size of the original file and of the delivered stream (0 when
+	// the server did not report it).
+	SourceWidth  int `json:"source_width,omitempty"`
+	SourceHeight int `json:"source_height,omitempty"`
+	StreamWidth  int `json:"stream_width,omitempty"`
+	StreamHeight int `json:"stream_height,omitempty"`
+	// DeviceFirstSeen is when the device was first added to the inventory
+	// (zero when unknown). Used by the new-device condition.
+	DeviceFirstSeen time.Time `json:"-"`
 }
 
 func (s Session) key() string {
@@ -73,6 +82,10 @@ type World struct {
 	// Transcoded are plays observed transcoding recently, with StartedAt
 	// set to when transcoding was first seen.
 	Transcoded []Session
+	// Recent are plays seen within the last recentMemory (any method), with
+	// StartedAt set to when they were first seen. Only filled when an
+	// enabled rule's condition has ConditionDef.Recent set.
+	Recent []Session
 	// Persons maps "<server id>:<user id>" to a linked person.
 	Persons map[string]Person
 	// Hosts are the latest samples of monitoring agents, by agent id.
@@ -118,11 +131,15 @@ func FromLive(ls sessions.LiveSession) Session {
 	if ls.Transcode != nil {
 		reasons = ls.Transcode.Reasons
 	}
+	var outW, outH int
+	if ls.Output != nil {
+		outW, outH = ls.Output.Width, ls.Output.Height
+	}
 	return Session{ServerID: ls.ServerID, ServerName: ls.ServerName, SessionID: ls.ID, PlayID: ls.PlayID,
 		UserID: ls.UserID, UserName: ls.UserName, DeviceID: ls.DeviceID, DeviceName: ls.DeviceName, Client: ls.Client,
 		Title: fullTitle(ls.Item.SeriesTitle, ls.Item.Title), ItemType: string(ls.Item.Type), LibraryID: ls.Item.LibraryID,
 		Method: string(ls.Method), Reasons: reasons, State: string(ls.State), BitrateBPS: br, StartedAt: ls.StartedAt,
-		Address: ls.RemoteAddress}
+		Address: ls.RemoteAddress, SourceWidth: ls.Source.Width, SourceHeight: ls.Source.Height, StreamWidth: outW, StreamHeight: outH}
 }
 
 func containsFold(list []string, v string) bool {

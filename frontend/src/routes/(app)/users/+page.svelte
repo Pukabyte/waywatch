@@ -16,6 +16,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
+	import PersonDirectory from '#lib/components/people/PersonDirectory.svelte';
 	import LabelChips from '#lib/components/people/LabelChips.svelte';
 
 	const LIMIT = 50;
@@ -24,6 +25,8 @@
 	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
 	const labelId = $derived(page.url.searchParams.get('label_id') ?? '');
 	const linked = $derived(page.url.searchParams.get('linked') ?? '');
+	// The default view has one row per person; ?view=accounts is the account-level table.
+	const accountsView = $derived(page.url.searchParams.get('view') === 'accounts');
 	const grouped = $derived(page.url.searchParams.get('group') === 'person');
 
 	// svelte-ignore state_referenced_locally
@@ -40,6 +43,7 @@
 					label_id: next.label_id ?? labelId,
 					linked: next.linked ?? linked,
 					group: (next.group ?? grouped) ? 'person' : null,
+					view: 'accounts',
 					offset: no || null
 				}),
 			{ replace: true, reset: false }
@@ -94,13 +98,19 @@
 	</div>
 {/snippet}
 
-<PageHeader title="Users" description="Accounts on your media servers and how much they watch.">
+<PageHeader title="Users" description="One row per person across your media servers, and how much they watch.">
 	{#snippet actions()}
+		<a class="btn" href={accountsView ? resolve('users') : resolve('users') + '?view=accounts'}>
+			{accountsView ? 'Show people' : 'Show every account'}
+		</a>
 		<a class="btn" href={resolve('users/people')}><Icon name="link" size={14} /> People</a>
 		<a class="btn" href={resolve('users/labels')}>Labels and groups</a>
 	{/snippet}
 </PageHeader>
 
+{#if !accountsView}
+	<PersonDirectory />
+{:else}
 <div class="mb-4 flex flex-wrap items-center gap-3">
 	<div class="relative w-full max-w-sm">
 		<label for="user-search" class="sr-only">Search users</label>
@@ -239,4 +249,5 @@
 	<div class="mt-4">
 		<Pagination {total} limit={LIMIT} {offset} onchange={(o) => setQuery({ offset: o })} />
 	</div>
+{/if}
 {/if}

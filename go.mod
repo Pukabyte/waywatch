@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/coder/websocket v1.8.16
+	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	golang.org/x/crypto v0.61.0
 	golang.org/x/sys v0.51.0
 	modernc.org/sqlite v1.64.0

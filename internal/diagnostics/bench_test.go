@@ -2,6 +2,7 @@ package diagnostics
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -52,5 +53,24 @@ func BenchmarkDiagnosePlay(b *testing.B) {
 		if _, err := s.DiagnosePlay(context.Background(), id, nil); err != nil {
 			b.Fatal(err)
 		}
+	}
+}
+
+func BenchmarkInsights(b *testing.B) {
+	s, res := benchService(b)
+	now := res.NowTime()
+	for _, days := range []int{7, 30, 90} {
+		b.Run(fmt.Sprintf("%dd", days), func(b *testing.B) {
+			f := InsightsFilter{From: now.AddDate(0, 0, -days).UnixMilli(), To: now.UnixMilli()}
+			var n int
+			for b.Loop() {
+				in, err := s.Insights(context.Background(), f)
+				if err != nil {
+					b.Fatal(err)
+				}
+				n = in.Summary.TranscodePlays
+			}
+			b.ReportMetric(float64(n), "transcodes")
+		})
 	}
 }

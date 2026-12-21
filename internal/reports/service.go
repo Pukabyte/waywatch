@@ -205,6 +205,7 @@ func Message(d *Data) (*notify.Message, error) {
 	if d.Branding.ShowLogo {
 		m.Inline = []notify.InlineImage{{ContentID: logoCID, ContentType: "image/png", Data: logoPNG}}
 	}
+	m.Inline = append(m.Inline, d.inlineImages()...)
 	// In-app notifications without a server are visible to every account
 	// with notifications.view, including accounts limited to other servers,
 	// so only single-server reports carry their figures in-app.

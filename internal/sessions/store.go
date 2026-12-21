@@ -22,6 +22,9 @@ type Store struct {
 	MinWatched time.Duration
 	// hub receives user.new and device.new events; set by NewTracker.
 	hub *events.Hub
+	// AfterUserSync, when set, runs after each successful account sync of a
+	// server (automatic people linking).
+	AfterUserSync func(ctx context.Context)
 	// AddressFilter, when set, is applied to client IP addresses before they
 	// are stored or shown live (privacy: truncate or drop). It must be
 	// idempotent and safe for concurrent use.

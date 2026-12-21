@@ -57,7 +57,9 @@ result, including errors. Creating, changing and deleting rules are audited as
 `rule.created`, `rule.updated` and `rule.deleted`.
 
 Waywatch never treats a VPN, a changing IP address or an approximate location
-as proof of account sharing, and no condition claims to detect sharing.
+as proof of account sharing, and no condition claims to detect sharing. The
+sharing conditions below are observations that put numbers in front of a
+person; they cannot message or stop anything.
 
 ## Conditions
 
@@ -67,8 +69,13 @@ as proof of account sharing, and no condition claims to detect sharing.
 | Too many transcodes on a server (`server_transcodes`) | Server | More than *max transcodes* sessions are transcoding. | notify, message, stop | Recorded plays (final method) |
 | Streaming bandwidth above a limit (`server_bandwidth`) | Server | The summed bitrate of playing sessions is above *max Mbit/s*. This uses the bitrate the server reports, which is an estimate, not a measurement. | notify | Recorded plays |
 | Repeated transcoding (`repeated_transcoding`) | User, or user + client app | At least *N* transcoded plays happen within the window (at most 24 h), optionally only for the given transcode reasons. | notify, message, stop | Recorded plays |
+| Stream resolution (`stream_resolution`) | Session | A session streams video at or above a height (default 2000 pixels, which is 4K), measured on the original file or on what is delivered, optionally only transcodes or only direct play. | notify, message, stop | Recorded plays |
+| New device (`new_device`) | Device | A device was added to the inventory for the first time within the window (5 min to 24 h). Uses the same definition of new as the New device detected notification trigger. | notify | Recorded plays |
 | Server offline for too long (`server_offline`) | Server | Waywatch has not reached the server for *X* minutes. A server counts as offline after two failed polls in a row. | notify | Recorded reachability checks |
 | Concurrent addresses (`concurrent_addresses`) | User, or linked person | A user's simultaneous sessions come from more distinct IP addresses than allowed. **Observation for review only.** VPNs, mobile networks, carrier NAT and travel all produce the same pattern. Addresses are never written to the activity log or to notifications, only their number. | notify only | Recorded plays with addresses |
+| Many network addresses in a period (`distinct_addresses`) | User, or linked person | A user played from more distinct IP addresses within the *window* (5 min to 7 days, default 24 h) than *max addresses* (default 3). Plays still running count too. **Observation for review only**; only the number of addresses is ever recorded. | notify only | Recorded plays with addresses |
+| Many devices in a period (`distinct_devices`) | User, or linked person | A user played from more distinct devices within the *window* (default 7 days) than *max devices* (default 5). A device is its id, or its name when the server gives no id; plays with neither are not counted. **Observation for review only.** | notify only | Recorded plays |
+| Account sharing score (`sharing_score`) | User, or linked person | The account's [sharing score](#sharing-score) is at least *alert from score* (default 60 of 100). **Observation for review only.** | notify only | Recorded plays with addresses |
 | Host CPU utilization (`host_cpu`) | Agent | A [monitoring agent](agent.md) reports host CPU utilization at or above *max percent* (default 90). | notify only | None |
 | Host memory utilization (`host_memory`) | Agent | An agent reports memory in use at or above *max percent* (default 90). | notify only | None |
 | GPU utilization (`host_gpu`) | Agent + GPU + measurement | A GPU's utilization, video encoder, video decoder or engine busy time is at or above *max percent* (default 90). *Measurement* picks one, or any. | notify only | None |
@@ -82,11 +89,50 @@ as proof of account sharing, and no condition claims to detect sharing.
 | High container CPU (`container_cpu`) | Agent + container | A container's CPU is at or above *max percent* of one core (default 90, up to 10000: a container busy on four cores reports 400). | notify only | None |
 | High container memory (`container_memory`) | Agent + container | A container's memory (`memory.current`, including file cache) is at or above *max MiB* (required). | notify only | None |
 
+### Sharing score
+
+The sharing score orders accounts for a person to look at. It is **not** a
+verdict and not evidence of account sharing: VPNs, mobile networks, travel,
+new phones and shared TVs all raise it. It is the sum of three capped parts,
+so the highest value is 100:
+
+| Part | Input | Points |
+|---|---|---|
+| Addresses | *A*: distinct IP addresses of the account's plays in the window | min(50, 10 x (*A* - 1)) |
+| Devices | *D*: distinct devices of the account's plays in the window | min(20, 5 x (*D* - 1)) |
+| Simultaneous | *S*: distinct addresses among the account's sessions streaming right now (paused included) | min(30, 15 x (*S* - 1)) |
+
+A part is zero when its input is 0 or 1. The window is 5 minutes to 7 days
+(default 7 days); the rule fires when the score reaches *alert from score*.
+Every match shows its inputs and the points each part gave, for example
+"3 addresses in the last 168h 00m = 20, 3 devices = 10, 2 addresses streaming
+now = 15". With *combine linked accounts* the plays of every account linked to
+the same person are scored together.
+
+Notes that apply to the three sharing conditions:
+
+- **Addresses stay private.** They are used only to count. They never appear
+  in the activity log, in notifications or in test results, and IP exceptions
+  still remove matching sessions first. Servers that do not report client
+  addresses, and history whose addresses were anonymized or removed under the
+  privacy settings, add nothing to the address parts.
+- **Simultaneous streams from different addresses** are covered by
+  *Concurrent addresses* above (live sessions only), and by the *Simultaneous*
+  part of the score.
+- **Memory.** The engine remembers every play it sees for 7 days (at most
+  20,000, newest kept) and restores it from the recorded plays after a restart.
+  This is only read while an enabled rule uses one of these conditions.
+- **Replay** uses the plays recorded in the period, with the same window.
+- Plays that ended before the window are not counted; plays still running are,
+  whenever they started.
+
 Message and stop act on **targets**:
 
 - **Concurrent streams:** the newest sessions beyond the limit. The oldest
   sessions keep playing.
 - **Server transcodes:** the newest transcoding sessions beyond the limit.
+- **Stream resolution:** each matching session is its own subject. *Delivered* uses the output height the server reports; a transcode with no reported output height is unknown and never matches that measure, while a direct play delivers the source height. Plays whose server did not report any resolution are not counted in replay. To leave administrators out, name them under exceptions; there is no role-based exclusion. Presets are notify-only; message and stop need the usual opt-in.
+- **New device:** a device is new when its server-reported device id was not in the inventory before, exactly as for the New device detected trigger. It matches while the device has a session within the window, once per device (the cooldown is per device). Sessions without a device id are never new.
 - **Repeated transcoding:** the subject's sessions that are transcoding right
   now and match the reason filter. If none is live, only notify runs, and
   message and stop are recorded as skipped.
@@ -206,6 +252,40 @@ bounded queue that a single worker drains. If either is full, the action is
 recorded as failed or skipped rather than blocking. The rules engine runs on
 its own goroutine and never blocks the event hub.
 
+## Rule templates
+
+The **From a template** button on the Rules page opens a library of built-in
+presets. A template is read-only: choosing one fills in the editor with a
+condition, thresholds and a plain-language description, and you change what you
+like before saving. Nothing is created until you save, and the saved rule
+follows every normal safety step (it starts in dry-run mode).
+
+Every template is **notify-only**: it has no message or stop action and
+enforcement is off. Where the condition could also message viewers or stop
+streams you can add that action yourself, which then needs the opt-in described
+under *Safety model*. Templates carry no notification channels, because a notify
+action cannot be saved without one; pick the channels in the editor. The
+catalog (`GET /api/v1/rules/catalog`) lists them under `templates`, each as an
+id, name, category (`sharing`, `playback`, `server`), description, notes and a
+rule body in the same shape as `POST /api/v1/rules`.
+
+| Template | Condition | Starting values |
+|---|---|---|
+| Alert on account sharing signals | `sharing_score` | score 60, 7 days |
+| Alert on many IP addresses for one account | `distinct_addresses` | more than 3 in 24 h |
+| Alert on simultaneous streams from different addresses | `concurrent_addresses` | more than 1, hold 2 min |
+| Alert when an account uses many devices | `distinct_devices` | more than 5 in 7 days |
+| Limit concurrent streams per user | `concurrent_streams` | more than 2, hold 2 min, user `admin` excepted (change it) |
+| Alert on repeated transcoding by one user | `repeated_transcoding` | 3 plays in 60 min |
+| Alert on 4K transcodes | `stream_resolution` | source height 2000 or more, transcodes only, hold 30 s |
+| Alert on 4K transcodes, except admins | `stream_resolution` | as above, user `admin` excepted (change it) |
+| Alert on a new device | `new_device` | first seen within 60 min |
+| Alert when a server transcodes too much | `server_transcodes` | more than 3, hold 2 min |
+| Alert when a server's bandwidth is exhausted | `server_bandwidth` | above 100 Mbit/s, hold 2 min |
+| Alert when a server is offline | `server_offline` | 10 min |
+
+For more than one device or resolution at a time, create one rule per case. Tests: every template is validated against the real rule schema, must be notify-only, and is run through test now and replay in `internal/rules/templates_test.go`.
+
 ## Testing a rule
 
 The editor's test panel uses the unsaved form. Tests never notify or act on
@@ -299,7 +379,10 @@ from an `init` function. A definition declares:
 - whether it supports hold;
 - whether it is an observation;
 - an optional `Check(params) error` for rules across parameters;
-- a pure `Evaluate(rule, world) []Match` function.
+- a pure `Evaluate(rule, world) []Match` function;
+- `Recent: true` when it looks back over a window of plays: the engine then
+  fills `World.Recent` (plays seen in the last 7 days) and replay supplies the
+  plays started within the rule's `window_minutes`.
 
 `World` holds the live sessions, server states, recent transcodes, linked
 people, and the infrastructure cache (`Hosts`, `Probes`). Registering an

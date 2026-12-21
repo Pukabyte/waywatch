@@ -105,6 +105,8 @@ func playEvent(t Trigger, p sessions.PlaySummary, at time.Time) *Event {
 		"User": p.UserName, "Title": p.Title, "SeriesTitle": p.SeriesTitle, "FullTitle": fullTitle(p.SeriesTitle, p.Title),
 		"ItemType": p.ItemType, "Client": p.Client, "Device": p.DeviceName, "Method": p.Method, "PlayID": p.PlayID,
 	}
+	explainStream(providers.Session{Method: providers.PlayMethod(p.Method), Source: p.Source, Output: p.Output,
+		Transcode: p.Transcode, SubtitleBurnIn: p.SubtitleBurnIn}).fields(f)
 	if t != TrigPlayStarted {
 		f["Outcome"] = p.Outcome
 		f["Watched"] = humanDuration(time.Duration(p.WatchedMS) * time.Millisecond)
@@ -144,6 +146,7 @@ func metricsOf(snap *sessions.ServerSnapshot) liveMetrics {
 	for _, ls := range snap.Sessions {
 		item := map[string]any{"User": ls.UserName, "Title": fullTitle(ls.Item.SeriesTitle, ls.Item.Title), "Client": ls.Client,
 			"Device": ls.DeviceName, "Method": string(ls.Method), "State": string(ls.State), "Mbps": round1(float64(sessionBitrate(ls.Session)) / 1e6)}
+		explainStream(ls.Session).fields(item)
 		if ls.Method == providers.MethodTranscode {
 			m.transcodes++
 			m.transcodeList = append(m.transcodeList, item)

@@ -89,7 +89,9 @@
 	// ------------------------------------------------ edit / create
 	let editOpen = $state(false);
 	let editing = $state<Report | null>(null);
-	function openEditor(r: Report | null) {
+	let preset = $state<'newsletter' | null>(null);
+	function openEditor(r: Report | null, p: 'newsletter' | null = null) {
+		preset = p;
 		loadCatalog();
 		loadChannels();
 		editing = r;
@@ -177,6 +179,15 @@
 >
 	{#snippet actions()}
 		{#if allowed && manage.allowed}
+			<button
+				type="button"
+				class="btn"
+				onclick={() => openEditor(null, 'newsletter')}
+				disabled={reports.length >= maxReports}
+				title="A weekly list of newly added movies and shows, with posters, for email or chat"
+			>
+				<Icon name="send" size={16} /> New newsletter
+			</button>
 			<button
 				type="button"
 				class="btn btn-primary"
@@ -353,6 +364,7 @@
 		<ReportEditor
 			bind:open={editOpen}
 			report={editing}
+			{preset}
 			catalog={catalog.data}
 			catalogError={catalog.error}
 			channels={channels.data}

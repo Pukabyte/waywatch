@@ -132,11 +132,14 @@ type ConditionDef struct {
 	Hold bool `json:"supports_hold"`
 	// Observation conditions describe something for a person to review.
 	// They can only notify, never message or stop.
-	Observation            bool         `json:"observation"`
-	Replay                 ReplaySource `json:"replay"`
-	ReplayNote             string       `json:"replay_note,omitempty"`
-	Note                   string       `json:"note,omitempty"`
-	DefaultCooldownSeconds int          `json:"default_cooldown_seconds"`
+	Observation bool         `json:"observation"`
+	Replay      ReplaySource `json:"replay"`
+	// Recent marks conditions that look back over recent plays (World.Recent)
+	// within their window_minutes parameter, not only at live sessions.
+	Recent                 bool   `json:"-"`
+	ReplayNote             string `json:"replay_note,omitempty"`
+	Note                   string `json:"note,omitempty"`
+	DefaultCooldownSeconds int    `json:"default_cooldown_seconds"`
 	// RequiresCapability lists provider capabilities the condition needs
 	// to produce matches (informational; servers without it never match).
 	RequiresCapability []string `json:"requires_capability,omitempty"`

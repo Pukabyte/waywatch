@@ -79,6 +79,7 @@ var queryParamDocs = map[string]string{
 	"format":         "Output format.",
 	"status":         "Only items with this status.",
 	"rule_id":        "Only entries of this rule (id).",
+	"integration_id": "Only this integration (id).",
 	"channel_id":     "Only entries of this channel (id).",
 	"agent_id":       "Only results from this agent (id).",
 	"include_active": "1 to include plays that are still running.",

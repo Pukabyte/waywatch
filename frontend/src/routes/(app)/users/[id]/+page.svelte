@@ -32,6 +32,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
+	import PlacesCard from '#lib/components/people/PlacesCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ForgetUserDialog from '#lib/components/privacy/ForgetUserDialog.svelte';
 
@@ -58,6 +59,7 @@
 	let unlinkOpen = $state(false);
 	const managePeople = $derived(managesPeople(session.principal));
 	const manageAccount = $derived(managesServerAccounts(session.principal));
+	const thisAccount = $derived(p?.person?.accounts.find((a) => a.id === p.user.id));
 	const others = $derived(p?.person ? p.person.accounts.filter((a) => a.id !== p.user.id) : []);
 
 	async function unlinkSelf() {
@@ -150,10 +152,11 @@
 				<div>
 					<h2 id="person-h" class="text-sm font-semibold">Linked person: {p.person.name}</h2>
 					<p class="text-xs text-muted">
-						{combinedCaption(p.person.accounts.length)}{#if session.principal?.server_scope} on the servers you can see{/if}. Linked by an administrator.
+						{combinedCaption(p.person.accounts.length)}{#if session.principal?.server_scope} on the servers you can see{/if}. {thisAccount?.auto_linked ? 'Linked automatically because the name matches on another server.' : 'Linked by an administrator.'}
 					</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
+					<a class="btn btn-sm" href={resolve(`users/person/${p.person.id}`)}>Person page</a>
 					<a class="btn btn-sm" href={resolve('users/people')}>People</a>
 					{#if can('history.view')}
 						<a class="btn btn-sm" href={resolve('history') + `?person_id=${p.person.id}&person_name=${encodeURIComponent(p.person.name)}`}>Combined history</a>
@@ -249,6 +252,8 @@
 			{/if}
 		</section>
 	</div>
+
+	<PlacesCard path="/api/v1/users/{encodeURIComponent(id)}/locations" />
 
 	<section class="card" aria-labelledby="recent-h">
 		<header class="flex items-center justify-between px-pad pt-pad pb-2">

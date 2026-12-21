@@ -1,10 +1,14 @@
 # Users, linked people, labels and groups
 
-The **Users** page lists the accounts on your media servers. Each account
-belongs to one server. Waywatch can also:
+The **Users** page lists **one row per person**. Each account belongs to one
+server; accounts with the same name on different servers are linked to one
+**person** automatically (see below), so a viewer who uses Jellyfin, Emby and
+Plex appears once, with a badge for each platform. Accounts that are not linked
+to anyone have a row of their own, and **Show every account** switches to the
+account-level table. Waywatch can also:
 
-- **link** accounts on different servers to one **person**, so their activity
-  can be seen together;
+- **link** accounts on different servers to one **person** by hand, so their
+  activity can be seen together;
 - tag accounts with **labels** and put them in **groups**, to filter the users
   list and history;
 - **enable or disable** an account on its media server, where the server's API
@@ -16,8 +20,37 @@ A person is a name (and optional notes) with any number of media server
 accounts linked to it, on any server and any platform. An account belongs to
 at most one person.
 
-Linking is always an explicit administrator action. Waywatch never links
-accounts by itself, not even when the names match.
+### Automatic linking
+
+By default Waywatch links accounts by itself when the **same name** is used on
+**different servers**. The comparison ignores case and surrounding spaces and
+uses nothing else (no e-mail address, no IP address). A matching name is not
+proof of the same person, so automatic links are marked as such and can be
+undone. It runs after each account sync of a server (every six hours and when a
+server reconnects), and once at start-up for accounts that already exist. When
+a name matches accounts on two servers a person is created, named after the
+first account (rename it any time); when some of the accounts already belong
+to one person, the others are added to it.
+
+The rules that keep it safe:
+
+- Two accounts of the **same server** are never put in one person
+  automatically. If a server has two accounts with the same name (for example
+  `Sam` and `sam`), that name is left alone.
+- A link an administrator made is never moved or removed. A name whose
+  accounts belong to **two different people** is left alone, because an
+  administrator separated them.
+- An account that was **unlinked** (or that belonged to a person that was
+  deleted) is never linked automatically again. Linking it by hand lifts that.
+- A person holds at most 50 accounts; a name that would exceed it is skipped.
+
+Turn it off under **Settings → Linked people** (administrators without a
+server restriction; on by default). Turning it off keeps existing links;
+turning it on links matching accounts right away. Each automatic link is
+recorded in the audit log as `person.auto_created` and `person.auto_linked`
+(actor `system`), and a change of the setting as `people.settings_updated`.
+
+Unlinking, renaming and deleting people remain explicit administrator actions.
 
 ### Linking accounts
 
@@ -31,11 +64,32 @@ accounts by itself, not even when the names match.
 Unlinking or deleting a person never deletes an account, a play or any
 history.
 
+### Person page
+
+Selecting a person in the users list opens their page (`/users/person/{id}`),
+which combines every linked account you may see:
+
+- total time watched, plays, completed and transcoded share, last seen and
+  first play;
+- a per-server breakdown (watch time, plays and last activity, and the account
+  used on each server);
+- devices and clients used, and what they watch (by item type);
+- favourite genres, taken from the library catalogue ([library.md](library.md)).
+  Only plays that match a catalogued item (or its series) with genres count,
+  and the page says what share that is. Plays are matched by item id on the
+  same server; this is tested with fixtures and not yet verified against live
+  servers;
+- the 25 most recent plays across all accounts, and **Combined history**.
+
+An account restricted to some servers sees only the accounts, totals and plays
+on those servers, as everywhere else.
+
 ### Suggestions
 
 The People page lists **suggestions**: accounts with the same name (ignoring
 case and surrounding spaces) on different servers, where at least one of them
-is not linked yet. A suggestion is only a hint; a matching name is not proof
+is not linked yet. With automatic linking on, what remains is mostly accounts
+that were unlinked on purpose, or everything while the setting is off. A suggestion is only a hint; a matching name is not proof
 that two accounts belong to the same person. Nothing changes until you
 confirm it, and the confirmation names every account that will be linked.
 
@@ -55,7 +109,7 @@ Waywatch; Silo does, but Waywatch does not store them.
 | --- | --- |
 | User page | A **Linked person** card shows the other linked accounts and **combined** plays and watch time over all linked accounts, labelled as combined |
 | People page | Each person with combined plays, watch time and last activity |
-| Users list | **Group by person** groups the current page by person; the **Linked to a person** filter shows linked or unlinked accounts |
+| Users list | One row per person with a badge for each platform; **Show every account** is the account-level table, with **Group by person** and the **Linked to a person** filter |
 | History | **History** on a person (or `person_id=` in the API) shows the plays of every linked account |
 | Automated rules | The *combine linked accounts* option of the concurrent streams and concurrent addresses rules counts linked accounts together ([rules.md](rules.md)) |
 | Statistics | Unchanged: statistics count accounts. **Unique users** counts accounts, not people ([metrics.md](metrics.md)) |
@@ -137,7 +191,7 @@ account list from each server every six hours and when the server reconnects.
 ## Audit log
 
 Every change is recorded in the audit log (**Settings → Audit log**):
-`person.created`, `person.updated`, `person.deleted`, `person.linked` and
+`person.created`, `person.auto_created`, `person.auto_linked`, `people.settings_updated`, `person.updated`, `person.deleted`, `person.linked` and
 `person.unlinked` (one entry per account, including the accounts unlinked when
 a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 `media_user.labels_set` (with the labels before and after),
@@ -150,6 +204,9 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 | `GET /api/v1/people` | `users.view` |
 | `POST /api/v1/people` (`name`, `notes`, `user_ids`) | `users.manage`, unscoped |
 | `GET /api/v1/people/suggestions` | `users.manage`, unscoped |
+| `GET /api/v1/people/directory` (`server_id`, `q`, `label_id`, `limit`, `offset`): one entry per person plus one per unlinked account | `users.view` |
+| `GET /api/v1/people/{id}/profile`: combined totals, servers, devices, clients, types, genres and recent plays | `users.view` |
+| `GET /api/v1/people/settings`, `PUT /api/v1/people/settings` (`auto_link`) | `users.view`; `users.manage`, unscoped |
 | `GET /api/v1/people/{id}` | `users.view` |
 | `PATCH /api/v1/people/{id}` (`name`, `notes`) | `users.manage`, unscoped |
 | `DELETE /api/v1/people/{id}` | `users.manage`, unscoped |

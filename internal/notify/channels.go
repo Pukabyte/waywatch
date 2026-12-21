@@ -83,7 +83,7 @@ func register(k *kindSpec) { kinds[k.info.Kind] = k }
 
 // Kinds lists every channel kind, including unavailable ones.
 func Kinds() []KindInfo {
-	order := []Kind{KindDiscord, KindSlack, KindTeams, KindTelegram, KindEmail, KindGotify, KindNtfy, KindWebhook, KindInApp, KindBrowserPush}
+	order := []Kind{KindDiscord, KindSlack, KindTeams, KindTelegram, KindEmail, KindGotify, KindNtfy, KindPushover, KindMatrix, KindWebhook, KindInApp, KindBrowserPush}
 	out := make([]KindInfo, 0, len(order))
 	for _, k := range order {
 		out = append(out, kinds[k].info)

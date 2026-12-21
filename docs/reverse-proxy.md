@@ -72,6 +72,20 @@ See [prometheus.md](prometheus.md).
 `GET /healthz` needs no sign-in and answers `200 ok` or
 `503 database unavailable`. It is safe to use as a proxy health check.
 
+### Installing Waywatch as an app
+
+Waywatch ships a web app manifest (`/manifest.webmanifest`, scope `/`, with
+shortcuts to Live Activity and History) and a service worker
+(`/service-worker.js`) that also shows browser push notifications. Browsers
+only offer to install an app, and only run the service worker, over HTTPS
+(or on `localhost`), so a proxy that terminates TLS is what makes Waywatch
+installable on a phone. Because the app lives at the root of a host name, the
+service worker's scope is the whole site; do not rewrite or cache these two
+paths in the proxy, and serve both without a sign-in (the manifest is
+fetched without cookies). Installing is offered in **Settings > Appearance**.
+Offline, an installed Waywatch shows the last page it loaded; API data is
+never cached.
+
 ## nginx
 
 ```nginx
@@ -146,7 +160,7 @@ Waywatch settings as for nginx.
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.8
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.9
     restart: unless-stopped
     volumes:
       - ./data:/data

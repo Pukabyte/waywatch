@@ -45,6 +45,7 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Notice from '#lib/components/Notice.svelte';
 	import TopList from '#lib/components/analytics/TopList.svelte';
+	import LocationsCard from '#lib/components/analytics/LocationsCard.svelte';
 	import {
 		hbarOption,
 		lineOption,
@@ -619,6 +620,8 @@
 		onretry={() => loadDim('outcome')}
 		height={200}
 	/>
+
+	<LocationsCard from={range.from} to={range.to} serverId={scope.serverId} />
 </div>
 
 <Notice kind="info" class="mt-5">

@@ -81,7 +81,7 @@ specific servers can view them (with `integrations.view`) but not change them.
 | Radarr | `radarr` | API key | Same as Sonarr, `/api/v3` |
 | Lidarr | `lidarr` | API key | Same as Sonarr, `/api/v1`; missing counts albums |
 | Prowlarr | `prowlarr` | API key | `/api/v1/system/status`, `/health`, `/indexer`, `/indexerstatus` |
-| Seerr / Jellyseerr / Overseerr | `seerr` | API key (`X-Api-Key`) | `/api/v1/status`, `/request/count`, `/issue/count` |
+| Seerr / Jellyseerr / Overseerr | `seerr` | API key (`X-Api-Key`) | `/api/v1/status`, `/request/count`, `/issue/count`; for the Requests page `/request`, `/movie/{id}`, `/tv/{id}` |
 | SABnzbd | `sabnzbd` | API key (query parameter) | `/api?mode=queue&output=json&limit=1` |
 | NZBGet | `nzbget` | HTTP Basic (restricted user recommended) | JSON-RPC `version`, `status`, `listgroups` at `/jsonrpc` |
 | qBittorrent | `qbittorrent` | API key (5.2+) or Web UI login (cookie) | `/api/v2/app/version`, `/transfer/info`, `/torrents/count`, `/torrents/info?filter=downloading` and `filter=errored` |
@@ -158,6 +158,83 @@ token with Account > Cloudflare Tunnel > Read. Status `healthy` is ok;
 `degraded` and `inactive` are warnings, `down` is an error. One check makes two
 requests, far below Cloudflare's limit of 1,200 requests per 5 minutes.
 
+## Requests and whether they were watched
+
+With a Seerr, Jellyseerr or Overseerr integration, the **Requests** page
+(and `GET /api/v1/requests`) joins the request manager's recent requests with
+Waywatch's tracked library and play history: who asked for what, when it
+became available, and whether anybody watched it. It answers the usual
+question of a request manager: "did the thing people asked for ever get
+watched?".
+
+The page needs `integrations.view`, `libraries.view` and `history.view`. It
+only reads: Waywatch never approves, declines or deletes a request.
+
+**What is read.** `GET /api/v1/request` (newest first, `take`/`skip` pages of
+50, up to 200 requests per call, cached for a minute), and for each distinct
+title `GET /api/v1/movie/{tmdbId}` or `/tv/{tmdbId}` for its name and year
+(`title`/`releaseDate`, `name`/`firstAirDate`), because the request list
+carries no title. Lookups are cached in memory, at most 100 per call. A request
+whose lookup failed is shown as "TMDb 123" and can then only match by id.
+The request list needs the API key of an account that may see every request
+(Seerr returns only the key owner's own requests otherwise). The fields used
+are those of `MediaRequest`, `MediaInfo` and `User` in `seerr-api.yml`, plus
+`type`, `media.imdbId`, `media.mediaAddedAt` and `requestedBy.displayName`
+from the Seerr source, which the OpenAPI file leaves out. Request status
+`failed` and `completed` and the media status codes after 5 differ between
+Seerr versions; anything Waywatch does not recognize is shown as `unknown` or
+`other`. E-mail addresses are never read into the response.
+
+**How requests are matched to library items.** Only present movies and series
+that a library sync listed are considered, within the account's servers.
+In this order, the first that finds something wins and is shown on the row:
+
+1. `tmdb`: the request's TMDb id equals the item's.
+2. `tvdb` (series only) and then `imdb`.
+3. `title_year`: the title equal after ignoring case, punctuation and accents,
+   and the same year (a series' first air year may differ by one).
+4. `title`: the same title but the year is unknown on one side.
+
+Matches 3 and 4 are guesses and the page says so on the row; a remake with the
+same title and year can be matched to the wrong item. A request with no match
+(`none`) means "Waywatch cannot tell": the media may be in a library that is
+not synced, on a server Waywatch does not read, or not there yet. It is never
+counted as unwatched.
+
+**Watched** means somebody finished a play (`state` ended) of a matched movie,
+or of any episode of a matched series. A series is watched once any of its
+episodes was; the page does not track a whole series. Plays that only existed
+before Waywatch was installed are missing unless you imported them.
+
+**When it became available** is Seerr's `mediaAddedAt` when it reports one,
+otherwise the date the media server added the item to the library (or when
+Waywatch first listed it). The row says which. **Unwatched after N days** lists
+tracked requests with no finished play whose availability date is at least `N`
+days old (default 14, `unwatched_days`); a request without any availability
+date is never listed as overdue.
+
+**Requesters and media users.** Seerr and your media server share no account
+identifier. Waywatch compares the requester's names (display name, username,
+Plex and Jellyfin user names) with media user names, ignoring case, and shows
+matches only as *hints* ("a media user named X has / has not played it, matched
+by name only"). Nothing is linked, merged or stored, and a requester without a
+same-named user simply shows no hint.
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" \
+  "https://waywatch.example.com/api/v1/requests?filter=unwatched&unwatched_days=30"
+```
+
+Query: `integration_id` (one integration), `filter` (`all`, `unwatched`,
+`watched`, `waiting` for requests not in the library yet), `unwatched_days`
+(1-3650) and `limit` (requests read per integration, at most 200). The response has
+`requests` (each with `match`, `tracked`, `items`, `viewers`,
+`requester_hints`, `requester_watched`, `watched`, `unwatched_overdue`,
+`available_since`, `days_available`), `sources` (one entry per Seerr
+integration with `ok` and `error`, so one broken integration does not hide the
+others) and a `summary`. Like the rest of this feature, it is tested against
+fixtures written from the published API, not a live Seerr, Jellyseerr or Overseerr.
+
 ## Not implemented, and why
 
 | Service | Reason |
@@ -182,6 +259,7 @@ All endpoints are under `/api/v1` and listed in the OpenAPI document.
 | `POST /integrations` | `integrations.manage` | Add one; it is checked right away when enabled |
 | `POST /integrations/test` | `integrations.manage` | Check settings once without saving them (`id` reuses stored secrets) |
 | `GET /integrations/{id}` | `integrations.view` | One integration |
+| `GET /requests` | `integrations.view`, `libraries.view`, `history.view` | Recent Seerr requests joined with the library and plays ([above](#requests-and-whether-they-were-watched)) |
 | `PATCH /integrations/{id}` | `integrations.manage` | Replace its settings (empty secrets keep the stored value) |
 | `DELETE /integrations/{id}` | `integrations.manage` | Remove it |
 | `POST /integrations/{id}/check` | `integrations.manage` | Check now |

@@ -440,7 +440,19 @@ are formatted (`12.4 Mbit/s`, `180 ms`) and empty when not measured;
 `.Confidence` is `likely` or `suspected`.
 
 `.Sessions` is a list whose items have `.User .Title .Client .Device .Method
-.State .Mbps`. IP addresses are never part of notification data.
+.State .Mbps` plus the stream detail `.Why .Video .Audio .Subtitles .Container
+.Hardware .Speed`. Play events carry the same detail fields.
+
+Transcoding notifications explain themselves. `.Why` turns the server's reason
+codes into words ("audio codec not supported by the client"), and `.Video` and
+`.Audio` say which stream is re-encoded and to what ("Audio: transcoding
+TrueHD 7.1 to AAC stereo", "Video: untouched (H.264 1080p)"). Parts a server
+does not report are left empty, never guessed. Plex does not report reason
+codes, so on Plex you get the per-stream decisions without a "why".
+
+The default Discord embed also lays these out as fields: one per transcoding
+session, plus user, device, method and outcome on play events, host and expiry
+on certificate alerts, and so on. Setting your own `fields` replaces them. IP addresses are never part of notification data.
 
 ### Sandbox
 
@@ -524,6 +536,8 @@ All HTTP channels use Waywatch's SSRF-safe client (browser push is stricter; see
 | `email` | `host`, `port` (587), `security` (`starttls` default, `tls`, `none`), `username`, `password`*, `from`, `to` (≤ 20) | Notes below the table. |
 | `gotify` | `server_url`, `token`*, `priority` (0–10, default 5), `markdown` | `POST /message` with `X-Gotify-Key`. |
 | `ntfy` | `server_url` (default `https://ntfy.sh`), `topic`*, `token`* or `username` + `password`*, `priority` (1–5), `tags`, `markdown` | JSON published to the server root, with the Waywatch icon as the notification icon. The topic is a secret because anyone who knows an ntfy.sh topic can read it. Message ≤ 4000 bytes. |
+| `pushover` | `api_token`*, `user_key`*, `device`, `priority` (-2 to 2), `sound`, `retry_seconds` (≥ 30) and `expire_seconds` (≤ 10800) for priority 2, `api_base_url` | `POST /1/messages.json` with a JSON body. Message ≤ 1024 characters, title ≤ 250. A response needs HTTP 2xx and `"status":1`; 4xx answers are permanent, 429 and 5xx are retried. |
+| `matrix` | `homeserver_url`, `room_id`, `access_token`*, `notice` | `PUT /_matrix/client/v3/rooms/{roomId}/send/m.room.message/{txnId}` with a Bearer token and a plain `m.text` (or `m.notice`) event: title, blank line, body. The room must be given as an internal id (`!abc:example.org`), not an alias. Encrypted rooms are not supported: nothing is encrypted. `M_LIMIT_EXCEEDED` is retried after `retry_after_ms`. |
 | `webhook` | `url`*, `header_name`, `header_value`*, `signing_secret`* | Generic JSON webhook. Body and signature are described below the table. |
 | `inapp` | none | Stored in Waywatch and shown in the web UI. |
 | `browser_push` | `subject`, `ttl_seconds` (default 86400), `urgency` | Web Push to the browsers people turned on. See [Browser push](#browser-push). |
@@ -721,6 +735,7 @@ live services. The following were not confirmed:
   Waywatch prefers the JSON `retry_after` (seconds, float).
 - **ntfy and Gotify.** The docs do not describe a 429 / `Retry-After`
   contract; Waywatch treats them like any HTTP endpoint.
+- **Pushover and Matrix.** Both were written from the published API documentation and tested only against local fixture servers. They have not been tried against pushover.net or a real homeserver. Pushover also accepts the legacy form-encoded body; Waywatch uses the documented JSON form. For Matrix, only unencrypted rooms are supported, and a retry after a lost response can post the message twice because each attempt uses a fresh transaction id.
 - **Browser push.** The encryption reproduces the RFC 8291 Appendix A test
   vector byte for byte. The VAPID verifier used by the tests accepts the
   signed example of RFC 8292. The tests also run a TLS fake push service that
@@ -737,5 +752,7 @@ live services. The following were not confirmed:
 - ntfy: [Publishing](https://docs.ntfy.sh/publish/) (JSON publishing, authentication, limits)
 - Slack: [Incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/), [rate limits](https://docs.slack.dev/apis/web-api/rate-limits/)
 - Microsoft Teams: [Retirement of Office 365 connectors](https://devblogs.microsoft.com/microsoft365dev/retirement-of-office-365-connectors-within-microsoft-teams/), [Create incoming webhooks with Workflows](https://learn.microsoft.com/en-us/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook), [card reference](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference), [Request trigger (202)](https://learn.microsoft.com/en-us/azure/connectors/connectors-native-reqres)
+- Pushover: [Message API](https://pushover.net/api) (parameters, limits, priorities, response format)
+- Matrix: [Client-Server API, sending events](https://spec.matrix.org/v1.11/client-server-api/#put_matrixclientv3roomsroomidsendeventtypetxnid), [m.room.message](https://spec.matrix.org/v1.11/client-server-api/#mroommessage), [rate limiting](https://spec.matrix.org/v1.11/client-server-api/#rate-limiting)
 - Web Push: [RFC 8030](https://www.rfc-editor.org/rfc/rfc8030), [RFC 8291](https://www.rfc-editor.org/rfc/rfc8291), [RFC 8292](https://www.rfc-editor.org/rfc/rfc8292)
 - Go: [net/smtp](https://pkg.go.dev/net/smtp), [text/template](https://pkg.go.dev/text/template)

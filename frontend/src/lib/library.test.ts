@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bucketLabel,
+	coldNote,
+	coldQuery,
 	coverageNote,
 	coverageShare,
 	incompleteServers,
@@ -45,13 +47,26 @@ function status(over: Partial<ServerStatus> = {}, sync: Partial<ServerStatus['sy
 }
 
 describe('itemLabel', () => {
-	const base = { title: 'Pilot', parent_title: 'Show', season_number: 1, episode_number: 2, year: 2020 };
+	const base = {
+		title: 'Pilot',
+		parent_title: 'Show',
+		season_number: 1,
+		episode_number: 2,
+		year: 2020
+	};
 	it('formats episodes, movies and tracks', () => {
 		expect(itemLabel({ ...base, type: 'episode' })).toBe('Show S01E02 - Pilot');
 		expect(itemLabel({ ...base, type: 'episode', season_number: null })).toBe('Show - Pilot');
 		expect(itemLabel({ ...base, type: 'movie', title: 'Arrival' })).toBe('Arrival (2020)');
 		expect(itemLabel({ ...base, type: 'movie', year: null })).toBe('Pilot');
-		expect(itemLabel({ ...base, type: 'track', title: 'Song', parent_title: 'Album' })).toBe('Song (Album)');
+		expect(
+			itemLabel({
+				...base,
+				type: 'track',
+				title: 'Song',
+				parent_title: 'Album'
+			})
+		).toBe('Song (Album)');
 	});
 });
 
@@ -93,8 +108,34 @@ describe('sync state', () => {
 			{ name: 'Home', why: 'Needs an admin key.' }
 		]);
 		expect(incompleteServers([status({ items_with_size: 7 })])[0].why).toBe('3 items without a reported file size');
-		expect(incompleteServers([status({ complete: false }, { enabled: true, last_complete_at: null })])[0].why).toBe(
-			'not synced yet'
-		);
+		expect(incompleteServers([status({ complete: false }, { enabled: true, last_complete_at: null })])[0].why).toBe('not synced yet');
+	});
+});
+
+describe('cold content', () => {
+	const base = {
+		items: [],
+		total: 2,
+		never_watched: 1,
+		size_bytes: 10,
+		without_size: 0,
+		days: 90,
+		history_start: null,
+		coverage: { plays: 4, matched: 4 }
+	};
+	it('builds the query string', () => {
+		expect(coldQuery({ days: 90 })).toBe('days=90');
+		expect(coldQuery({ days: 30, type: 'movie', libraryId: 'a:b', serverId: 2 })).toBe('days=30&type=movie&library_id=a%3Ab&server_id=2');
+	});
+	it('says what is missing', () => {
+		expect(coldNote(null)).toBeNull();
+		expect(coldNote(base)).toBeNull();
+		const n = coldNote({
+			...base,
+			without_size: 3,
+			coverage: { plays: 4, matched: 3 }
+		});
+		expect(n).toContain('1 of 4 plays');
+		expect(n).toContain('3 listed items report no file size');
 	});
 });

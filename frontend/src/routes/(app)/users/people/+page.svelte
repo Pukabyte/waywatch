@@ -97,7 +97,7 @@
 	<a href={resolve('users')} class="inline-flex items-center gap-1 text-sm text-muted hover:text-fg"><Icon name="chevron-left" size={14} /> Users</a>
 </div>
 
-<PageHeader title="People" description="Media server accounts that an administrator linked because they belong to the same person.">
+<PageHeader title="People" description="Media server accounts that belong to the same person, linked by an administrator or automatically when the name matches on another server.">
 	{#snippet actions()}
 		<a class="btn" href={resolve('users/labels')}>Labels and groups</a>
 		{#if manage}

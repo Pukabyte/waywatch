@@ -362,3 +362,57 @@ func TestServerSideEnableDisable(t *testing.T) {
 		t.Fatalf("provider calls = %v", calls)
 	}
 }
+
+func TestPeopleAutoLinkSettingAndProfile(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	s1, s2 := e.addServer(a, "One"), e.addServer(a, "Two")
+	e.mediaUser(s1, "dana", false, 2)
+	e.mediaUser(s2, "Dana", false, 1)
+
+	var set struct {
+		AutoLink bool `json:"auto_link"`
+		Linked   int
+	}
+	if code := a.do("GET", "/api/v1/people/settings", nil, &set); code != 200 || !set.AutoLink {
+		t.Fatalf("default setting: %d %+v", code, set)
+	}
+	a.do("PUT", "/api/v1/people/settings", map[string]any{"auto_link": false}, &set)
+	if set.AutoLink || set.Linked != 0 {
+		t.Fatalf("off: %+v", set)
+	}
+	a.do("PUT", "/api/v1/people/settings", map[string]any{"auto_link": true}, &set)
+	if !set.AutoLink || set.Linked != 2 {
+		t.Fatalf("on: %+v", set)
+	}
+	if auditCount(e, "person.auto_created") != 1 || auditCount(e, "person.auto_linked") != 2 || auditCount(e, "people.settings_updated") != 2 {
+		t.Fatal("automatic links not audited")
+	}
+
+	var dir struct {
+		Total int
+		Items []struct {
+			Kind     string
+			PersonID *int64 `json:"person_id"`
+			Plays    int64
+			Accounts []struct{ ID int64 }
+		}
+	}
+	a.do("GET", "/api/v1/people/directory", nil, &dir)
+	if dir.Total != 1 || dir.Items[0].Kind != "person" || len(dir.Items[0].Accounts) != 2 || dir.Items[0].Plays != 3 {
+		t.Fatalf("directory: %+v", dir)
+	}
+	var pr struct {
+		Profile struct {
+			Totals  struct{ Plays int64 }
+			Servers []struct {
+				ServerID int64 `json:"server_id"`
+			}
+		}
+		Recent []struct{ ID int64 }
+	}
+	if code := a.do("GET", "/api/v1/people/"+itoa(*dir.Items[0].PersonID)+"/profile", nil, &pr); code != 200 ||
+		pr.Profile.Totals.Plays != 3 || len(pr.Profile.Servers) != 2 || len(pr.Recent) != 3 {
+		t.Fatalf("profile: %d %+v", code, pr)
+	}
+}

@@ -3,6 +3,7 @@
 // account limited to one server can see. The servers are the fake Jellyfin
 // TEST FIXTURE, not real Jellyfin installations.
 
+import type { BrowserContext, Page } from '@playwright/test';
 import { Api } from '../support/api.ts';
 import { unique } from '../support/env.ts';
 import { expect, settled, signIn, test } from '../support/fixtures.ts';
@@ -26,6 +27,16 @@ async function userOn(adminApi: Api, serverId: number, name: string): Promise<Us
 }
 
 test('link accounts, label users and manage a server account', async ({ page, adminApi, anonContext }) => {
+	// This test links by hand, so automatic linking by name is switched off for it.
+	await adminApi.json('PUT', '/api/v1/people/settings', { auto_link: false });
+	try {
+		await manualLinking({ page, adminApi, anonContext });
+	} finally {
+		await adminApi.json('PUT', '/api/v1/people/settings', { auto_link: true });
+	}
+});
+
+async function manualLinking({ page, adminApi, anonContext }: { page: Page; adminApi: Api; anonContext: BrowserContext }) {
 	const keyA = unique('ppl-a');
 	const keyB = unique('ppl-b');
 	const serverA = await adminApi.addFakeServer(keyA, `Home ${keyA}`);
@@ -84,7 +95,7 @@ test('link accounts, label users and manage a server account', async ({ page, ad
 	await page.goto('/users');
 	await settled(page, 'Users');
 	await page.getByLabel('Label or group').selectOption({ label: group });
-	await expect(page.getByText('1 user', { exact: true })).toBeVisible();
+	await expect(page.getByText('1 person or account', { exact: true })).toBeVisible();
 
 	// Disable bob on server A, then enable him again; both need confirmation.
 	await page.goto(`/users/${bobA.id}`);
@@ -127,4 +138,20 @@ test('link accounts, label users and manage a server account', async ({ page, ad
 	const id = people.items.find((p) => p.name === person)!.id;
 	expect((await adminApi.raw('DELETE', `/api/v1/people/${id}`)).status()).toBe(200);
 	expect((await adminApi.get<{ user: UserRow }>(`/api/v1/users/${bobA.id}`)).user.name).toBe('bob');
+}
+
+test('accounts with the same name on two servers become one person automatically', async ({ page, adminApi }) => {
+	const a = await adminApi.addFakeServer(unique('auto-a'), 'Home auto');
+	const b = await adminApi.addFakeServer(unique('auto-b'), 'Cabin auto');
+	const onA = await userOn(adminApi, a.id, 'bob');
+	await userOn(adminApi, b.id, 'bob');
+	await expect
+		.poll(async () => {
+			const d = await adminApi.get<{ items: { kind: string; accounts?: { server_id: number }[] }[] }>('/api/v1/people/directory');
+			return d.items.some((i) => i.kind === 'person' && [a.id, b.id].every((id) => i.accounts?.some((x) => x.server_id === id)));
+		}, { message: 'bob linked across both servers' })
+		.toBe(true);
+	await page.goto(`/users/${onA.id}`);
+	await settled(page, 'bob');
+	await expect(page.getByText(/Linked person/).first()).toBeVisible();
 });

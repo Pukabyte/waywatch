@@ -72,6 +72,7 @@ func (o *Options) defaults() {
 const (
 	transcodeMemory   = 24 * time.Hour // longest repeated-transcoding window
 	maxTranscodedKeys = 20000
+	recentMemory      = 7 * 24 * time.Hour // longest sharing-detection window
 	personRefresh     = time.Minute
 )
 
@@ -101,8 +102,11 @@ type Engine struct {
 	snaps      map[int64]*sessions.ServerSnapshot
 	srv        map[int64]*ServerState
 	transcoded map[string]Session
+	recent     map[string]Session // every play seen recently, for window conditions
 	persons    map[string]Person
 	personsAt  time.Time
+	devSeen    map[string]time.Time // "<server id>:<device id>" -> first seen, recent devices only
+	devSeenAt  time.Time
 	eps        *tracker
 	hosts      map[int64]*HostState
 	probes     map[int64]*ProbeState
@@ -122,7 +126,7 @@ func New(db *database.DB, hub *events.Hub, live LiveSource, srv ServerSource, n 
 	opts.defaults()
 	e := &Engine{Store: NewStore(db), db: db, hub: hub, live: live, servers: srv, notifier: n, authz: authz, log: log, opts: opts,
 		now: time.Now, jobs: make(chan *actionJob, opts.ActionQueue), snaps: map[int64]*sessions.ServerSnapshot{},
-		srv: map[int64]*ServerState{}, transcoded: map[string]Session{}, eps: newTracker(),
+		srv: map[int64]*ServerState{}, transcoded: map[string]Session{}, recent: map[string]Session{}, eps: newTracker(),
 		hosts: map[int64]*HostState{}, probes: map[int64]*ProbeState{}, state: alertstate.New(db, alertstate.Rules)}
 	e.eps.batch = &e.batch
 	empty := []*Rule{}
@@ -163,6 +167,9 @@ func (e *Engine) Start(ctx context.Context) error {
 	e.refreshServers(ctx)
 	if err := e.seedTranscoded(ctx); err != nil {
 		e.log.Warn("rules: cannot load recent transcodes", "err", err)
+	}
+	if err := e.seedRecent(ctx); err != nil {
+		e.log.Warn("rules: cannot load recent plays", "err", err)
 	}
 	sub := e.hub.Subscribe(256, func(ev events.Event) bool {
 		switch ev.Topic {
@@ -225,6 +232,7 @@ func (e *Engine) handle(ctx context.Context, ev events.Event) {
 		e.snaps[snap.ServerID] = snap
 		e.observeStatus(snap.ServerID, snap.Status, ev.At)
 		e.observeTranscodes(snap, ev.At)
+		e.observeRecent(snap, ev.At)
 		e.evaluate(ctx, e.now())
 	case events.TopicServerStatus:
 		data, _ := ev.Data.(map[string]any)
@@ -254,6 +262,30 @@ func (e *Engine) observeStatus(id int64, status string, at time.Time) {
 		st.OfflineSince = time.Time{}
 	}
 	st.Status = status
+}
+
+// observeRecent remembers every live session (once) for conditions that
+// look back over a window. A later snapshot may fill in an address or
+// device the first one lacked.
+func (e *Engine) observeRecent(snap *sessions.ServerSnapshot, at time.Time) {
+	for _, ls := range snap.Sessions {
+		s := FromLive(ls)
+		k := s.key()
+		if old, seen := e.recent[k]; seen {
+			if old.Address == "" && s.Address != "" {
+				old.Address = s.Address
+			}
+			if old.DeviceID == "" && old.DeviceName == "" {
+				old.DeviceID, old.DeviceName = s.DeviceID, s.DeviceName
+			}
+			e.recent[k] = old
+			continue
+		}
+		if s.StartedAt.IsZero() {
+			s.StartedAt = at
+		}
+		e.recent[k] = s
+	}
 }
 
 func (e *Engine) observeTranscodes(snap *sessions.ServerSnapshot, at time.Time) {
@@ -378,6 +410,50 @@ func liveWorld(now time.Time, snaps []*sessions.ServerSnapshot, srv map[int64]*S
 	return w
 }
 
+// recentList returns the remembered plays newer than recentMemory, pruning
+// the rest. Capped at maxTranscodedKeys (newest kept). When want is false
+// it only prunes and returns nil.
+func (e *Engine) recentList(now time.Time, want bool) []Session {
+	cutoff := now.Add(-recentMemory)
+	var out []Session
+	if want {
+		out = make([]Session, 0, len(e.recent))
+	}
+	for k, s := range e.recent {
+		if s.StartedAt.Before(cutoff) {
+			delete(e.recent, k)
+			continue
+		}
+		if want {
+			out = append(out, s)
+		}
+	}
+	if !want {
+		return nil
+	}
+	if len(out) > maxTranscodedKeys {
+		sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+		out = out[:maxTranscodedKeys]
+		clear(e.recent)
+		for _, s := range out {
+			e.recent[s.key()] = s
+		}
+	}
+	return out
+}
+
+func usesRecent(rules []*Rule) bool {
+	for _, r := range rules {
+		if !r.Enabled {
+			continue
+		}
+		if def, ok := Lookup(r.Condition); ok && def.Available && def.Recent {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) world(now time.Time) *World {
 	cutoff := now.Add(-transcodeMemory)
 	tc := make([]Session, 0, len(e.transcoded))
@@ -414,12 +490,16 @@ func (e *Engine) world(now time.Time) *World {
 func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 	rules := *e.rules.Load()
 	if len(rules) == 0 {
+		e.recentList(now, false)
 		return
 	}
 	e.refreshPersons(ctx, now)
+	e.refreshDevices(ctx, now, rules)
 	e.refreshInfra(ctx, now)
 	e.refreshCDN(ctx, now)
 	w := e.world(now)
+	w.applyDeviceFirstSeen(e.devSeen)
+	w.Recent = e.recentList(now, usesRecent(rules))
 	for _, r := range rules {
 		if !r.Enabled {
 			continue
@@ -680,7 +760,8 @@ func (e *Engine) runOne(ctx context.Context, j *actionJob, a Action, t Session) 
 
 const playCols = `p.id,p.server_id,p.remote_session_id,COALESCE(u.remote_id,''),p.user_name,COALESCE(d.remote_id,''),p.device_name,p.client,
 	p.ip_address,p.item_type,p.library_remote_id,p.title,p.series_title,p.play_method,p.transcode_reasons,
-	COALESCE(p.stream_bitrate,p.source_bitrate,0),p.started_at,COALESCE(p.stopped_at,p.last_seen_at),s.name`
+	COALESCE(p.stream_bitrate,p.source_bitrate,0),p.started_at,COALESCE(p.stopped_at,p.last_seen_at),s.name,
+	COALESCE(p.source_width,0),COALESCE(p.source_height,0),COALESCE(p.stream_width,0),COALESCE(p.stream_height,0),COALESCE(d.first_seen_at,0)`
 
 const playFrom = ` FROM plays p JOIN servers s ON s.id=p.server_id LEFT JOIN media_users u ON u.id=p.media_user_id LEFT JOIN devices d ON d.id=p.device_id`
 
@@ -695,9 +776,10 @@ func scanPlays(rows *sql.Rows) ([]histPlay, error) {
 	for rows.Next() {
 		var h histPlay
 		var reasons, series string
-		var start, end int64
+		var start, end, devSeen int64
 		if err := rows.Scan(&h.PlayID, &h.ServerID, &h.SessionID, &h.UserID, &h.UserName, &h.DeviceID, &h.DeviceName, &h.Client,
-			&h.Address, &h.ItemType, &h.LibraryID, &h.Title, &series, &h.Method, &reasons, &h.BitrateBPS, &start, &end, &h.ServerName); err != nil {
+			&h.Address, &h.ItemType, &h.LibraryID, &h.Title, &series, &h.Method, &reasons, &h.BitrateBPS, &start, &end, &h.ServerName,
+			&h.SourceWidth, &h.SourceHeight, &h.StreamWidth, &h.StreamHeight, &devSeen); err != nil {
 			return nil, err
 		}
 		_ = json.Unmarshal([]byte(reasons), &h.Reasons)
@@ -705,6 +787,9 @@ func scanPlays(rows *sql.Rows) ([]histPlay, error) {
 		h.State = "playing"
 		h.StartedAt = time.UnixMilli(start)
 		h.end = time.UnixMilli(end)
+		if devSeen > 0 {
+			h.DeviceFirstSeen = time.UnixMilli(devSeen)
+		}
 		if h.SessionID == "" {
 			h.SessionID = fmt.Sprintf("play-%d", h.PlayID)
 		}
@@ -714,7 +799,17 @@ func scanPlays(rows *sql.Rows) ([]histPlay, error) {
 }
 
 func recentTranscodes(ctx context.Context, db *database.DB, since time.Time) ([]Session, error) {
-	rows, err := db.R.QueryContext(ctx, `SELECT `+playCols+playFrom+` WHERE p.play_method='transcode' AND p.started_at>=? ORDER BY p.started_at DESC LIMIT ?`,
+	return recentPlays(ctx, db, since, true)
+}
+
+// recentPlays lists plays started since the given time, newest first,
+// optionally only transcoded ones.
+func recentPlays(ctx context.Context, db *database.DB, since time.Time, transcodeOnly bool) ([]Session, error) {
+	where := ""
+	if transcodeOnly {
+		where = "p.play_method='transcode' AND "
+	}
+	rows, err := db.R.QueryContext(ctx, `SELECT `+playCols+playFrom+` WHERE `+where+`p.started_at>=? ORDER BY p.started_at DESC LIMIT ?`,
 		since.UnixMilli(), maxTranscodedKeys)
 	if err != nil {
 		return nil, err
@@ -738,6 +833,18 @@ func (e *Engine) seedTranscoded(ctx context.Context) error {
 	}
 	for _, s := range list {
 		e.transcoded[s.key()] = s
+	}
+	return nil
+}
+
+// seedRecent restores the recent-plays memory after a restart.
+func (e *Engine) seedRecent(ctx context.Context) error {
+	list, err := recentPlays(ctx, e.db, e.now().Add(-recentMemory), false)
+	if err != nil {
+		return err
+	}
+	for _, s := range list {
+		e.recent[s.key()] = s
 	}
 	return nil
 }

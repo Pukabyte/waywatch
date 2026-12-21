@@ -1,0 +1,29 @@
+{
+  "pageInfo": {"pages": 1, "pageSize": 50, "results": 4, "page": 1},
+  "results": [
+    {
+      "id": 4, "status": 2, "type": "tv", "is4k": false,
+      "createdAt": "2026-03-10T09:00:00.000Z", "updatedAt": "2026-03-11T09:00:00.000Z",
+      "media": {"id": 14, "mediaType": "tv", "tmdbId": 1399, "tvdbId": 121361, "status": 4, "mediaAddedAt": null},
+      "requestedBy": {"id": 7, "displayName": "Robin", "username": null, "plexUsername": null, "jellyfinUsername": "robin_j", "email": "robin@example.invalid"}
+    },
+    {
+      "id": 3, "status": 5, "type": "movie", "is4k": true,
+      "createdAt": "2026-03-01T10:00:00.000Z", "updatedAt": "2026-03-02T10:00:00.000Z",
+      "media": {"id": 12, "mediaType": "movie", "tmdbId": 603, "tvdbId": null, "imdbId": "tt0133093", "status": 5, "mediaAddedAt": "2026-03-02T08:30:00.000Z"},
+      "requestedBy": {"id": 2, "displayName": "Alex Q", "username": "alexq", "plexUsername": "AlexQ", "jellyfinUsername": null}
+    },
+    {
+      "id": 2, "status": 1, "type": "movie",
+      "createdAt": "2026-02-20T10:00:00.000Z", "updatedAt": "2026-02-20T10:00:00.000Z",
+      "media": {"id": 11, "mediaType": "movie", "tmdbId": 424242, "status": 2},
+      "requestedBy": {"id": 2, "displayName": "Alex Q"}
+    },
+    {
+      "id": 1, "status": 2, "type": "movie",
+      "createdAt": "2026-02-01T10:00:00.000Z",
+      "media": null,
+      "requestedBy": {"id": 2, "displayName": "Alex Q"}
+    }
+  ]
+}

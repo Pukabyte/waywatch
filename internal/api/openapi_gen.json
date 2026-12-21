@@ -1212,6 +1212,80 @@
         }
       }
     },
+    "GET /api/v1/diagnostics/transcode-insights": {
+      "handler": "diagTranscodeInsights",
+      "query": [
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/diagnostics.Insights"
+          }
+        }
+      }
+    },
+    "GET /api/v1/geo/settings": {
+      "handler": "getGeoSettings",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "settings": {
+                "$ref": "#/components/schemas/geo.Settings"
+              },
+              "status": {
+                "$ref": "#/components/schemas/geo.Status"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/geo/status": {
+      "handler": "geoStatus",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "cities": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/ha/summary": {
+      "handler": "haSummary",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/api.haSummaryBody"
+          }
+        }
+      }
+    },
     "GET /api/v1/health": {
       "handler": "health",
       "responses": {
@@ -1918,6 +1992,89 @@
         }
       }
     },
+    "GET /api/v1/library/cold": {
+      "handler": "libraryCold",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "days",
+          "type": "integer"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "library_id",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.ColdResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/cold/export": {
+      "handler": "libraryColdExport",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "days",
+          "type": "integer"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "library_id",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "text/csv; charset=utf-8"
+        }
+      }
+    },
     "GET /api/v1/library/duplicates": {
       "handler": "libraryDuplicates",
       "query": [
@@ -2122,6 +2279,39 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/library.RecommendationResult"
+          }
+        }
+      }
+    },
+    "GET /api/v1/library/stats": {
+      "handler": "libraryStats",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "days",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/library.LibraryStatsResult"
           }
         }
       }
@@ -2610,6 +2800,66 @@
         }
       }
     },
+    "GET /api/v1/people/directory": {
+      "handler": "peopleDirectory",
+      "query": [
+        {
+          "name": "server_id",
+          "type": "integer"
+        },
+        {
+          "name": "label_id",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "q",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.DirectoryEntry"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/people/settings": {
+      "handler": "getPeopleSettings",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "auto_link": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/people/suggestions": {
       "handler": "personSuggestions",
       "responses": {
@@ -2642,6 +2892,56 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/people.Person"
+          }
+        }
+      }
+    },
+    "GET /api/v1/people/{id}/locations": {
+      "handler": "personLocations",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "places": {
+                "items": {
+                  "$ref": "#/components/schemas/geo.SeenPlace"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/people/{id}/profile": {
+      "handler": "personProfile",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "profile": {
+                "$ref": "#/components/schemas/people.Profile"
+              },
+              "recent": {
+                "items": {
+                  "$ref": "#/components/schemas/api.HistoryRow"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
           }
         }
       }
@@ -2999,6 +3299,35 @@
         }
       }
     },
+    "GET /api/v1/requests": {
+      "handler": "listRequests",
+      "query": [
+        {
+          "name": "filter",
+          "type": "string"
+        },
+        {
+          "name": "integration_id",
+          "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "unwatched_days",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/requests.Result"
+          }
+        }
+      }
+    },
     "GET /api/v1/retention": {
       "handler": "listRetention",
       "responses": {
@@ -3150,6 +3479,12 @@
               },
               "settings": {
                 "$ref": "#/components/schemas/rules.Settings"
+              },
+              "templates": {
+                "items": {
+                  "$ref": "#/components/schemas/rules.Template"
+                },
+                "type": "array"
               }
             },
             "type": "object"
@@ -3433,6 +3768,40 @@
                   "$ref": "#/components/schemas/analytics.ConcurrencyPoint"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/stats/locations": {
+      "handler": "statsLocations",
+      "query": [
+        {
+          "name": "tz",
+          "type": "string"
+        },
+        {
+          "name": "from",
+          "type": "integer"
+        },
+        {
+          "name": "to",
+          "type": "integer"
+        },
+        {
+          "name": "server_id",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
               }
             },
             "type": "object"
@@ -3792,6 +4161,31 @@
         }
       }
     },
+    "GET /api/v1/users/{id}/locations": {
+      "handler": "userLocations",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "places": {
+                "items": {
+                  "$ref": "#/components/schemas/geo.SeenPlace"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "PATCH /api/v1/agents/{id}": {
       "handler": "updateAgent",
       "path_params": {
@@ -3848,6 +4242,31 @@
           "content_type": "application/json",
           "schema": {
             "$ref": "#/components/schemas/diagnostics.Group"
+          }
+        }
+      }
+    },
+    "PATCH /api/v1/geo/settings": {
+      "handler": "updateGeoSettings",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/geo.Settings"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "settings": {
+                "$ref": "#/components/schemas/geo.Settings"
+              },
+              "status": {
+                "$ref": "#/components/schemas/geo.Status"
+              }
+            },
+            "type": "object"
           }
         }
       }
@@ -5809,6 +6228,39 @@
         }
       }
     },
+    "PUT /api/v1/people/settings": {
+      "handler": "updatePeopleSettings",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "auto_link": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "auto_link": {
+                "type": "boolean"
+              },
+              "linked": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "PUT /api/v1/users/{id}/labels": {
       "handler": "setUserLabels",
       "path_params": {
@@ -6655,6 +7107,115 @@
         },
         "username": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "api.haServer": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "streams": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "api.haSummaryBody": {
+      "properties": {
+        "bandwidth_bps": {
+          "type": "integer"
+        },
+        "bandwidth_mbps": {
+          "type": "number"
+        },
+        "direct_play": {
+          "type": "integer"
+        },
+        "direct_stream": {
+          "type": "integer"
+        },
+        "generated_at": {
+          "type": "integer"
+        },
+        "last_played_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_played_server": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_played_title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "last_played_user": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offline_servers": {
+          "type": "string"
+        },
+        "server_online": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "type": "object"
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/components/schemas/api.haServer"
+          },
+          "type": "array"
+        },
+        "servers_offline": {
+          "type": "integer"
+        },
+        "servers_online": {
+          "type": "integer"
+        },
+        "servers_total": {
+          "type": "integer"
+        },
+        "servers_unknown": {
+          "type": "integer"
+        },
+        "streams": {
+          "type": "integer"
+        },
+        "streams_bitrate_unknown": {
+          "type": "integer"
+        },
+        "streams_paused": {
+          "type": "integer"
+        },
+        "streams_playing": {
+          "type": "integer"
+        },
+        "transcodes": {
+          "type": "integer"
         }
       },
       "type": "object"
@@ -7825,6 +8386,189 @@
       },
       "type": "object"
     },
+    "diagnostics.InsightCause": {
+      "properties": {
+        "avoidable_hours": {
+          "type": "number"
+        },
+        "client": {
+          "type": "string"
+        },
+        "example_play_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "hours": {
+          "type": "number"
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "kind_label": {
+          "type": "string"
+        },
+        "load_share": {
+          "type": "number"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "reasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reasons_known": {
+          "type": "boolean"
+        },
+        "recommendation": {
+          "$ref": "#/components/schemas/diagnostics.Recommendation"
+        },
+        "source": {
+          "type": "string"
+        },
+        "users": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.InsightDay": {
+      "properties": {
+        "day": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "transcode_hours": {
+          "type": "number"
+        },
+        "transcode_plays": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.InsightReason": {
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "hours": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.InsightSummary": {
+      "properties": {
+        "load_weighted_hours": {
+          "type": "number"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "transcode_hours": {
+          "type": "number"
+        },
+        "transcode_plays": {
+          "type": "integer"
+        },
+        "transcode_share": {
+          "type": "number"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "with_reasons": {
+          "type": "integer"
+        },
+        "without_reasons": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.InsightWhatIf": {
+      "properties": {
+        "cause_id": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "hours_avoided": {
+          "type": "number"
+        },
+        "load_share": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string"
+        },
+        "plays_avoided": {
+          "type": "integer"
+        },
+        "share_of_transcode_hours": {
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "diagnostics.Insights": {
+      "properties": {
+        "causes": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.InsightCause"
+          },
+          "type": "array"
+        },
+        "caveats": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "from": {
+          "type": "integer"
+        },
+        "reasons": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.InsightReason"
+          },
+          "type": "array"
+        },
+        "series": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.InsightDay"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/components/schemas/diagnostics.InsightSummary"
+        },
+        "to": {
+          "type": "integer"
+        },
+        "what_if": {
+          "$ref": "#/components/schemas/diagnostics.InsightWhatIf"
+        }
+      },
+      "type": "object"
+    },
     "diagnostics.Limits": {
       "properties": {
         "max_bytes": {
@@ -8244,6 +8988,29 @@
       },
       "type": "object"
     },
+    "diagnostics.Recommendation": {
+      "properties": {
+        "caveat": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "confidence": {
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/components/schemas/diagnostics.Evidence"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "diagnostics.RegionalRow": {
       "properties": {
         "agent_id": {
@@ -8645,6 +9412,69 @@
         },
         "truncated": {
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "geo.SeenPlace": {
+      "properties": {
+        "city": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "country_code": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        },
+        "last_seen": {
+          "type": "integer"
+        },
+        "local": {
+          "type": "boolean"
+        },
+        "plays": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "geo.Settings": {
+      "properties": {
+        "database_path": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "geo.Status": {
+      "properties": {
+        "build_time": {
+          "type": "integer"
+        },
+        "configured": {
+          "type": "boolean"
+        },
+        "database_type": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        },
+        "has_cities": {
+          "type": "boolean"
+        },
+        "ip_version": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
         }
       },
       "type": "object"
@@ -10713,6 +11543,172 @@
       },
       "type": "object"
     },
+    "library.ColdItem": {
+      "properties": {
+        "added_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "audio_codecs": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "bitrate": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "completion_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "container": {
+          "type": "string"
+        },
+        "episode_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "first_seen_at": {
+          "type": "integer"
+        },
+        "hdr": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "last_played_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_seen_at": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "parent_title": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "removed_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "resolution": {
+          "type": "string"
+        },
+        "runtime_ms": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "season_number": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "string"
+        },
+        "tvdb_id": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "video_codec": {
+          "type": "string"
+        },
+        "watched_ms": {
+          "type": "integer"
+        },
+        "year": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "library.ColdResult": {
+      "properties": {
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "days": {
+          "type": "integer"
+        },
+        "history_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/library.ColdItem"
+          },
+          "type": "array"
+        },
+        "never_watched": {
+          "type": "integer"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "without_size": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "library.CountPoint": {
       "properties": {
         "day": {
@@ -11054,6 +12050,92 @@
         },
         "name": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "library.LibraryStat": {
+      "properties": {
+        "cold_items": {
+          "type": "integer"
+        },
+        "cold_size_bytes": {
+          "type": "integer"
+        },
+        "cold_without_size": {
+          "type": "integer"
+        },
+        "completion_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "items": {
+          "type": "integer"
+        },
+        "library_id": {
+          "type": "string"
+        },
+        "library_name": {
+          "type": "string"
+        },
+        "never_watched": {
+          "type": "integer"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "size_bytes": {
+          "type": "integer"
+        },
+        "top": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/library.TopItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "watched_items": {
+          "type": "integer"
+        },
+        "watched_ms": {
+          "type": "integer"
+        },
+        "without_size": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "library.LibraryStatsResult": {
+      "properties": {
+        "coverage": {
+          "$ref": "#/components/schemas/library.Coverage"
+        },
+        "days": {
+          "type": "integer"
+        },
+        "history_start": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "libraries": {
+          "items": {
+            "$ref": "#/components/schemas/library.LibraryStat"
+          },
+          "type": "array"
         }
       },
       "type": "object"
@@ -11466,6 +12548,20 @@
       },
       "type": "object"
     },
+    "library.TopItem": {
+      "properties": {
+        "plays": {
+          "type": "integer"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "library.TranscodeResult": {
       "properties": {
         "container": {
@@ -11541,6 +12637,12 @@
         "bitrate": {
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "completion_pct": {
+          "type": [
+            "number",
             "null"
           ]
         },
@@ -11705,7 +12807,9 @@
             "email",
             "gotify",
             "inapp",
+            "matrix",
             "ntfy",
+            "pushover",
             "slack",
             "teams",
             "telegram",
@@ -11755,7 +12859,9 @@
             "email",
             "gotify",
             "inapp",
+            "matrix",
             "ntfy",
+            "pushover",
             "slack",
             "teams",
             "telegram",
@@ -12159,7 +13265,9 @@
             "email",
             "gotify",
             "inapp",
+            "matrix",
             "ntfy",
+            "pushover",
             "slack",
             "teams",
             "telegram",
@@ -12231,7 +13339,9 @@
             "email",
             "gotify",
             "inapp",
+            "matrix",
             "ntfy",
+            "pushover",
             "slack",
             "teams",
             "telegram",
@@ -12309,7 +13419,9 @@
             "email",
             "gotify",
             "inapp",
+            "matrix",
             "ntfy",
+            "pushover",
             "slack",
             "teams",
             "telegram",
@@ -12814,6 +13926,9 @@
     },
     "people.Account": {
       "properties": {
+        "auto_linked": {
+          "type": "boolean"
+        },
         "id": {
           "type": "integer"
         },
@@ -12843,6 +13958,75 @@
         },
         "server_name": {
           "type": "string"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.CountStat": {
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.DeviceStat": {
+      "properties": {
+        "client": {
+          "type": "string"
+        },
+        "last_at": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.DirectoryEntry": {
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/components/schemas/people.Account"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "last_activity_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plays": {
+          "type": "integer"
         },
         "watched_ms": {
           "type": "integer"
@@ -12954,6 +14138,86 @@
       },
       "type": "object"
     },
+    "people.Profile": {
+      "properties": {
+        "clients": {
+          "items": {
+            "$ref": "#/components/schemas/people.CountStat"
+          },
+          "type": "array"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/components/schemas/people.DeviceStat"
+          },
+          "type": "array"
+        },
+        "genre_plays": {
+          "type": "integer"
+        },
+        "genres": {
+          "items": {
+            "$ref": "#/components/schemas/people.CountStat"
+          },
+          "type": "array"
+        },
+        "person": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/people.Person"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "servers": {
+          "items": {
+            "$ref": "#/components/schemas/people.ServerStat"
+          },
+          "type": "array"
+        },
+        "totals": {
+          "$ref": "#/components/schemas/people.Totals"
+        },
+        "types": {
+          "items": {
+            "$ref": "#/components/schemas/people.CountStat"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "people.ServerStat": {
+      "properties": {
+        "accounts": {
+          "type": "integer"
+        },
+        "last_activity_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        },
+        "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "people.SuggestedAccount": {
       "properties": {
         "id": {
@@ -12999,6 +14263,38 @@
         },
         "reason": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "people.Totals": {
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "first_play_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "last_play_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "transcode_pct": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "watched_ms": {
+          "type": "integer"
         }
       },
       "type": "object"
@@ -13376,6 +14672,9 @@
           "type": "string"
         },
         "show_logo": {
+          "type": "boolean"
+        },
+        "show_posters": {
           "type": "boolean"
         },
         "title": {
@@ -14079,6 +15378,248 @@
       },
       "type": "object"
     },
+    "requests.Entry": {
+      "properties": {
+        "available_at": {
+          "type": "integer"
+        },
+        "available_since": {
+          "type": "integer"
+        },
+        "days_available": {
+          "type": "integer"
+        },
+        "first_played_at": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "imdb_id": {
+          "type": "string"
+        },
+        "integration_id": {
+          "type": "integer"
+        },
+        "integration_name": {
+          "type": "string"
+        },
+        "is_4k": {
+          "type": "boolean"
+        },
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/requests.Item"
+          },
+          "type": "array"
+        },
+        "last_played_at": {
+          "type": "integer"
+        },
+        "library_added_at": {
+          "type": "integer"
+        },
+        "match": {
+          "type": "string"
+        },
+        "media_status": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "requested_at": {
+          "type": "integer"
+        },
+        "requester_aliases": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "requester_hints": {
+          "items": {
+            "$ref": "#/components/schemas/requests.User"
+          },
+          "type": "array"
+        },
+        "requester_id": {
+          "type": "integer"
+        },
+        "requester_name": {
+          "type": "string"
+        },
+        "requester_watched": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tmdb_id": {
+          "type": "integer"
+        },
+        "tracked": {
+          "type": "boolean"
+        },
+        "tvdb_id": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "unwatched_overdue": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "integer"
+        },
+        "viewer_count": {
+          "type": "integer"
+        },
+        "viewers": {
+          "items": {
+            "$ref": "#/components/schemas/requests.Viewer"
+          },
+          "type": "array"
+        },
+        "watched": {
+          "type": "boolean"
+        },
+        "year": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "requests.Item": {
+      "properties": {
+        "added_at": {
+          "type": "integer"
+        },
+        "remote_id": {
+          "type": "string"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "year": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "requests.Result": {
+      "properties": {
+        "generated_at": {
+          "type": "integer"
+        },
+        "requests": {
+          "items": {
+            "$ref": "#/components/schemas/requests.Entry"
+          },
+          "type": "array"
+        },
+        "sources": {
+          "items": {
+            "$ref": "#/components/schemas/requests.Source"
+          },
+          "type": "array"
+        },
+        "summary": {
+          "$ref": "#/components/schemas/requests.Summary"
+        },
+        "unwatched_days": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "requests.Source": {
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "error": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "requests.Summary": {
+      "properties": {
+        "in_library": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "unwatched_overdue": {
+          "type": "integer"
+        },
+        "waiting": {
+          "type": "integer"
+        },
+        "watched": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "requests.User": {
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": "integer"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "requests.Viewer": {
+      "properties": {
+        "last_played_at": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "retention.Change": {
       "properties": {
         "due": {
@@ -14349,6 +15890,8 @@
             "container_memory",
             "container_state",
             "disk_space",
+            "distinct_addresses",
+            "distinct_devices",
             "host_cpu",
             "host_gpu",
             "host_memory",
@@ -14356,11 +15899,14 @@
             "host_temperature",
             "network_errors",
             "network_throughput",
+            "new_device",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
             "server_offline",
-            "server_transcodes"
+            "server_transcodes",
+            "sharing_score",
+            "stream_resolution"
           ],
           "type": "string"
         },
@@ -14530,6 +16076,8 @@
             "container_memory",
             "container_state",
             "disk_space",
+            "distinct_addresses",
+            "distinct_devices",
             "host_cpu",
             "host_gpu",
             "host_memory",
@@ -14537,11 +16085,14 @@
             "host_temperature",
             "network_errors",
             "network_throughput",
+            "new_device",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
             "server_offline",
-            "server_transcodes"
+            "server_transcodes",
+            "sharing_score",
+            "stream_resolution"
           ],
           "type": "string"
         },
@@ -14652,6 +16203,8 @@
             "container_memory",
             "container_state",
             "disk_space",
+            "distinct_addresses",
+            "distinct_devices",
             "host_cpu",
             "host_gpu",
             "host_memory",
@@ -14659,11 +16212,14 @@
             "host_temperature",
             "network_errors",
             "network_throughput",
+            "new_device",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
             "server_offline",
-            "server_transcodes"
+            "server_transcodes",
+            "sharing_score",
+            "stream_resolution"
           ],
           "type": "string"
         },
@@ -14736,6 +16292,8 @@
             "container_memory",
             "container_state",
             "disk_space",
+            "distinct_addresses",
+            "distinct_devices",
             "host_cpu",
             "host_gpu",
             "host_memory",
@@ -14743,11 +16301,14 @@
             "host_temperature",
             "network_errors",
             "network_throughput",
+            "new_device",
             "probe_failures",
             "repeated_transcoding",
             "server_bandwidth",
             "server_offline",
-            "server_transcodes"
+            "server_transcodes",
+            "sharing_score",
+            "stream_resolution"
           ],
           "type": "string"
         },
@@ -14823,12 +16384,24 @@
         "session_id": {
           "type": "string"
         },
+        "source_height": {
+          "type": "integer"
+        },
+        "source_width": {
+          "type": "integer"
+        },
         "started_at": {
           "format": "date-time",
           "type": "string"
         },
         "state": {
           "type": "string"
+        },
+        "stream_height": {
+          "type": "integer"
+        },
+        "stream_width": {
+          "type": "integer"
         },
         "title": {
           "type": "string"
@@ -14861,6 +16434,29 @@
         },
         "updated_by": {
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "rules.Template": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "notes": {
+          "type": "string"
+        },
+        "rule": {
+          "$ref": "#/components/schemas/rules.RuleInput"
         }
       },
       "type": "object"

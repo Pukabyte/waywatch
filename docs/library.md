@@ -90,7 +90,8 @@ and the account's server scope. The exact definitions are in
 |---|---|---|
 | Libraries | Libraries and counts reported by each server, and the sync state of each server | `libraries.view` |
 | Overview | Items, series, storage and run time; items by type; growth per month; resolution, video codec, dynamic range, container and audio codec distributions; storage per library; recently added | `libraries.view` |
-| Watching | Most, least and never watched items (or series); popular genres and actors by plays | `libraries.view` and `stats.view` |
+| Watching | Most, least and never watched items (or series) with average completion; popular genres and actors by plays | `libraries.view` and `stats.view` |
+| Cold content | Items not watched in 30 to 365 days with the storage they would free, a per-library table (items, plays, watch time, average completion, most watched item, never watched, cold items), and a CSV export of every cold item | `libraries.view` and `stats.view` |
 | Formats | Transcoding frequency per resolution, codec, dynamic range and container, the most transcoded items, and format recommendations | `libraries.view` and `stats.view` |
 | Items | Search and browse present or removed items | `libraries.view` |
 | Changes | Additions, removals and restorations | `libraries.view` |
@@ -113,6 +114,38 @@ Data is marked as incomplete, never guessed:
   unless you [import history](imports.md).
 - Growth before tracking began is a lower bound: Waywatch cannot know about
   items that were removed before it started tracking.
+
+### Cold content
+
+The **Cold content** tab answers "what is taking space that nobody watches?".
+An item is *cold* when it is present, was added at least *N* days ago
+(30, 90, 180 or 365; the server's added date, or the time a sync first saw
+it) and has no finished play in the last *N* days. The whole play history is
+used, so an item that was watched once long ago is cold, and one that was
+never played is cold and also counted as never watched. Series rows are not
+listed; their episodes are.
+
+- **Reclaimable storage** is the sum of the reported file sizes of the cold
+  items. Items whose server reports no size are not in the sum; the page says
+  how many there are. Storage is never estimated. Nothing is removed.
+- **Matching plays to items.** A play counts for an item when its server and
+  item id equal the tracked item's. Plays that cannot be matched (live TV,
+  items removed before tracking began, servers that cannot list items, plays
+  with no item id) are counted and reported: the page says how many of all
+  recorded plays could not be attributed to any tracked item. If your
+  history contains many of them, the cold list may include items that were in
+  fact played under another id.
+- **Completion** is, per play, the furthest position reached divided by the
+  run time (at most 100%), averaged over the plays that report a run time.
+  It is empty when no play has one.
+- **Per library**: items and storage, plays, watch time and average
+  completion in the chosen period, items watched in it, the most watched item
+  (most plays, then most watch time), never watched items, and cold items
+  with their reclaimable storage.
+- **CSV.** `GET /api/v1/library/cold/export` lists every cold item (not only
+  the first page shown) with server, library, title, added date, size
+  (empty when not reported), plays, last play and completion. Text cells are
+  guarded against spreadsheet formulas. Exports are recorded in the audit log.
 
 ### Format recommendations
 
@@ -146,10 +179,10 @@ document. Reads are limited to the caller's servers.
 | Route | Permission |
 |---|---|
 | `GET /status`, `/overview`, `/items`, `/changes`, `/duplicates` | `libraries.view` |
-| `GET /watch`, `/popular`, `/transcoding`, `/recommendations` | `libraries.view` and `stats.view` |
+| `GET /watch`, `/cold`, `/cold/export`, `/stats`, `/popular`, `/transcoding`, `/recommendations` | `libraries.view` and `stats.view` |
 | `PATCH /sync/{id}`, `POST /sync/{id}/run` | `servers.manage`, and the server must be in the caller's scope |
 
-Play-derived routes take `from` and `to` (Unix ms), as the statistics routes
+`/cold` and `/cold/export` take `days`, `type`, `library_id` and `server_id`; `/stats` takes `days` and the range. Play-derived routes take `from` and `to` (Unix ms), as the statistics routes
 do. Turning a sync on or off and starting one are recorded in the audit log.
 
 ## Storage and retention

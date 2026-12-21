@@ -13,7 +13,7 @@ export interface PrivacySettings {
 export interface PrivacySettingsResponse {
 	settings: PrivacySettings;
 	defaults: PrivacySettings;
-	/** Always false: Waywatch does no geolocation. */
+	/** True only when a local geolocation database is loaded (off by default). */
 	geolocation: boolean;
 }
 

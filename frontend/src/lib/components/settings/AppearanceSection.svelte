@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { applyPrefs, prefs, type Accent, type Density, type ThemePref } from '../../prefs.svelte.ts';
 	import Icon, { type IconName } from '../Icon.svelte';
+	import InstallApp from './InstallApp.svelte';
 	import Section from './Section.svelte';
 
 	const THEMES: { value: ThemePref; label: string; icon: IconName }[] = [
@@ -113,5 +114,7 @@
 				</span>
 			</label>
 		</div>
+
+		<InstallApp />
 	</div>
 </Section>

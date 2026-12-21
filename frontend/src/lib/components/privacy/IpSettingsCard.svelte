@@ -106,10 +106,18 @@
 				</p>
 			</fieldset>
 
-			<Notice kind="info" title="No geolocation">
-				Waywatch does not look up where an address is, neither locally nor with an outside service, and sends no
-				telemetry.
-			</Notice>
+			{#if res.data?.geolocation}
+				<Notice kind="info" title="Offline geolocation is on">
+					Waywatch looks addresses up in the database file you chose, on this machine only. Nothing is sent to an outside
+					service, and no telemetry is sent. Accounts without the “View IP addresses” permission see countries only, or
+					nothing when addresses are hidden.
+				</Notice>
+			{:else}
+				<Notice kind="info" title="No geolocation">
+					Waywatch does not look up where an address is, neither locally nor with an outside service, and sends no
+					telemetry.
+				</Notice>
+			{/if}
 
 			{#if error}<Notice kind="bad" title={error.message} hint={error.hint} />{/if}
 

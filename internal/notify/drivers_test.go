@@ -15,6 +15,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
 
 type captured struct {
@@ -393,5 +395,66 @@ func TestDiscordDefaultsToWaywatchIdentity(t *testing.T) {
 	p = d.payload(&Rendered{Discord: &discordPayload{}}).(discordPayload)
 	if p.Username != "Mine" || p.AvatarURL != "https://example.com/a.png" {
 		t.Fatalf("custom payload %+v", p)
+	}
+}
+
+func TestExplainStreamAudioOnlyTranscode(t *testing.T) {
+	bi := false
+	s := providers.Session{
+		Method:         providers.MethodTranscode,
+		Source:         providers.StreamInfo{VideoCodec: "h264", Height: 1080, AudioCodec: "truehd", AudioChannels: 8},
+		Output:         &providers.StreamInfo{VideoCodec: "h264", Height: 1080, AudioCodec: "aac", AudioChannels: 2},
+		Transcode:      &providers.TranscodeInfo{Reasons: []string{"AudioCodecNotSupported", "SomeNewReason"}, VideoDecision: "direct"},
+		SubtitleBurnIn: &bi,
+	}
+	p := explainStream(s)
+	if p.Video != "Video: untouched (H.264 1080p)" {
+		t.Fatalf("video = %q", p.Video)
+	}
+	if p.Audio != "Audio: transcoding TrueHD 7.1 to AAC stereo" {
+		t.Fatalf("audio = %q", p.Audio)
+	}
+	if p.Why != "audio codec not supported by the client; some new reason" {
+		t.Fatalf("why = %q", p.Why)
+	}
+}
+
+func TestExplainStreamBurnedSubtitlesAndSlowSpeed(t *testing.T) {
+	bi, sp := true, 0.7
+	p := explainStream(providers.Session{
+		Method:         providers.MethodTranscode,
+		Source:         providers.StreamInfo{VideoCodec: "hevc", Height: 2160, HDR: "HDR10"},
+		Output:         &providers.StreamInfo{VideoCodec: "h264", Height: 1080},
+		Transcode:      &providers.TranscodeInfo{Speed: &sp},
+		SubtitleBurnIn: &bi,
+	})
+	for _, want := range []string{"Video: transcoding HEVC 4K HDR10 to H.264 1080p"} {
+		if p.Video != want {
+			t.Fatalf("video = %q", p.Video)
+		}
+	}
+	if p.Why != "subtitles are burned in" || !strings.Contains(p.Speed, "too slow") || !strings.Contains(p.Subtitles, "burned") {
+		t.Fatalf("parts = %+v", p)
+	}
+}
+
+func TestTranscodeEmbedExplainsEachSession(t *testing.T) {
+	ev := sampleEvent(TrigTranscodes, time.Now())
+	out := render(Template{}, ev, nil, true)
+	e := out.Discord.Embeds[0]
+	if strings.Contains(e.Description, "\n") {
+		t.Fatalf("description should be the summary line only: %q", e.Description)
+	}
+	var found bool
+	for _, f := range e.Fields {
+		if strings.Contains(f.Name, "sample-user") && strings.Contains(f.Value, "Why: audio codec not supported") && strings.Contains(f.Value, "Audio: transcoding TrueHD") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no per-session explanation in %+v", e.Fields)
+	}
+	if !strings.Contains(out.Body, "Why: audio codec not supported") {
+		t.Fatalf("plain body lacks the reason: %q", out.Body)
 	}
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/library"
 	"github.com/TaakoOfficial/waywatch/internal/metrics"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
+	"github.com/TaakoOfficial/waywatch/internal/people"
 	"github.com/TaakoOfficial/waywatch/internal/privacy"
 	_ "github.com/TaakoOfficial/waywatch/internal/providers/all" // register adapters
 	"github.com/TaakoOfficial/waywatch/internal/reports"
@@ -102,6 +103,8 @@ func run() error {
 	privacySvc := privacy.New(db)
 	sessStore := sessions.NewStore(db)
 	sessStore.AddressFilter = privacySvc.IngestAddress // IP storage setting
+	autoLink := people.AutoLinkJob(db, log)
+	sessStore.AfterUserSync = autoLink
 	tracker := sessions.NewTracker(srvStore, sessStore, hub, log, sessions.DefaultConfig(), cfg.PollInterval, cfg.MaxConcurrentPolls)
 	retentionMgr := retention.NewManager(db, log)
 
@@ -158,6 +161,7 @@ func run() error {
 	for _, start := range []func(context.Context) error{
 		notifier.Start, incidentSvc.Start,
 		func(ctx context.Context) error { diagSvc.Start(ctx); return nil },
+		func(ctx context.Context) error { autoLink(ctx); return nil }, // backfill: link accounts that already exist
 		ruleEngine.Start, tracker.Start, reporter.Start, librarySvc.Start,
 		// Integrations start one worker per enabled integration (none when all are disabled).
 		intManager.Start,

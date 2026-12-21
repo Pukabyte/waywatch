@@ -8,12 +8,14 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import PlaybackSection from '#lib/components/diagnostics/PlaybackSection.svelte';
 	import EndpointsSection from '#lib/components/diagnostics/EndpointsSection.svelte';
+	import TranscodeInsightsSection from '#lib/components/diagnostics/TranscodeInsightsSection.svelte';
 	import CompareSection from '#lib/components/diagnostics/CompareSection.svelte';
 	import PlayDiagnosisDrawer from '#lib/components/diagnostics/PlayDiagnosisDrawer.svelte';
 
-	type TabId = 'playback' | 'endpoints' | 'compare';
+	type TabId = 'playback' | 'transcodes' | 'endpoints' | 'compare';
 	const TABS: { id: TabId; label: string; icon: IconName }[] = [
 		{ id: 'playback', label: 'Playback', icon: 'pulse' },
+		{ id: 'transcodes', label: 'Transcode insights', icon: 'pulse' },
 		{ id: 'endpoints', label: 'Endpoint tests', icon: 'globe' },
 		{ id: 'compare', label: 'Compare', icon: 'chart' }
 	];
@@ -82,6 +84,8 @@
 	<div class="min-w-0" role="region" aria-label={TABS.find((t) => t.id === active)?.label}>
 		{#if active === 'playback'}
 			<PlaybackSection onplay={openPlay} />
+		{:else if active === 'transcodes'}
+			<TranscodeInsightsSection onplay={openPlay} />
 		{:else if active === 'endpoints'}
 			<EndpointsSection />
 		{:else}

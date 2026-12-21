@@ -126,6 +126,7 @@ export interface WatchItem extends Item {
 	plays: number;
 	watched_ms: number;
 	last_played_at: number | null;
+	completion_pct?: number | null;
 }
 
 export type WatchKind = 'most' | 'least' | 'never';
@@ -259,10 +260,7 @@ export function itemLabel(it: {
 	year: number | null;
 }): string {
 	if (it.type === 'episode') {
-		const code =
-			it.season_number != null && it.episode_number != null
-				? ` S${pad(it.season_number)}E${pad(it.episode_number)}`
-				: '';
+		const code = it.season_number != null && it.episode_number != null ? ` S${pad(it.season_number)}E${pad(it.episode_number)}` : '';
 		const series = it.parent_title || 'Unknown series';
 		return it.title ? `${series}${code} - ${it.title}` : `${series}${code}`;
 	}
@@ -358,4 +356,77 @@ export function incompleteServers(list: ServerStatus[] | null | undefined): { na
 export function transcodeShare(plays: number, transcodes: number): number | null {
 	if (plays <= 0) return null;
 	return Math.round((transcodes / plays) * 100);
+}
+
+export interface ColdItem extends Item {
+	plays: number;
+	watched_ms: number;
+	last_played_at: number | null;
+	completion_pct: number | null;
+}
+
+export interface ColdResult {
+	items: ColdItem[];
+	total: number;
+	never_watched: number;
+	size_bytes: number;
+	without_size: number;
+	days: number;
+	history_start: number | null;
+	coverage: Coverage;
+}
+
+export interface LibraryStat {
+	server_id: number;
+	server_name: string;
+	library_id: string;
+	library_name: string;
+	items: number;
+	size_bytes: number;
+	without_size: number;
+	plays: number;
+	watched_ms: number;
+	watched_items: number;
+	never_watched: number;
+	cold_items: number;
+	cold_size_bytes: number;
+	cold_without_size: number;
+	completion_pct: number | null;
+	top: { remote_id: string; title: string; plays: number } | null;
+}
+
+export interface LibraryStatsResult {
+	libraries: LibraryStat[];
+	days: number;
+	coverage: Coverage;
+	history_start: number | null;
+}
+
+/** Query string for the cold content list and its CSV export. */
+export function coldQuery(p: { days: number; type?: string; libraryId?: string; serverId?: number | null }): string {
+	const q = new URLSearchParams({ days: String(p.days) });
+	if (p.type) q.set('type', p.type);
+	if (p.libraryId) q.set('library_id', p.libraryId);
+	if (p.serverId) q.set('server_id', String(p.serverId));
+	return q.toString();
+}
+
+/**
+ * Explains what cold content cannot know: plays that Waywatch cannot match
+ * to a tracked item, and storage of items that report no size. Null when
+ * nothing is missing.
+ */
+export function coldNote(r: ColdResult | null | undefined): string | null {
+	if (!r) return null;
+	const parts: string[] = [];
+	const c = r.coverage;
+	if (c.plays > c.matched) {
+		parts.push(
+			`${(c.plays - c.matched).toLocaleString()} of ${c.plays.toLocaleString()} plays in Waywatch's history belong to items it does not track (live TV, items removed before tracking began, or servers that cannot list items), so they cannot count as a play of any listed item.`
+		);
+	}
+	if (r.without_size > 0) {
+		parts.push(`${r.without_size.toLocaleString()} listed items report no file size; their storage is unknown and not in the total.`);
+	}
+	return parts.length > 0 ? parts.join(' ') : null;
 }

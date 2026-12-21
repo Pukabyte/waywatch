@@ -17,6 +17,8 @@ live instance. Names, IDs, hosts and numbers are fake. Sources are listed in
 | `seerr_status.json` | `GET /api/v1/status` | `seerr-api.yml` |
 | `seerr_request_count.json` | `GET /api/v1/request/count` | `seerr-api.yml` (with `completed`, Seerr only) |
 | `overseerr_request_count.json` | `GET /api/v1/request/count` | `overseerr-api.yml` (no `completed`) |
+| `seerr_requests.json` | `GET /api/v1/request?take=50&skip=0&filter=all` | `MediaRequest`, `MediaInfo`, `User` in `seerr-api.yml`; `type`, `media.imdbId`, `media.mediaAddedAt`, `requestedBy.displayName` from the Seerr entities (`server/entity/MediaRequest.ts`, `Media.ts`, `User.ts`) |
+| `seerr_movie_603.json`, `seerr_tv_1399.json` | `GET /api/v1/movie/{id}`, `/tv/{id}` | `MovieDetails` (`title`, `releaseDate`), `TvDetails` (`name`, `firstAirDate`), trimmed |
 | `seerr_issue_count.json` | `GET /api/v1/issue/count` | `seerr-api.yml` |
 | `sabnzbd_queue.json` | `GET /api?mode=queue&output=json` | SABnzbd API wiki 5.3; types from `sabnzbd/api.py` (5.2.0) |
 | `nzbget_status.json` | JSON-RPC `status` | NZBGet `docs/api/STATUS.md` |

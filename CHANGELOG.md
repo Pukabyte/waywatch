@@ -5,6 +5,51 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.9] - 2026-12-20
+
+### Added
+
+- Accounts with the same name on different servers are linked into one person
+  automatically (setting on by default, manual unlinks are remembered), and the
+  Users page shows one row and one page per person: combined time watched,
+  devices, clients, favourite genres and per-server breakdown.
+- Transcode insights (Diagnostics): why streams transcode, ranked causes by
+  client and reason, plain-language recommendations and a what-if figure.
+- Optional offline IP geolocation from a local `.mmdb` file (off by default,
+  no network lookups): countries and cities on Analytics.
+- Library: a Cold content tab (items not watched in N days, reclaimable
+  storage, CSV export), per-library statistics and completion rates.
+- Account-sharing rule conditions (distinct addresses, distinct devices, a
+  sharing score with its inputs shown) and a library of notify-only rule
+  templates.
+- Requests page: Seerr, Jellyseerr and Overseerr requests matched to whether
+  they were watched.
+- Home Assistant summary endpoint with copy-paste sensor configuration, and
+  curl examples in the API docs.
+- Pushover and Matrix notification channels; poster thumbnails and a one-click
+  preset for the weekly "recently added" newsletter; an install button and
+  shortcuts for the mobile app.
+- A static demo with sample data, built for GitHub Pages (`pnpm build:demo`,
+  workflow `pages.yml`).
+- Rule conditions for stream resolution (for example 4K) and new devices, with
+  matching notify-only templates.
+- Places seen per person and per account when geolocation is on; the setup
+  checklist now ticks off import and notification steps it can detect.
+- A first-run setup checklist on the Overview, and a backup, restore and
+  migration guide.
+
+### Changed
+
+- Transcoding notifications now say why. Server reason codes become plain
+  words ("audio codec not supported by the client"), and each session shows
+  what happens to the video and audio ("Audio: transcoding TrueHD 7.1 to AAC
+  stereo", "Video: untouched"), plus burned-in subtitles, the hardware encoder
+  and transcoder speed when the server reports them. Play events carry the same
+  detail.
+- Default Discord embeds lay out the details as fields for every alert type
+  (per-session transcodes, user, device and method on plays, last error on
+  offline servers, certificate host and expiry, and so on).
+
 ## [0.1.0-beta.8] - 2026-12-20
 
 ### Changed

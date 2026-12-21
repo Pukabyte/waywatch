@@ -31,7 +31,7 @@
 				<span class="relative size-2 rounded-full border-[1.5px] border-current"></span>
 			{/if}
 		</span>
-		{view.text}
+		<span class="max-sm:sr-only">{view.text}</span>
 	</span>
 	{#if stale}
 		<span class="hidden text-subtle sm:inline">· data as of <span class="num">{formatTime(live.lastUpdate, true)}</span></span>

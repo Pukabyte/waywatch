@@ -99,6 +99,58 @@ findings, up to 200 flagged plays and per-server reachability.
 `GET /api/v1/diagnostics/plays/{id}` returns one play's diagnosis. Accounts
 restricted to some servers see only those servers' plays.
 
+## Transcode insights
+
+The **Transcode insights** tab answers "why are we transcoding, and what
+could we change?" for a range (up to 90 days) and one server or all of them.
+`GET /api/v1/diagnostics/transcode-insights?from=&to=&server_id=` returns it
+(permissions `diagnostics.run` and `history.view`; restricted accounts see
+only their servers).
+
+It shows:
+
+- the **transcode share** per UTC day, the transcode hours, and the top
+  **reasons in words** (translated from the provider's reason codes);
+- a ranked list of **causes**. A cause groups transcodes by client, kind of
+  conversion (video, audio, burned-in subtitles, bitrate limit, container),
+  the reasons in words, and the source codec or container. Each shows plays,
+  hours, distinct users and an estimated share of transcoder load;
+- a **recommendation** per cause, only when the cause has at least 3 plays
+  and the data points to something specific (for example HD audio such as
+  TrueHD or DTS, image subtitles such as PGS, HEVC or HDR video, a bitrate
+  cap, an unsupported container). Advice is phrased as "likely" and lists its
+  counts. A cause whose plays all carry server-reported reasons is
+  *confirmed* (the server named the cause; the advice is still a suggestion).
+  Otherwise it is *likely*;
+- a **what if**: the transcode hours that would likely have been avoided if
+  the top cause were fixed. Only plays whose reasons all belong to that
+  cause count, because a play with a second reason would still be converted.
+  It assumes the plays would then direct play or direct stream.
+
+Limits you should know about:
+
+- **Plex gives decisions, not reasons.** For Plex plays the cause is inferred
+  from which streams were converted and from the source format, so those
+  recommendations are always *likely*, and the page says how many plays had
+  no reasons.
+- **Load share is an estimate**, not measured CPU or GPU use. Waywatch weighs
+  watched time: a video transcode counts 1 at 1080p (scaled by source pixels,
+  between 0.25 and 4), an audio-only conversion counts 0.1. Hardware
+  acceleration is not considered.
+- Only plays with `play_method = transcode` are counted. Jellyfin and Emby
+  report an audio-only re-encode as a direct stream, so it is not included.
+- At most the newest 50,000 transcodes in the range are analysed (the page
+  says when it truncates). Finished plays only; live sessions are excluded.
+
+Performance: the per-day totals are one grouped read of the covering index
+`plays_ended_stats`, and the transcode plays are read through the partial
+index `plays_ended_method (play_method, started_at)`, so cost follows the
+number of transcodes, not of all plays. Both are checked by an
+`EXPLAIN QUERY PLAN` test. The rollup tables are not used because they hold
+no reasons or formats. `go test ./internal/diagnostics -bench Insights` on
+100,000 synthetic plays: about 3 ms for 7 days, 10 ms for 30 days and 37 ms
+for 90 days (2,253 transcodes), on a desktop CPU.
+
 ## Endpoint tests
 
 Endpoints are configured per server: a label, a kind (public address, CDN,

@@ -68,6 +68,40 @@ report is built:
 > whether `/Items` without a `UserId` works with every API key is unverified.
 > If it does not, the server's error is shown in the report.
 
+### "What's new" newsletter
+
+A report with only the **Recently added** section, sent weekly, is a
+newsletter. **New newsletter** on the Reports page starts one: weekly on
+Friday at 17:00, previous week, the title "What's new on the server" and
+posters on. Pick the channels and save; change the day, time, time zone,
+servers and period like any other report.
+
+- **Recipients.** An email channel's `to` list is the recipient list (up to
+  20 addresses, see [notifications.md](notifications.md)). Create one email
+  channel per audience and choose it here. Discord and the other channels
+  work too, each in the form described under [Delivery](#delivery).
+- **Preview and test.** **Preview** shows the newsletter for the period it
+  would cover now, and **Send now** sends it to the report's channels at
+  once, so you can check the result in your own inbox first.
+- **Posters.** With **Show posters** (`branding.show_posters`), the section
+  asks each media server for a small thumbnail (120 px wide) of up to 12
+  listed movies and series, in listing order, and shows it beside the title.
+  Email carries them as inline `cid:` images; previews and downloads embed
+  them as `data:` URIs. A series uses the series poster when Waywatch knows
+  the series (library tracking, or the server's own series reference);
+  otherwise the item's own image is used. Only JPEG, PNG and GIF images up
+  to 32 KiB are used, and 180 KiB in total, because email clients cope badly
+  with anything else. Items without artwork, servers that cannot serve
+  images and failed fetches are skipped; they never fail the report.
+  Discord, Slack and the other chat channels do not get posters.
+- Newly added items come from [library tracking](library.md) when the server
+  has completed a sync, so the first sync never produces a flood of old items.
+
+> [!warning] Unverified
+> Poster fetching uses each adapter's existing image endpoint and is tested
+> with fakes. It has not been checked against live Emby, Jellyfin, Plex or
+> Silo servers, and how mail clients display the inline images is untested.
+
 ## Servers and permissions
 
 - `server_ids: null` covers every server, including servers added later. A

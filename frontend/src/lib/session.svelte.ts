@@ -111,6 +111,11 @@ export function hasCsrf(): boolean {
 }
 
 export async function logout(): Promise<void> {
+	if (import.meta.env.VITE_DEMO === '1') {
+		const { toast } = await import('./toast.svelte.ts');
+		toast('This is a demo: there is nothing to sign out of.', 'info');
+		return;
+	}
 	try {
 		// A shared browser must not keep receiving this account's notifications.
 		await disablePushOnThisDevice();

@@ -30,7 +30,7 @@ export class Api {
 		return this.csrf ? { 'X-CSRF-Token': this.csrf } : {};
 	}
 
-	async raw(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, data?: unknown): Promise<APIResponse> {
+	async raw(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, data?: unknown): Promise<APIResponse> {
 		// A connection that never reaches the server (refused or timed out
 		// before any HTTP exchange) is retried a few times; it says nothing
 		// about the app. Every HTTP response, error or not, is returned as is.
@@ -44,7 +44,7 @@ export class Api {
 		}
 	}
 
-	async json<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, data?: unknown): Promise<T> {
+	async json<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, data?: unknown): Promise<T> {
 		const res = await this.raw(method, path, data);
 		if (!res.ok()) throw new Error(`${method} ${path}: HTTP ${res.status()} ${await res.text()}`);
 		return (await res.json()) as T;

@@ -270,3 +270,53 @@ push images, create tags or create releases.
 Locally, `make release VERSION=v0.1.0` produces the same archives in `dist/`,
 and `make docker` / `make docker-agent` build single-platform images. `make notices` regenerates
 `THIRD_PARTY_NOTICES.md` after dependency changes.
+
+## Demo build
+
+`cd frontend && pnpm build:demo` builds a static copy of the web interface
+that needs no backend, into `frontend/build-demo` (it never touches
+`internal/web/dist`). With `VITE_DEMO=1` the API client answers every request
+in the browser from synthetic data (`frontend/src/lib/demo/`): live sessions
+(some transcoding, playheads that advance) over a simulated event stream, 560
+plays of history and the analytics derived from them, users, people, labels,
+libraries, servers, uptime and notifications. You are signed in as an
+administrator with no login screen, a banner says the data is sample data,
+and every write shows a "This is a demo" message and changes nothing.
+Endpoints without sample data answer "no such endpoint", which the pages show
+as an unavailable section, never a crash. The normal build does not contain
+any of this code (the flag is resolved at build time).
+
+### Demo artwork credits
+
+Seven demo movies are the Blender open movies, and their posters (resized,
+in `frontend/src/lib/demo/posters/`) are used under Creative Commons
+Attribution licences. The posters are bundled in the demo build only, never in
+the normal one. Source files are on Wikimedia Commons.
+
+| Movie | Posters by | Licence | Commons file |
+|---|---|---|---|
+| Big Buck Bunny (2008) | Blender Foundation | CC BY 3.0 | `Big buck bunny poster big.jpg` |
+| Sintel (2010) | Blender Foundation | CC BY 3.0 | `Sintel poster.jpg` |
+| Tears of Steel (2012) | Blender Foundation | CC BY 3.0 | `Tos-poster.png` |
+| Elephants Dream (2006) | Blender Foundation | CC BY 4.0 | `ElephantsDreamPoster.jpg` |
+| Cosmos Laundromat (2015) | Blender Institute | CC BY 4.0 | `CosmosLaundromatPoster.jpg` |
+| Spring (2019) | Blender Studio | CC BY 4.0 | `Spring2019AlphaPosterBlender.jpg` |
+| Charge (2022) | Blender Studio | CC BY 4.0 | `Charge-movie poster.jpg` |
+
+Licences are as listed on each Commons file page when the files were chosen;
+check them again before adding more. The other demo titles are invented and
+use generated artwork.
+
+The demo is served under a base path, `/waywatch` by default; set `DEMO_BASE`
+for another one. To try it locally:
+
+```sh
+cd frontend && pnpm build:demo
+VITE_DEMO=1 pnpm exec vite preview --outDir build-demo   # http://localhost:4173/waywatch/
+```
+
+`.github/workflows/pages.yml` builds and publishes it to GitHub Pages on
+pushes to `main` that touch `frontend/` and on manual dispatch. The repository
+owner must enable Pages once: Settings > Pages > Source: GitHub Actions. To
+cover a new endpoint, add a handler to `frontend/src/lib/demo/router.ts` and a
+case to `router.test.ts`.

@@ -527,10 +527,16 @@ type PlaySummary struct {
 	WatchedMS   int64    `json:"watched_ms"`
 	Outcome     string   `json:"outcome,omitempty"`
 	Completion  *float64 `json:"completion_pct,omitempty"`
+	// Stream detail, for notifications that explain how the media is delivered.
+	Source         providers.StreamInfo     `json:"source,omitzero"`
+	Output         *providers.StreamInfo    `json:"output,omitempty"`
+	Transcode      *providers.TranscodeInfo `json:"transcode,omitempty"`
+	SubtitleBurnIn *bool                    `json:"subtitle_burn_in,omitempty"`
 }
 
 func playSummary(p *Play, s *servers.Server) PlaySummary {
 	return PlaySummary{PlayID: p.DBID, ServerID: s.ID, ServerName: s.Name, UserName: p.UserName, Title: p.Item.Title,
 		SeriesTitle: p.Item.SeriesTitle, ItemType: string(p.Item.Type), Client: p.Client, DeviceName: p.DeviceName,
-		Method: string(p.Method), WatchedMS: p.WatchedMS, Outcome: string(p.Outcome), Completion: p.CompletionPct()}
+		Method: string(p.Method), WatchedMS: p.WatchedMS, Outcome: string(p.Outcome), Completion: p.CompletionPct(),
+		Source: p.Source, Output: p.Output, Transcode: p.Transcode, SubtitleBurnIn: p.SubtitleBurnIn}
 }

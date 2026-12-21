@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { appPath } from '#lib/apppath.ts';
 	import { bootstrap, session } from '#lib/session.svelte.ts';
 	import { applyPrefs, watchSystemTheme } from '#lib/prefs.svelte.ts';
 	import { startClock } from '#lib/clock.svelte.ts';
@@ -15,13 +16,13 @@
 	let { children }: LayoutProps = $props();
 	let bootError = $state<{ message: string; hint: string } | null>(null);
 	// The public status page needs no session and must not redirect to sign-in.
-	const publicPage = $derived(page.url.pathname === '/status');
+	const publicPage = $derived(appPath(page.url.pathname) === '/status');
 
 	async function boot() {
 		bootError = null;
 		try {
 			const result = await bootstrap();
-			const path = page.url.pathname;
+			const path = appPath(page.url.pathname);
 			const here = path + page.url.search;
 			if (result === 'setup' && path !== '/setup') {
 				await goto(resolve('/setup'), { replace: true });
@@ -69,3 +70,8 @@
 {/if}
 
 <Toasts />
+{#if import.meta.env.VITE_DEMO === '1'}
+	{#await import('#lib/demo/DemoBanner.svelte') then banner}
+		<banner.default />
+	{/await}
+{/if}

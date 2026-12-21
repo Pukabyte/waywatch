@@ -13,6 +13,7 @@ import (
 func (s *Server) diagnosticsRoutes() []route {
 	return append([]route{
 		{"GET", "/api/v1/diagnostics/overview", "Diagnostics", "Playback findings for a range (from, to in Unix ms, at most 90 days; server_id). Each finding carries evidence and a confidence class", false, P(auth.PermDiagnosticsRun, auth.PermHistoryView), s.diagOverview},
+		{"GET", "/api/v1/diagnostics/transcode-insights", "Diagnostics", "Ranked causes of transcoding for a range (from, to in Unix ms, at most 90 days; server_id): share over time, reasons in words, causes by client, conversion kind and source format, recommendations phrased as likely with their evidence counts, and a what-if for the top cause", false, P(auth.PermDiagnosticsRun, auth.PermHistoryView), s.diagTranscodeInsights},
 		{"GET", "/api/v1/diagnostics/plays/{id}", "Diagnostics", "Findings and a correlated timeline (play events, Waywatch's polls, incidents, maintenance) for one play", false, P(auth.PermDiagnosticsRun, auth.PermHistoryView), s.diagPlay},
 		{"GET", "/api/v1/diagnostics/limits", "Diagnostics", "Default and maximum limits for endpoint tests", false, P(auth.PermDiagnosticsRun), s.diagLimits},
 		{"GET", "/api/v1/diagnostics/endpoints", "Diagnostics", "Configured test endpoints with their latest result (server_id)", false, P(auth.PermDiagnosticsRun), s.diagListEndpoints},
@@ -237,4 +238,24 @@ func (s *Server) diagEndpointResults(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	return ok(w, map[string]any{"results": list})
+}
+
+func (s *Server) diagTranscodeInsights(w http.ResponseWriter, r *http.Request) error {
+	if s.Diagnostics == nil {
+		return errDiagnosticsOff
+	}
+	from, to, err := rangeParams(r, 30*24*time.Hour, 90*24*time.Hour)
+	if err != nil {
+		return err
+	}
+	p := principal(r)
+	serverID := queryInt(r, "server_id")
+	if serverID > 0 && !p.CanServer(serverID) {
+		return notFound("Server not found.")
+	}
+	in, err := s.Diagnostics.Insights(r.Context(), diagnostics.InsightsFilter{From: from, To: to, ServerID: serverID, Scope: p.ServerScope})
+	if err != nil {
+		return err
+	}
+	return ok(w, in)
 }

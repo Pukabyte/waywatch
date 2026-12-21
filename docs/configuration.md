@@ -64,6 +64,17 @@ openssl rand -base64 32
 To keep using an existing installation's key, copy the contents of
 `secret.key` into the variable.
 
+## Geolocation database
+
+Offline IP geolocation is off unless you set it up, and it is not an
+environment variable: an administrator sets the absolute path of a local
+MaxMind-format `.mmdb` file (GeoLite2 or DB-IP Lite) in Settings → Privacy →
+Geolocation. The path is stored in the database. Waywatch never downloads or
+updates the file and makes no network lookups. In a container, mount the file
+read-only, for example `-v /srv/geo/dbip-city-lite.mmdb:/geo/city.mmdb:ro`, and
+enter `/geo/city.mmdb`. Getting a free database and what it affects:
+[privacy.md](privacy.md#geolocation-optional).
+
 ## Subcommands
 
 | Command | Description |

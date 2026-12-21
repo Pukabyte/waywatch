@@ -5,7 +5,7 @@
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
 	import { chartColors } from '../../charts.ts';
-	import { formatBytes, formatDate, formatHours, formatNumber } from '../../format.ts';
+	import { formatBytes, formatDate, formatHours, formatNumber, formatPercent } from '../../format.ts';
 	import { presetRange } from '../../stats.ts';
 	import {
 		coverageNote,
@@ -171,6 +171,7 @@
 							{:else}
 								<th scope="col" class="text-right">Plays</th>
 								<th scope="col" class="text-right">Watch time</th>
+								<th scope="col" class="text-right">Completion</th>
 							{/if}
 						</tr>
 					</thead>
@@ -186,6 +187,7 @@
 								{:else}
 									<td class="num text-right">{formatNumber(it.plays)}</td>
 									<td class="num text-right">{formatHours(it.watched_ms)}</td>
+									<td class="num text-right">{it.completion_pct == null ? 'Unknown' : formatPercent(it.completion_pct)}</td>
 								{/if}
 							</tr>
 						{/each}

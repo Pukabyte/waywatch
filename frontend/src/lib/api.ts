@@ -1,5 +1,8 @@
 // Small typed client for the Waywatch API. Same-origin relative URLs only:
 // cookies carry the session, and every non-GET request carries X-CSRF-Token.
+// The static demo build (VITE_DEMO=1) answers from bundled sample data instead.
+
+import { demoPoster } from './demo/poster.ts';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -83,6 +86,10 @@ async function request<T>(
 	body?: unknown,
 	opts: RequestOptions = {}
 ): Promise<T> {
+	if (import.meta.env.VITE_DEMO === '1') {
+		const { demoRequest } = await import('./demo/client.ts');
+		return demoRequest<T>(method, path, opts.query, opts.signal);
+	}
 	const headers: Record<string, string> = { Accept: 'application/json' };
 	if (body !== undefined) headers['Content-Type'] = 'application/json';
 	if (method !== 'GET' && method !== 'HEAD' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
@@ -170,5 +177,6 @@ export function imageUrl(
 	width = 300
 ): string | null {
 	if (!itemId) return null;
+	if (import.meta.env.VITE_DEMO === '1') return demoPoster(itemId, kind);
 	return `/api/v1/images/${serverId}/${encodeURIComponent(itemId)}?kind=${kind}&w=${width}`;
 }

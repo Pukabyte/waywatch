@@ -363,7 +363,7 @@ export const DIRECTIONS: { id: string; label: string }[] = [
  * service yet. Browser push follows the Web Push RFCs and their test vectors
  * but has not been tried against the browser vendors' push services.
  */
-export const UNVERIFIED_KINDS = ['discord', 'slack', 'teams', 'telegram', 'gotify', 'ntfy', 'browser_push'];
+export const UNVERIFIED_KINDS = ['discord', 'slack', 'teams', 'telegram', 'gotify', 'ntfy', 'pushover', 'matrix', 'browser_push'];
 
 // ---------------------------------------------------------------- small parsers
 

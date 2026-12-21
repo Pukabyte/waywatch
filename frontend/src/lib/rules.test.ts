@@ -6,6 +6,7 @@ import {
 	conditionSummary,
 	newRuleForm,
 	ruleFormFrom,
+	ruleFormFromTemplate,
 	ruleMode,
 	ruleToggleInput,
 	type AutomatedRule,
@@ -245,5 +246,38 @@ describe('ruleMode', () => {
 		expect(ruleMode({ ...base, enforce: false }, null).label).toBe('Live');
 		expect(ruleMode(base, { allow_messages: true, allow_stops: false }).label).toBe('Live, enforcement off globally');
 		expect(ruleMode(base, { allow_messages: false, allow_stops: true }).label).toBe('Live, enforcing');
+	});
+});
+
+describe('ruleFormFromTemplate', () => {
+	it('fills the form but keeps dry run on, enforcement off and no channels', () => {
+		const form = ruleFormFromTemplate(
+			{
+				id: 'concurrent-streams',
+				name: 'Limit concurrent streams per user',
+				category: 'playback',
+				description: 'Notifies when a user has too many streams.',
+				rule: {
+					name: 'Limit concurrent streams per user',
+					condition: 'concurrent_streams',
+					params: { max_streams: 3, include_paused: true },
+					hold_seconds: 120,
+					cooldown_seconds: 1800,
+					exceptions: { users: ['admin'] },
+					actions: [{ kind: 'notify' }]
+				}
+			},
+			streams
+		);
+		expect(form.name).toBe('Limit concurrent streams per user');
+		expect(form.params.max_streams).toBe('3');
+		expect(form.holdMinutes).toBe('2');
+		expect(form.cooldownMinutes).toBe('30');
+		expect(form.exUsers).toBe('admin');
+		expect(form.notify).toBe(true);
+		expect(form.channelIds).toEqual([]);
+		expect(form.message || form.stop || form.enforce).toBe(false);
+		expect(form.dryRun).toBe(true);
+		expect(form.allServers).toBe(true);
 	});
 });

@@ -110,6 +110,11 @@ type Branding struct {
 	Footer string `json:"footer"`
 	// ShowLogo includes the Waywatch logo in the header.
 	ShowLogo bool `json:"show_logo"`
+	// ShowPosters adds a small poster next to each movie and series in the
+	// Recently added section. Posters are read from the media server when the
+	// report is built and are sent inline (email) or embedded (previews and
+	// downloads); channels without inline images ignore them.
+	ShowPosters bool `json:"show_posters"`
 }
 
 // ChannelRef names a delivery channel without any of its settings.

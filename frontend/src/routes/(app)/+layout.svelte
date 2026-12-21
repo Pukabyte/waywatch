@@ -3,10 +3,12 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { appPath } from '#lib/apppath.ts';
 	import { can, logout, session } from '#lib/session.svelte.ts';
 	import { live } from '#lib/live.svelte.ts';
 	import { directory, scope, setScope } from '#lib/directory.svelte.ts';
 	import { prefs, applyPrefs } from '#lib/prefs.svelte.ts';
+	import { installApp } from '#lib/install.svelte.ts';
 	import { providerLabel } from '#lib/format.ts';
 	import type { Permission } from '#lib/types.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
@@ -16,6 +18,9 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Listen for the browser's install prompt from the start, so Settings can use it.
+	installApp.start();
 
 	type NavPath =
 		| ''
@@ -32,6 +37,7 @@
 		| 'notifications'
 		| 'reports'
 		| 'integrations'
+		| 'requests'
 		| 'rules'
 		| 'settings';
 	interface NavItem {
@@ -55,13 +61,14 @@
 		{ path: 'notifications', label: 'Notifications', icon: 'bell', perm: 'notifications.view' },
 		{ path: 'reports', label: 'Reports', icon: 'report', perm: 'reports.view' },
 		{ path: 'integrations', label: 'Integrations', icon: 'link', perm: 'integrations.view' },
+		{ path: 'requests', label: 'Requests', icon: 'inbox', perm: 'integrations.view' },
 		{ path: 'rules', label: 'Rules', icon: 'zap', perm: 'rules.view' },
 		{ path: 'settings', label: 'Settings', icon: 'settings' }
 	];
 	const nav = $derived(NAV.filter((n) => !n.perm || can(n.perm)));
 
 	function isActive(path: NavPath): boolean {
-		const p = page.url.pathname;
+		const p = appPath(page.url.pathname);
 		return path === '' ? p === '/' : p === `/${path}` || p.startsWith(`/${path}/`);
 	}
 
@@ -87,7 +94,7 @@
 
 	// Pages where the global server filter applies.
 	const scoped = $derived(
-		['/', '/activity', '/history', '/analytics', '/users', '/libraries', '/devices'].includes(page.url.pathname)
+		['/', '/activity', '/history', '/analytics', '/users', '/libraries', '/devices'].includes(appPath(page.url.pathname))
 	);
 
 	// Reload the server directory when configuration or status changes.
@@ -220,7 +227,7 @@
 	</dialog>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<header class="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-line bg-canvas/90 px-4 backdrop-blur lg:px-6">
+		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 lg:px-6">
 			<button
 				type="button"
 				class="btn btn-ghost btn-icon -ml-1 lg:hidden"
@@ -236,7 +243,7 @@
 					<span class="sr-only">Server filter</span>
 					<Icon name="filter" size={14} class="hidden text-subtle sm:block" />
 					<select
-						class="select w-auto max-w-[14rem] py-1 text-xs"
+						class="select w-auto max-w-[7.5rem] py-1 text-xs sm:max-w-[14rem]"
 						value={scope.serverId ?? ''}
 						onchange={(e) => setScope(Number((e.currentTarget as HTMLSelectElement).value) || null)}
 					>
@@ -248,7 +255,7 @@
 				</label>
 			{/if}
 
-			<div class="ml-auto flex items-center gap-3">
+			<div class="ml-auto flex items-center gap-2 sm:gap-3">
 				{#if can('activity.view')}<ConnectionIndicator />{/if}
 				{#if can('notifications.view')}<NotificationBell />{/if}
 			</div>

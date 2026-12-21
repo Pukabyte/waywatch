@@ -9,6 +9,7 @@
 	import SyncPanel from '#lib/components/library/SyncPanel.svelte';
 	import LibraryOverview from '#lib/components/library/LibraryOverview.svelte';
 	import LibraryWatching from '#lib/components/library/LibraryWatching.svelte';
+	import LibraryCold from '#lib/components/library/LibraryCold.svelte';
 	import LibraryFormats from '#lib/components/library/LibraryFormats.svelte';
 	import LibraryItems from '#lib/components/library/LibraryItems.svelte';
 	import LibraryChanges from '#lib/components/library/LibraryChanges.svelte';
@@ -25,11 +26,12 @@
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 
-	type TabId = 'libraries' | 'overview' | 'watching' | 'formats' | 'items' | 'changes' | 'duplicates';
+	type TabId = 'libraries' | 'overview' | 'watching' | 'cold' | 'formats' | 'items' | 'changes' | 'duplicates';
 	const TABS: { id: TabId; label: string; icon: IconName; plays?: boolean }[] = [
 		{ id: 'libraries', label: 'Libraries', icon: 'libraries' },
 		{ id: 'overview', label: 'Overview', icon: 'overview' },
 		{ id: 'watching', label: 'Watching', icon: 'play', plays: true },
+		{ id: 'cold', label: 'Cold content', icon: 'history', plays: true },
 		{ id: 'formats', label: 'Formats', icon: 'film', plays: true },
 		{ id: 'items', label: 'Items', icon: 'table' },
 		{ id: 'changes', label: 'Changes', icon: 'history' },
@@ -165,6 +167,8 @@
 			<LibraryOverview />
 		{:else if active === 'watching'}
 			<LibraryWatching />
+		{:else if active === 'cold'}
+			<LibraryCold />
 		{:else if active === 'formats'}
 			<LibraryFormats />
 		{:else if active === 'items'}

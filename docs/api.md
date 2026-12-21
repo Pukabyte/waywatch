@@ -5,7 +5,7 @@ Everything the web interface does goes through the same REST API under
 
 - [OpenAPI document](#openapi-document) and the [API reference](#api-reference-in-the-web-interface)
 - [Authentication](#authentication)
-- [Permissions](#permissions)
+- [Permissions](#permissions), [choosing scopes](#choosing-scopes), [curl examples](#examples) and [error examples](#error-examples)
 - [Requests](#requests)
 - [Lists, paging and filters](#lists-paging-and-filters)
 - [Errors](#errors)
@@ -179,6 +179,111 @@ is not limited to specific servers ([users.md](users.md#who-can-do-what)).
 
 Without `users.view_ip`, IP addresses are hidden or reduced to their network,
 depending on the privacy settings ([privacy.md](privacy.md#ip-addresses)).
+
+### Choosing scopes
+
+A token's scopes are the permissions it may use, so give it only what the
+job needs. A request that needs several permissions needs all of them: the
+`403` names only the first one missing in its `hint`.
+
+| Job | Scopes |
+|---|---|
+| Prometheus scraper | `metrics.view` |
+| Home Assistant sensors ([home-assistant.md](home-assistant.md)) | `activity.view`, `servers.view`, `history.view` |
+| Read live sessions | `activity.view` |
+| Read history, or export it | `history.view` |
+| Statistics and charts | `stats.view` |
+| Library items and watch analytics | `libraries.view` (`stats.view` as well for the play-based lists) |
+| Request manager view ([integrations.md](integrations.md#requests-and-whether-they-were-watched)) | `integrations.view`, `libraries.view`, `history.view` |
+
+### Examples
+
+The examples use `$WAYWATCH_TOKEN` for a token and
+`https://waywatch.example.com` for your address. Responses are shortened.
+
+Create a token from a signed-in browser session (tokens cannot create
+tokens; a browser session also needs the `X-CSRF-Token` header, see
+[Browser sessions and CSRF](#browser-sessions-and-csrf)). The easiest way is
+**Settings → API tokens**.
+
+```sh
+curl -X POST https://waywatch.example.com/api/v1/auth/tokens \
+  -H "Cookie: waywatch_session=..." -H "X-CSRF-Token: ..." -H "Content-Type: application/json" \
+  -d '{"name": "dashboard", "scopes": ["activity.view", "servers.view"], "ttl_days": 90}'
+# 201 {"token": "wwt_...", "note": "Copy this token now. It will not be shown again."}
+```
+
+Who is watching right now (needs `activity.view`; one entry per server you can see):
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/sessions
+# {"servers": [{"server_id": 1, "server_name": "Home", "status": "online", "sessions": [...]}], "generated_at": "..."}
+```
+
+The last 20 transcodes from one server in a time range (needs `history.view`;
+times are Unix milliseconds):
+
+```sh
+curl -G -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/history \
+  --data-urlencode server_id=1 --data-urlencode method=transcode --data-urlencode limit=20 \
+  --data-urlencode from=1764547200000
+# {"total": 84, "limit": 20, "offset": 0, "items": [...]}
+```
+
+Export the whole history as CSV (the same filters apply):
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/history/export?format=csv" -o history.csv
+```
+
+Totals for the last 30 days, and the most played movies (needs `stats.view`;
+`from` and `to` default to the last 30 days):
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/stats/summary
+# {"plays": 412, "watched_ms": ..., "unique_users": 7, "transcode": 31, "from": ..., "to": ...}
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/stats/top?kind=movie"
+```
+
+Items nobody has watched in 90 days (needs `libraries.view` and `stats.view`):
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/library/watch?kind=never&min_age_days=90&limit=25"
+# {"kind": "never", "items": [...], "total": 130, "size_bytes": ..., "history_start": ...}
+```
+
+Failed notification deliveries, paged with `before` (needs `notifications.view`):
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/notifications/deliveries?status=failed&limit=100"
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/notifications/deliveries?status=failed&limit=100&before=5120"
+```
+
+Requests that were never watched, and the flat summary Home Assistant reads:
+
+```sh
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/requests?filter=unwatched&unwatched_days=30"
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/ha/summary
+```
+
+Scripts should check the HTTP status first and read `error.code` for the
+reason; see [Errors](#errors).
+
+### Error examples
+
+```sh
+curl -i https://waywatch.example.com/api/v1/servers
+# 401 {"error": {"code": "unauthenticated", "message": "Sign in to continue."}}
+
+curl -H "Authorization: Bearer $TOKEN_WITH_ONLY_STATS" https://waywatch.example.com/api/v1/servers
+# 403 {"error": {"code": "forbidden", "message": "You do not have permission to do this.", "hint": "servers.view"}}
+
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" "https://waywatch.example.com/api/v1/requests?filter=nope"
+# 400 {"error": {"code": "bad_request", "message": "filter must be all, unwatched, watched or waiting"}}
+
+curl -H "Authorization: Bearer $WAYWATCH_TOKEN" https://waywatch.example.com/api/v1/nothing
+# 404 {"error": {"code": "not_found", "message": "No such API endpoint."}}
+```
 
 ## Requests
 

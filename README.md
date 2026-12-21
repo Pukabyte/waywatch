@@ -58,7 +58,7 @@ why).
 - **Automation and reporting.** Automated rules (dry run by default; stopping
   or messaging viewers needs explicit opt-in), scheduled reports, Prometheus
   metrics, monitoring of Sonarr, Radarr and other services, and history import.
-- **Private.** No telemetry, no accounts, no cloud services, no geolocation.
+- **Private.** No telemetry, no accounts, no cloud services, no geolocation unless you point it at a local database file.
   You choose whether IP addresses are stored, how long data is kept, and who
   can see addresses.
 
@@ -68,7 +68,7 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.8`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.9`): the
 `latest` tag only follows final releases.
 
 ```sh

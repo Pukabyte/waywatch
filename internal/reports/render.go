@@ -70,6 +70,7 @@ type viewTable struct {
 
 type viewCell struct {
 	Text, Sub, Align string
+	Img              template.URL // poster shown before the text
 	Nowrap           bool
 	IsBar            bool
 	Bar              int // 1–100
@@ -178,14 +179,14 @@ func buildView(d *Data, logo LogoMode) *view {
 		}
 	}
 	for _, s := range d.Sections {
-		if vs, ok := d.viewSection(s); ok {
+		if vs, ok := d.viewSection(s, logo); ok {
 			v.Sections = append(v.Sections, vs)
 		}
 	}
 	return v
 }
 
-func (d *Data) viewSection(s Section) (viewSection, bool) {
+func (d *Data) viewSection(s Section, mode LogoMode) (viewSection, bool) {
 	vs := viewSection{ID: s, Title: sectionTitle(s), Note: sectionNote(s)}
 	switch s {
 	case SecSummary:
@@ -338,7 +339,9 @@ func (d *Data) viewSection(s Section) (viewSection, bool) {
 			if len(sv.Movies) > 0 {
 				t := viewTable{Caption: prefix + "Movies", Head: head("Title", ">Added")}
 				for _, it := range sv.Movies {
-					t.Rows = append(t.Rows, []viewCell{txt(movieTitle(it.Title, it.Year)), num(it.AddedAt.In(loc).Format("2 Jan"))})
+					title := txt(movieTitle(it.Title, it.Year))
+					title.Img = d.posterSrc(sv.ServerID, it.ImageID, mode)
+					t.Rows = append(t.Rows, []viewCell{title, num(it.AddedAt.In(loc).Format("2 Jan"))})
 				}
 				vs.Tables = append(vs.Tables, t)
 			}
@@ -349,7 +352,9 @@ func (d *Data) viewSection(s Section) (viewSection, bool) {
 					if sh.Episodes > len(sh.Labels) {
 						labels += ", …"
 					}
-					t.Rows = append(t.Rows, []viewCell{txt(sh.SeriesTitle), num(fmtInt(int64(sh.Episodes))), txt(labels)})
+					title := txt(sh.SeriesTitle)
+					title.Img = d.posterSrc(sv.ServerID, sh.ImageID, mode)
+					t.Rows = append(t.Rows, []viewCell{title, num(fmtInt(int64(sh.Episodes))), txt(labels)})
 				}
 				vs.Tables = append(vs.Tables, t)
 			}

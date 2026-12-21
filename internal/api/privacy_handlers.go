@@ -39,8 +39,8 @@ func (s *Server) getPrivacySettings(w http.ResponseWriter, r *http.Request) erro
 	return ok(w, map[string]any{
 		"settings": s.Privacy.Settings(r.Context()),
 		"defaults": privacy.Defaults(),
-		// Waywatch does no geolocation of addresses, locally or externally.
-		"geolocation": false,
+		// True only when an administrator loaded a local geolocation database (docs/privacy.md); never an outside service.
+		"geolocation": s.Geo.Enabled(r.Context()),
 	})
 }
 

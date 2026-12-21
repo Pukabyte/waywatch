@@ -13,6 +13,7 @@
 		FREQUENCY_LABELS,
 		LIMITS,
 		newReportForm,
+		newsletterForm,
 		orderSections,
 		RANGE_LABELS,
 		rangePhrase,
@@ -36,13 +37,15 @@
 		open: boolean;
 		/** The report to edit; null creates a new one. */
 		report: Report | null;
+		/** Starting point for a new report: 'newsletter' is the weekly "What's new" list with posters. */
+		preset?: 'newsletter' | null;
 		catalog: Catalog | null;
 		catalogError: unknown;
 		channels: ChannelRef[] | null;
 		channelsError: unknown;
 		onsaved?: (r: Report) => void;
 	}
-	let { open = $bindable(), report, catalog, catalogError, channels, channelsError, onsaved }: Props = $props();
+	let { open = $bindable(), report, preset = null, catalog, catalogError, channels, channelsError, onsaved }: Props = $props();
 
 	const uid = `rep-${Math.random().toString(36).slice(2, 8)}`;
 	let form = $state<ReportForm>(newReportForm());
@@ -65,7 +68,7 @@
 	let wasOpen = false;
 	$effect(() => {
 		if (open && !wasOpen) {
-			form = report ? reportFormFrom(report) : newReportForm();
+			form = report ? reportFormFrom(report) : preset === 'newsletter' ? newsletterForm() : newReportForm();
 			touched = false;
 			saveError = null;
 			previewCtrl?.abort();
@@ -330,6 +333,17 @@
 						<input type="checkbox" class="checkbox" bind:checked={form.showLogo} />
 						Show the Waywatch logo
 					</label>
+					{#if form.sections.includes('recently_added')}
+						<label class="flex items-start gap-2 text-sm">
+							<input type="checkbox" class="checkbox mt-0.5" bind:checked={form.showPosters} />
+							<span>
+								Show posters next to movies and series
+								<span class="block text-xs text-muted">
+									Read from the media server when the report is built and sent inline with email. Channels that cannot show inline images (Discord, chat apps) ignore them. Up to 12 small posters.
+								</span>
+							</span>
+						</label>
+					{/if}
 				</fieldset>
 
 				<fieldset>

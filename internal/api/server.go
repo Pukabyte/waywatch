@@ -24,6 +24,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/geo"
 	"github.com/TaakoOfficial/waywatch/internal/imports"
 	"github.com/TaakoOfficial/waywatch/internal/incidents"
 	"github.com/TaakoOfficial/waywatch/internal/infra"
@@ -51,6 +52,7 @@ type Deps struct {
 	Hub       *events.Hub
 	Notify    *notify.Service
 	Privacy   *privacy.Service   // created from DB when nil
+	Geo       *geo.Service       // offline geolocation; created from DB when nil (off until configured)
 	Retention *retention.Manager // created from DB when nil
 	Reports   *reports.Service
 	Rules     *rules.Engine    // automated rules; nil disables the /rules endpoints
@@ -88,6 +90,9 @@ type Server struct {
 func New(d Deps) *Server {
 	if d.Privacy == nil {
 		d.Privacy = privacy.New(d.DB)
+	}
+	if d.Geo == nil {
+		d.Geo = geo.New(d.DB, d.Privacy)
 	}
 	if d.Retention == nil {
 		d.Retention = retention.NewManager(d.DB, d.Log)
