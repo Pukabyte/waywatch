@@ -79,7 +79,11 @@ Plays shorter than 30 seconds that did not complete are discarded as noise
 ## Suspected stalls
 
 If the server reports a session as *playing* but its position does not advance
-for two consecutive observations, Waywatch records a `stall_suspected` event.
+for at least 20 seconds and two consecutive observations, Waywatch records a
+`stall_suspected` event. Frequent polls or event-triggered refreshes do not
+shorten that grace period. Progress, pause/resume, or an observation gap resets
+the detector. A continuous frozen period produces one event; the live warning
+uses the same elapsed-time condition.
 This is **not** confirmed buffering: server-side state alone cannot prove what
 the client experienced.
 

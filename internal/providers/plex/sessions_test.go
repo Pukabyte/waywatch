@@ -25,7 +25,7 @@ func TestSessionsDirectPlayMovie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ss) != 4 {
+	if len(ss) != 5 {
 		t.Fatalf("got %d sessions", len(ss))
 	}
 	s := sessionByID(t, ss, "sess-direct-1")
@@ -47,8 +47,31 @@ func TestSessionsDirectPlayMovie(t *testing.T) {
 	if s.Source != want {
 		t.Errorf("source = %+v", s.Source)
 	}
-	if s.Output != nil || s.Transcode != nil || s.SubtitleBurnIn != nil {
+	if s.Output == nil || *s.Output != want || s.Transcode != nil || s.SubtitleBurnIn != nil {
 		t.Errorf("direct play has output %+v transcode %+v burn %v", s.Output, s.Transcode, s.SubtitleBurnIn)
+	}
+
+	// Source and output have the same observed data for direct play, but must
+	// remain independently mutable by callers.
+	s.Output.VideoCodec = "changed"
+	if s.Source.VideoCodec != "h264" {
+		t.Errorf("mutating output changed source: %+v", s.Source)
+	}
+}
+
+func TestSessionsDirectPlaySparseOutput(t *testing.T) {
+	_, srv := newFakePlex(t)
+	ss, err := newTestProvider(t, srv, testToken).Sessions(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := sessionByID(t, ss, "sess-direct-sparse-5")
+	want := providers.StreamInfo{Container: "mp4"}
+	if s.Method != providers.MethodDirectPlay || s.Source != want {
+		t.Errorf("method=%s source=%+v", s.Method, s.Source)
+	}
+	if s.Output == nil || *s.Output != want {
+		t.Errorf("output = %+v, want %+v", s.Output, want)
 	}
 }
 

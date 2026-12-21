@@ -145,6 +145,13 @@ func mapSession(m *metadataDTO) providers.Session {
 	if s.Method == providers.MethodDirectPlay {
 		if med != nil {
 			s.Source = streamInfo(med, part)
+			// Plex reports the selected session Media for direct play, so it is
+			// also the observed delivered stream. Keep a distinct value: callers
+			// may enrich source and output independently after this adapter.
+			if s.Source != (providers.StreamInfo{}) {
+				out := s.Source
+				s.Output = &out
+			}
 		}
 	} else if med != nil && s.Method != providers.MethodUnknown {
 		out := streamInfo(med, part)

@@ -379,3 +379,67 @@ func TestNoFreshReportsGoesStale(t *testing.T) {
 		t.Fatalf("watched=%d", ended.Play.WatchedMS)
 	}
 }
+
+func TestCoarseProgressDoesNotStallDuringFrequentRefreshes(t *testing.T) {
+	for _, step := range []time.Duration{250 * time.Millisecond, time.Second, 5 * time.Second} {
+		t.Run(step.String(), func(t *testing.T) {
+			m := NewMachine(1, DefaultConfig())
+			start := at(0)
+			m.Observe(start, []providers.Session{sess("s", "a", 0, providers.StatePlaying)})
+			for elapsed := step; elapsed <= time.Minute; elapsed += step {
+				pos := int64(elapsed/(10*time.Second)) * 10000
+				c := only(t, m.Observe(start.Add(elapsed), []providers.Session{sess("s", "a", pos, providers.StatePlaying)}), ChangeUpdated)
+				if hasEvent(c, EvStallSuspected) || c.Play.stallSuspected {
+					t.Fatalf("false stall at %v", elapsed)
+				}
+			}
+		})
+	}
+}
+
+func TestFrozenProgressNeedsElapsedGraceAndEmitsOnce(t *testing.T) {
+	m := NewMachine(1, DefaultConfig())
+	m.Observe(at(0), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)})
+	events := 0
+	for sec := 1; sec <= 30; sec++ {
+		c := only(t, m.Observe(at(sec), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)}), ChangeUpdated)
+		if hasEvent(c, EvStallSuspected) {
+			events++
+			if sec != 20 {
+				t.Fatalf("stall at %ds", sec)
+			}
+		}
+		if c.Play.stallSuspected != (sec >= 20) {
+			t.Fatalf("live flag at %ds", sec)
+		}
+	}
+	if events != 1 {
+		t.Fatalf("events=%d", events)
+	}
+	c := only(t, m.Observe(at(31), []providers.Session{sess("s", "a", 2000, providers.StatePlaying)}), ChangeUpdated)
+	if c.Play.stallSuspected {
+		t.Fatal("progress did not clear live warning")
+	}
+}
+
+func TestStallGraceRestartsAfterPauseOrObservationGap(t *testing.T) {
+	for _, mode := range []string{"pause", "gap"} {
+		t.Run(mode, func(t *testing.T) {
+			m := NewMachine(1, DefaultConfig())
+			m.Observe(at(0), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)})
+			m.Observe(at(15), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)})
+			resume := 120
+			if mode == "pause" {
+				resume = 20
+				m.Observe(at(16), []providers.Session{sess("s", "a", 1000, providers.StatePaused)})
+				m.Observe(at(resume), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)})
+			} else {
+				m.Observe(at(resume), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)})
+			}
+			c := only(t, m.Observe(at(resume+5), []providers.Session{sess("s", "a", 1000, providers.StatePlaying)}), ChangeUpdated)
+			if hasEvent(c, EvStallSuspected) || c.Play.stallSuspected {
+				t.Fatal("previous frozen period leaked into grace")
+			}
+		})
+	}
+}

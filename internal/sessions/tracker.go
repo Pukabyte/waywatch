@@ -479,7 +479,7 @@ func (w *worker) liveFromMachine(sessions []providers.Session) []LiveSession {
 		ls := LiveSession{Session: s, ServerID: w.id, ServerName: w.srv.Name, Provider: string(w.srv.Provider)}
 		if p, ok := w.machine.active[playKey(s.ID, s.Item.ID)]; ok {
 			ls.PlayID, ls.StartedAt, ls.WatchedMS, ls.PausedMS = p.DBID, p.StartedAt, p.WatchedMS, p.PausedMS
-			ls.StallSuspect = p.stalledIntervals >= w.t.cfg.StallIntervals
+			ls.StallSuspect = p.stallSuspected
 		}
 		out = append(out, ls)
 	}
