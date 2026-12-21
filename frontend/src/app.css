@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/hanken-grotesk';
 
 /*
  * Waywatch design system.
@@ -12,6 +13,7 @@
 :root,
 :root[data-theme='dark'] {
 	color-scheme: dark;
+	--ww-card-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.55);
 	--ww-canvas: #0d1014;
 	--ww-surface: #14181e;
 	--ww-raised: #1b2028;
@@ -44,6 +46,7 @@
 }
 
 :root[data-theme='light'] {
+	--ww-card-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 20px -14px rgb(16 24 40 / 0.16);
 	color-scheme: light;
 	--ww-canvas: #f4f6f8;
 	--ww-surface: #ffffff;
@@ -187,12 +190,12 @@
 
 @theme {
 	--font-sans:
-		ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans',
+		'Hanken Grotesk Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans',
 		Arial, sans-serif;
 	--font-mono:
 		ui-monospace, SFMono-Regular, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas,
 		'Liberation Mono', monospace;
-	--radius-card: 0.625rem;
+	--radius-card: 0.875rem;
 	--animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
 	@keyframes pulse-soft {
 		0%,
@@ -207,7 +210,10 @@
 
 @layer base {
 	html {
-		background: var(--ww-canvas);
+		background:
+			radial-gradient(900px 360px at 55% -80px, color-mix(in srgb, var(--ww-accent) 9%, transparent), transparent 70%),
+			var(--ww-canvas);
+		background-attachment: fixed;
 		color: var(--ww-fg);
 		-webkit-text-size-adjust: 100%;
 		text-rendering: optimizeLegibility;
@@ -250,7 +256,11 @@
 
 @layer components {
 	.card {
-		@apply rounded-card border border-line bg-surface;
+		@apply rounded-card border border-line;
+		background: linear-gradient(180deg, color-mix(in srgb, var(--ww-surface) 94%, white), var(--ww-surface));
+		box-shadow:
+			inset 0 1px 0 color-mix(in srgb, white 4%, transparent),
+			var(--ww-card-shadow);
 	}
 	.card-pad {
 		padding: var(--ww-pad);
@@ -321,9 +331,8 @@
 		accent-color: var(--ww-accent);
 	}
 	.badge {
-		@apply inline-flex items-center gap-1 rounded border px-1.5 py-px text-[0.6875rem] leading-4 font-medium whitespace-nowrap;
-		border-color: color-mix(in srgb, currentColor 30%, transparent);
-		background: color-mix(in srgb, currentColor 10%, transparent);
+		@apply inline-flex min-h-[1.375rem] items-center gap-1.5 rounded-md px-2 py-0.5 text-[0.6875rem] leading-4 font-medium whitespace-nowrap;
+		background: color-mix(in srgb, currentColor 7%, transparent);
 	}
 	.eyebrow {
 		@apply text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase;

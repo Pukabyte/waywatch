@@ -16,9 +16,9 @@
 </script>
 
 <section class="card flex h-full min-w-0 flex-col overflow-hidden" aria-labelledby="{id}-t">
-	<header class="flex items-start gap-2 border-b border-line bg-raised/35 px-pad py-3">
+	<header class="flex items-start gap-2 px-pad pt-4 pb-2.5">
 		<div class="min-w-0 flex-1">
-			<h2 id="{id}-t" class="truncate text-sm font-semibold tracking-tight text-fg">{title}</h2>
+			<h2 id="{id}-t" class="truncate text-[0.9375rem] font-semibold tracking-tight text-fg">{title}</h2>
 			{#if note}<p class="mt-0.5 text-xs text-subtle">{note}</p>{/if}
 		</div>
 		{#if href && linkLabel}

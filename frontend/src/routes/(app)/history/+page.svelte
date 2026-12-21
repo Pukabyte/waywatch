@@ -27,6 +27,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
+	import Poster from '#lib/components/Poster.svelte';
 	import HistoryDetail from '#lib/components/HistoryDetail.svelte';
 	import DeleteHistoryDialog from '#lib/components/privacy/DeleteHistoryDialog.svelte';
 
@@ -294,15 +295,20 @@
 						{@const t = itemTitles(h)}
 						<tr class="row-link" onclick={() => openPlay(h.id)}>
 							<td class="num whitespace-nowrap text-muted" title={formatDateTime(h.started_at)}>{relativeTime(h.started_at, clock.now)}</td>
-							<td class="max-w-[22rem]">
-								<button type="button" class="block max-w-full truncate text-left font-medium text-fg hover:underline" onclick={(e) => { e.stopPropagation(); openPlay(h.id); }}>
+							<td class="max-w-[18rem]">
+	<div class="flex items-center gap-3">
+		<Poster serverId={h.server_id} itemId={h.item_id} type={h.item_type} width={96} class="aspect-[2/3] w-8 shrink-0 rounded shadow-sm ring-1 ring-white/10" />
+		<div class="min-w-0">
+			<button type="button" class="block max-w-full truncate text-left font-medium text-fg hover:underline" onclick={(e) => { e.stopPropagation(); openPlay(h.id); }}>
 									{t.primary}
 								</button>
-								{#if t.secondary}<span class="block truncate text-xs text-muted">{t.secondary}</span>{/if}
-								{#if isImportedSource(h.source)}<span class="badge mt-0.5 text-info" title="Imported from {h.source.slice(7)}">Imported</span>{/if}
-							</td>
+			{#if t.secondary}<span class="block truncate text-xs text-muted">{t.secondary}</span>{/if}
+			{#if isImportedSource(h.source)}<span class="badge mt-0.5 text-info" title="Imported from {h.source.slice(7)}">Imported</span>{/if}
+		</div>
+	</div>
+</td>
 							<td class="whitespace-nowrap">{h.user_name}</td>
-							<td class="whitespace-nowrap"><span class="text-muted">{h.server_name}</span> <ProviderBadge provider={h.provider} class="ml-1" /></td>
+							<td class="max-w-[10rem]"><span class="block truncate text-muted">{h.server_name}</span> <ProviderBadge provider={h.provider} class="mt-0.5" /></td>
 							<td class="max-w-[12rem] truncate text-muted">{h.client}{h.device_name ? ` · ${h.device_name}` : ''}</td>
 							<td><MethodBadge method={h.play_method} /></td>
 							<td class="num text-right whitespace-nowrap">{formatDuration(h.watched_ms)}</td>

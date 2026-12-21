@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { imageUrl } from '../../api.ts';
 	import { clock } from '../../clock.svelte.ts';
 	import { livePosition, sessionBitrate } from '../../live.svelte.ts';
 	import {
@@ -9,6 +10,7 @@
 		eta,
 		formatBitrate,
 		formatClock,
+		displayAddress,
 		formatDateTime,
 		formatDuration,
 		formatTime,
@@ -72,18 +74,27 @@
 	use:neverShrink={!expanded}
 	aria-labelledby="{id}-t"
 >
-	<div class="flex gap-3 bg-raised/20 p-pad">
+	<div class="relative isolate flex gap-4 overflow-hidden p-pad">
+		{#if !isAudio && imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
+			<img
+				src={imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
+				alt=""
+				aria-hidden="true"
+				class="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover opacity-30 blur-2xl saturate-150"
+			/>
+			<div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-surface/40 to-surface"></div>
+		{/if}
 		<Poster
 			serverId={s.server_id}
 			itemId={s.item.image_item_id || s.item.id}
 			type={s.item.type}
 			width={180}
-			class="{isAudio ? 'aspect-square w-20' : 'aspect-[2/3] w-[4.5rem]'} shrink-0 rounded-md sm:w-20"
+			class="{isAudio ? 'aspect-square w-24' : 'aspect-[2/3] w-20'} shrink-0 rounded-lg shadow-xl ring-1 ring-white/10 sm:w-24"
 		/>
 		<div class="min-w-0 flex-1">
 			<div class="flex items-start gap-2">
 				<div class="min-w-0 flex-1">
-					<h3 id="{id}-t" class="truncate font-semibold text-fg" title={titles.primary}>{titles.primary}</h3>
+					<h3 id="{id}-t" class="truncate text-base font-semibold tracking-tight text-fg" title={titles.primary}>{titles.primary}</h3>
 					{#if titles.secondary}<p class="truncate text-sm text-muted" title={titles.secondary}>{titles.secondary}</p>{/if}
 				</div>
 					{#if s.stall_suspected}
@@ -95,7 +106,7 @@
 					</span>
 				{:else}
 				<span
-						class="inline-flex shrink-0 items-center gap-1 text-xs font-medium {s.state === 'playing' ? 'text-ok' : s.state === 'paused' ? 'text-warn' : 'text-subtle'}"
+						class="badge shrink-0 {s.state === 'playing' ? 'text-ok' : s.state === 'paused' ? 'text-warn' : 'text-subtle'}"
 					>
 						<Icon name={s.state === 'paused' ? 'pause' : 'play'} size={12} />
 						{s.state === 'playing' ? 'Playing' : s.state === 'paused' ? 'Paused' : 'Unknown'}
@@ -114,11 +125,16 @@
 				<span class="truncate">{s.server_name}</span>
 				<ProviderBadge provider={s.provider} />
 				{#if s.is_remote === true}
-					<span class="badge text-info"><Icon name="globe" size={11} />Remote</span>
+					<span class="badge text-info"><Icon name="globe" size={13} />Remote</span>
 				{:else if s.is_remote === false}
-					<span class="badge text-muted"><Icon name="home" size={11} />Local</span>
+					<span class="badge text-muted"><Icon name="home" size={13} />Local</span>
 				{/if}
-				{#if s.remote_address}<span class="font-mono text-[0.6875rem] text-subtle">{s.remote_address}</span>{/if}
+				{#if s.remote_address}
+					{@const a = displayAddress(s.remote_address)}
+					<span class="inline-flex items-center gap-1 font-mono text-[0.6875rem] text-subtle" title={a.full}>
+						<span class="rounded border border-line px-1 text-[0.625rem] leading-4">IPv{a.family}</span>{a.text}
+					</span>
+				{/if}
 			</p>
 		</div>
 	</div>
@@ -136,7 +152,7 @@
 			</span>
 		</div>
 		<div
-			class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised"
+			class="mt-1.5 h-2 overflow-hidden rounded-full bg-white/[0.07]"
 			role="progressbar"
 			aria-label="Playback progress"
 			aria-valuemin={0}
@@ -145,7 +161,7 @@
 			aria-valuetext={pct === null ? 'Unknown' : `${formatClock(pos)} of ${formatClock(dur)}`}
 		>
 			{#if pct !== null}
-				<div class="h-full rounded-full {s.state === 'paused' ? 'bg-subtle' : 'bg-accent'}" style="width: {pct}%"></div>
+				<div class="h-full rounded-full {s.state === 'paused' ? 'bg-subtle' : 'bg-gradient-to-r from-accent/70 to-accent shadow-[0_0_12px_var(--ww-accent)]'}" style="width: {pct}%"></div>
 			{/if}
 		</div>
 	</div>

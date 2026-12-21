@@ -5,6 +5,22 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.15] - 2026-12-22
+
+### Changed
+
+- New duotone icon set (Phosphor, MIT) across the app, including play, pause and stop.
+- Provider badges now show a branded tile with the provider's initial in place of a coloured dot.
+- Refreshed look: Hanken Grotesk typeface, softer cards, poster-led Playing now, Recently watched and History rows, quieter tinted badges, and a lighter card shadow in the light theme.
+- Client addresses on live sessions show an IPv4/IPv6 tag. IPv4-mapped addresses (`::ffff:1.2.3.4`) are shown as plain IPv4 and long IPv6 addresses are shortened, with the full address on hover.
+- The status page banner uses a tinted border in place of a thick side bar.
+
+### Fixed
+
+- The Users list showed the linked-account count twice ("2 2 accounts").
+- Missing spaces in the library sync summary line.
+- The Playback methods tile no longer cuts off "Direct stream".
+
 ## [0.1.0-beta.14] - 2026-12-22
 
 ### Added

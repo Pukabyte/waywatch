@@ -35,15 +35,15 @@
 			{/if}
 		</Empty>
 	{:else}
-		<ul class="divide-y divide-line">
+		<ul class="divide-y divide-line/60">
 			{#each sessions.slice(0, limit) as x (`${x.server_id}:${x.id}`)}
 				{@const t = itemTitles(x.item)}
 				{@const pos = livePosition(x, toMs(live.snapshots[x.server_id]?.observed_at), clock.now)}
 				{@const pct = progressPct(pos, x.item.duration_ms)}
-				<li class="relative flex items-center gap-3 px-pad py-row hover:bg-raised/50">
-					<Poster serverId={x.server_id} itemId={x.item.image_item_id || x.item.id} type={x.item.type} width={80} class="aspect-[2/3] w-8 shrink-0 rounded" />
+				<li class="relative flex items-center gap-3.5 px-pad py-3 transition-colors hover:bg-raised/50">
+					<Poster serverId={x.server_id} itemId={x.item.image_item_id || x.item.id} type={x.item.type} width={120} class="aspect-[2/3] w-11 shrink-0 rounded-md shadow-md ring-1 ring-white/10" />
 					<div class="min-w-0 flex-1">
-						<p class="truncate text-sm font-medium text-fg">
+						<p class="truncate text-sm font-semibold tracking-tight text-fg">
 							<a
 								class="after:absolute after:inset-0 hover:underline"
 								href={resolve('activity') + '?session=' + encodeURIComponent(`${x.server_id}:${x.id}`)}
@@ -51,8 +51,8 @@
 							>{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</a>
 						</p>
 						<p class="truncate text-xs text-muted">{x.user_name} · {x.client} · {x.server_name}</p>
-						<div class="mt-1 h-1 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-							{#if pct !== null}<div class="h-full {x.state === 'paused' ? 'bg-subtle' : 'bg-accent'}" style="width: {pct}%"></div>{/if}
+						<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+							{#if pct !== null}<div class="h-full rounded-full {x.state === 'paused' ? 'bg-subtle' : 'bg-gradient-to-r from-accent/70 to-accent'}" style="width: {pct}%"></div>{/if}
 						</div>
 					</div>
 					<div class="hidden shrink-0 flex-col items-end gap-1 sm:flex">

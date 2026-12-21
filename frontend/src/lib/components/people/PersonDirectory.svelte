@@ -112,14 +112,14 @@
 						<span class="flex flex-wrap items-center gap-2">
 							<span class="truncate font-medium text-fg">{e.name}</span>
 							{#if e.kind === 'person'}
-								<span class="badge text-muted" title="Linked accounts"><Icon name="link" size={10} /> {e.accounts.length} {plural(e.accounts.length, 'account')}</span>
+								<span class="badge text-muted" title="Linked accounts"><Icon name="link" size={12} /> {plural(e.accounts.length, 'account')}</span>
 							{/if}
 						</span>
 						{#if others}<span class="block truncate text-xs text-subtle">Also: {others}</span>{/if}
 					</span>
 					<span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
 						{#each entryPlatforms(e) as pl (pl.server_name)}
-							<span class="inline-flex items-center gap-1"><span class="truncate">{pl.server_name}</span><ProviderBadge provider={pl.provider} /></span>
+							<span class="inline-flex items-center gap-1.5 pr-3"><span class="truncate">{pl.server_name}</span><ProviderBadge provider={pl.provider} /></span>
 						{/each}
 					</span>
 					<span class="num text-sm text-muted md:text-right">{formatNumber(e.plays)} plays</span>

@@ -180,7 +180,12 @@
 
 <style>
 	.accent-bar {
-		border-left: 4px solid var(--status-accent, var(--ww-accent));
+		border-color: color-mix(in srgb, var(--status-accent, var(--ww-accent)) 45%, var(--ww-line));
+		background-image: linear-gradient(
+			90deg,
+			color-mix(in srgb, var(--status-accent, var(--ww-accent)) 8%, transparent),
+			transparent 60%
+		);
 	}
 	h1 {
 		color: var(--status-accent, inherit);

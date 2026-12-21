@@ -22,8 +22,8 @@
 	<dl class="grid grid-cols-3 gap-2">
 		{#each METHODS as [m, label, cls], i (m)}
 			<div class="flex min-w-0 flex-col">
-				<dt class="order-2 flex items-center gap-1 truncate text-xs text-muted">
-					<span class="size-2 shrink-0 rounded-sm bg-current {cls}" aria-hidden="true"></span>{label}
+				<dt class="order-2 flex items-start gap-1 text-xs leading-4 text-muted">
+					<span class="mt-1 size-2 shrink-0 rounded-full bg-current {cls}" aria-hidden="true"></span>{label}
 				</dt>
 				<dd class="num order-1 text-2xl leading-8 font-semibold text-fg">{counts[i]}</dd>
 			</div>

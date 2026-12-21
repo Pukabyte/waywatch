@@ -16,7 +16,7 @@
 </script>
 
 <section class="card card-pad flex h-full min-w-0 flex-col gap-1.5" aria-labelledby="{id}-t">
-	<h2 id="{id}-t" class="eyebrow truncate tracking-[0.12em]">{title}</h2>
+	<h2 id="{id}-t" class="truncate text-[0.8125rem] font-medium text-muted">{title}</h2>
 	{#if loading}
 		<div class="skeleton h-7 w-16"></div>
 		<div class="skeleton h-3.5 w-24"></div>

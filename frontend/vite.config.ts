@@ -54,6 +54,9 @@ export default defineConfig({
 		}
 	},
 	build: {
-		chunkSizeWarningLimit: 700
+		chunkSizeWarningLimit: 700,
+		// Fonts must stay separate files: the Content-Security-Policy allows font-src 'self'
+		// only, so a font inlined as a data: URI would be blocked.
+		assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined)
 	}
 });

@@ -14,7 +14,7 @@
 </script>
 
 <div class="card card-pad flex min-w-0 flex-col gap-2">
-	<p class="eyebrow truncate tracking-[0.12em]">{label}</p>
+	<p class="truncate text-[0.8125rem] font-medium text-muted">{label}</p>
 	{#if loading}
 		<div class="skeleton h-8 w-20"></div>
 		<div class="skeleton h-3.5 w-24"></div>

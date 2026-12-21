@@ -275,3 +275,14 @@ export function progressPct(positionMs: number, durationMs: number | null | unde
 export function plural(n: number, word: string, pluralWord = word + 's'): string {
 	return `${formatNumber(n)} ${n === 1 ? word : pluralWord}`;
 }
+
+/** Tidies a client address for display: unwraps IPv4-mapped IPv6 (::ffff:1.2.3.4),
+ * shortens long IPv6 to its first and last groups, and reports the family. */
+export function displayAddress(addr: string): { text: string; full: string; family: 4 | 6 } {
+	const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(addr);
+	if (m) return { text: m[1], full: m[1], family: 4 };
+	if (!addr.includes(':')) return { text: addr, full: addr, family: 4 };
+	const parts = addr.split(':');
+	const text = addr.length > 22 && parts.length > 5 ? `${parts[0]}:${parts[1]}:\u2026:${parts[parts.length - 1]}` : addr;
+	return { text, full: addr, family: 6 };
+}
