@@ -36,14 +36,14 @@
 </script>
 
 <div
-	class="flex items-start gap-2.5 text-sm {compact ? 'py-2' : 'rounded-md border border-dashed border-line-strong px-4 py-5'}"
+	class="flex items-start gap-3 text-sm {compact ? 'py-2' : 'rounded-card border border-dashed border-line-strong bg-raised/40 px-4 py-5'}"
 	role="status"
 >
-	<Icon name={info.icon} class="mt-0.5 text-subtle" />
+	<Icon name={info.icon} class="mt-0.5 shrink-0 text-subtle" />
 	<div class="min-w-0 flex-1">
-		<p class="font-medium text-fg">{info.title}</p>
-		<p class="text-muted">{info.message}</p>
-		{#if info.hint}<p class="mt-0.5 text-subtle">{info.hint}</p>{/if}
+		<p class="font-semibold leading-5 text-fg">{info.title}</p>
+		<p class="mt-0.5 leading-6 text-muted">{info.message}</p>
+		{#if info.hint}<p class="mt-1 text-subtle">{info.hint}</p>{/if}
 	</div>
 	{#if onretry && info.title !== 'Unavailable' && info.title !== 'No permission'}
 		<button type="button" class="btn btn-sm" onclick={onretry}>

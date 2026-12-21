@@ -15,8 +15,8 @@
 	let { id, title, loading = false, unavailable = null, note, children }: Props = $props();
 </script>
 
-<section class="card card-pad flex h-full min-w-0 flex-col gap-1" aria-labelledby="{id}-t">
-	<h2 id="{id}-t" class="eyebrow truncate">{title}</h2>
+<section class="card card-pad flex h-full min-w-0 flex-col gap-1.5" aria-labelledby="{id}-t">
+	<h2 id="{id}-t" class="eyebrow truncate tracking-[0.12em]">{title}</h2>
 	{#if loading}
 		<div class="skeleton h-7 w-16"></div>
 		<div class="skeleton h-3.5 w-24"></div>

@@ -109,14 +109,14 @@
 <svelte:head><title>Sign in · Waywatch</title></svelte:head>
 
 <main class="grid min-h-dvh place-items-center px-4 py-10">
-	<div class="w-full max-w-sm">
-		<div class="mb-6 flex flex-col items-center text-center">
+	<div class="w-full max-w-md">
+		<div class="mb-8 flex flex-col items-center text-center">
 			<Logo size={40} />
-			<h1 class="mt-4 text-xl font-semibold">{step === 'mfa' ? 'Two-factor verification' : 'Sign in to Waywatch'}</h1>
+			<h1 class="mt-5 text-2xl font-semibold tracking-tight">{step === 'mfa' ? 'Two-factor verification' : 'Sign in to Waywatch'}</h1>
 			<p class="mt-1 text-sm text-muted">Every stream. Every server. One view.</p>
 		</div>
 
-		<div class="card p-5">
+		<div class="card p-6 sm:p-8">
 			{#if mfaExpired && step === 'password' && !error}
 				<Notice kind="info" class="mb-4" title="Verification required">Enter your password again to continue with two-factor verification.</Notice>
 			{/if}

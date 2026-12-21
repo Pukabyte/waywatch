@@ -43,26 +43,29 @@
 	const id = `cc-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
-<section class="card flex min-w-0 flex-col {cls}" aria-labelledby="{id}-t">
-	<header class="flex items-start gap-2 px-pad pt-pad">
+
+<section class="card flex min-w-0 flex-col overflow-hidden {cls}" aria-labelledby="{id}-t">
+	<header class="flex items-start gap-3 border-b border-line px-pad py-3">
 		<div class="min-w-0 flex-1">
 			<h2 id="{id}-t" class="text-sm font-semibold text-fg">{title}</h2>
-			{#if note}<p class="mt-0.5 text-xs text-subtle">{note}</p>{/if}
+			{#if note}<p class="mt-1 text-xs leading-5 text-subtle">{note}</p>{/if}
 		</div>
-		{@render actions?.()}
-		{#if table && !error && !empty}
-			<button
-				type="button"
-				class="btn btn-ghost btn-sm"
-				aria-pressed={showTable}
-				onclick={() => (showTable = !showTable)}
-			>
-				<Icon name={showTable ? 'chart' : 'table'} size={14} />
-				{showTable ? 'Chart' : 'Table'}
-			</button>
-		{/if}
+		<div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+			{@render actions?.()}
+			{#if table && !error && !empty}
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm"
+					aria-pressed={showTable}
+					onclick={() => (showTable = !showTable)}
+				>
+					<Icon name={showTable ? 'chart' : 'table'} size={14} />
+					{showTable ? 'Chart' : 'Table'}
+				</button>
+			{/if}
+		</div>
 	</header>
-	<div class="min-w-0 flex-1 p-pad pt-3">
+	<div class="min-w-0 flex-1 p-pad">
 		{#if error}
 			<ErrorState {error} what="this chart" {onretry} />
 		{:else if loading && !option}

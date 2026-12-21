@@ -26,7 +26,7 @@
 		<ol class="divide-y divide-line">
 			{#each items as e (e.id)}
 				{@const m = meta[e.topic]}
-				<li class="flex items-start gap-2.5 py-2 text-sm">
+				<li class="flex items-start gap-2.5 py-2.5 text-sm">
 					<Icon name={m.icon} size={14} class="mt-0.5 {m.cls}" />
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-fg">

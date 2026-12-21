@@ -66,6 +66,13 @@
 		{ path: 'settings', label: 'Settings', icon: 'settings' }
 	];
 	const nav = $derived(NAV.filter((n) => !n.perm || can(n.perm)));
+	const navGroups = $derived([
+		{ label: 'Watch', items: nav.filter((n) => ['', 'activity', 'history', 'analytics'].includes(n.path)) },
+		{ label: 'Library & people', items: nav.filter((n) => ['users', 'libraries', 'devices', 'requests'].includes(n.path)) },
+		{ label: 'Operations', items: nav.filter((n) => ['servers', 'diagnostics', 'incidents', 'infrastructure'].includes(n.path)) },
+		{ label: 'Workspace', items: nav.filter((n) => ['notifications', 'reports', 'integrations', 'rules', 'settings'].includes(n.path)) }
+	].filter((group) => group.items.length));
+	const currentPage = $derived(nav.find((item) => isActive(item.path))?.label ?? 'Waywatch');
 
 	function isActive(path: NavPath): boolean {
 		const p = appPath(page.url.pathname);
@@ -130,24 +137,25 @@
 </script>
 
 {#snippet navList(compact: boolean)}
-	<ul class="flex flex-col gap-0.5">
-		{#each nav as item (item.path)}
-			{@const active = isActive(item.path)}
-			<li>
-				<a
-					href={resolve(item.path)}
-					aria-current={active ? 'page' : undefined}
-					title={compact ? item.label : undefined}
-					class="group flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors {active
-						? 'bg-accent-soft text-fg'
-						: 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'justify-center' : ''}"
-				>
-					<Icon name={item.icon} size={18} class={active ? 'text-accent' : 'text-subtle group-hover:text-muted'} />
-					<span class={compact ? 'sr-only' : ''}>{item.label}</span>
-				</a>
-			</li>
+	<div class="space-y-5">
+		{#each navGroups as group (group.label)}
+			<div>
+				{#if !compact}<p class="mb-2 px-3 text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase">{group.label}</p>{/if}
+				<ul class="flex flex-col gap-1" aria-label={group.label}>
+					{#each group.items as item (item.path)}
+						{@const active = isActive(item.path)}
+						<li>
+							<a href={resolve(item.path)} aria-current={active ? 'page' : undefined} title={compact ? item.label : undefined}
+								class="group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none {active ? 'bg-accent-soft text-fg ring-1 ring-inset ring-accent/20' : 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'justify-center' : ''}">
+								<Icon name={item.icon} size={18} class={active ? 'text-accent' : 'text-subtle group-hover:text-muted'} />
+								<span class={compact ? 'sr-only' : ''}>{item.label}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</div>
 		{/each}
-	</ul>
+	</div>
 {/snippet}
 
 {#snippet account(compact: boolean)}
@@ -179,15 +187,15 @@
 	<aside
 		class="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface lg:flex {prefs.sidebarCollapsed
 			? 'w-16'
-			: 'w-60'}"
+			: 'w-64'}"
 		aria-label="Primary"
 	>
-		<div class="flex h-14 items-center px-3 {prefs.sidebarCollapsed ? 'justify-center' : 'px-4'}">
+		<div class="flex h-16 items-center border-b border-line px-3 {prefs.sidebarCollapsed ? 'justify-center' : 'px-4'}">
 			<a href={resolve('')} class="rounded-md" aria-label="Waywatch overview">
 				<Logo size={28} wordmark={!prefs.sidebarCollapsed} />
 			</a>
 		</div>
-		<nav class="flex-1 overflow-y-auto px-2 py-2" aria-label="Main">
+		<nav class="flex-1 overflow-y-auto px-3 py-5" aria-label="Main">
 			{@render navList(prefs.sidebarCollapsed)}
 		</nav>
 		<div class="space-y-2 border-t border-line p-2">
@@ -213,13 +221,13 @@
 		aria-label="Navigation"
 	>
 		<div class="flex h-full flex-col">
-			<div class="flex h-14 items-center justify-between px-4">
+			<div class="flex h-16 items-center justify-between border-b border-line px-4">
 				<Logo size={28} wordmark />
 				<button type="button" class="btn btn-ghost btn-icon" onclick={() => (mobileOpen = false)}>
 					<Icon name="close" /><span class="sr-only">Close menu</span>
 				</button>
 			</div>
-			<nav class="flex-1 overflow-y-auto px-2 py-2" aria-label="Main">
+			<nav class="flex-1 overflow-y-auto px-3 py-5" aria-label="Main">
 				{@render navList(false)}
 			</nav>
 			<div class="border-t border-line p-3">{@render account(false)}</div>
@@ -227,7 +235,7 @@
 	</dialog>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<header class="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 lg:px-6">
+		<header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 lg:px-6">
 			<button
 				type="button"
 				class="btn btn-ghost btn-icon -ml-1 lg:hidden"
@@ -237,6 +245,8 @@
 				<Icon name="menu" size={18} /><span class="sr-only">Open menu</span>
 			</button>
 			<a href={resolve('')} class="lg:hidden" aria-label="Waywatch overview"><Logo size={24} /></a>
+
+			<p class="hidden shrink-0 text-sm font-semibold text-fg lg:block">{currentPage}</p>
 
 			{#if scoped && directory.options.length > 1}
 				<label class="flex min-w-0 items-center gap-2">
@@ -268,7 +278,7 @@
 			</div>
 		{/if}
 
-		<main id="main" tabindex="-1" class="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 outline-none lg:px-6 lg:py-6">
+		<main id="main" tabindex="-1" class="mx-auto w-full max-w-[1600px] flex-1 px-4 py-5 outline-none lg:px-8 lg:py-8">
 			{@render children()}
 		</main>
 	</div>
