@@ -864,6 +864,27 @@ func validateDevices(ctx context.Context, db *sql.DB) error {
 	return localdb.RequireColumns(ctx, db, "devices", "id", "identifier", "name", "product")
 }
 
+// localDBDiagnostics reports the feature-level schema checks used by local
+// reads. The API calls this only for an explicitly requested connection test;
+// normal reads still validate lazily and fall back independently.
+func localDBDiagnostics(ctx context.Context, _ string, db *sql.DB) []providers.LocalDBFeature {
+	check := func(name string, validate func(context.Context, *sql.DB) error) providers.LocalDBFeature {
+		if err := validate(ctx, db); err != nil {
+			return providers.LocalDBFeature{Name: name, State: "fallback", Message: "Required local schema is unavailable; this feature will use the API."}
+		}
+		return providers.LocalDBFeature{Name: name, State: "local", Message: "Schema is ready for local reads."}
+	}
+	return []providers.LocalDBFeature{
+		check("libraries", validateSections),
+		check("library inventory", validateItems),
+		check("recently added", validateRecent),
+		check("users", validateUsers),
+		check("devices", validateDevices),
+		{Name: "history", State: "api", Message: "Plex history is read from the API."},
+		{Name: "live sessions", State: "api", Message: "Live sessions exist only in server memory."},
+	}
+}
+
 func (p *Provider) localDevices(ctx context.Context, db *sql.DB) ([]providers.Device, error) {
 	ver, upd := "NULL", "NULL"
 	switch {

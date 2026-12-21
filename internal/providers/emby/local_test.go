@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"net/http"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -29,6 +30,31 @@ func makePRDB(t *testing.T, dir, schema string, inserts ...string) string {
 		}
 	}
 	return path
+}
+
+func TestLocalDBDiagnosticsUsesPlaybackReportingSibling(t *testing.T) {
+	dir := t.TempDir()
+	makePRDB(t, dir, prSchema)
+	main, err := sql.Open("sqlite", filepath.Join(dir, "library.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer main.Close()
+	features := localDBDiagnostics(context.Background(), filepath.Join(dir, "library.db"), main)
+	if features[0].Name != "history imports" || features[0].State != "local" {
+		t.Fatalf("history diagnostic = %+v", features[0])
+	}
+	if features[1].State != "api" || features[len(features)-1].State != "api" {
+		t.Fatalf("unexpected API-only diagnostics: %+v", features)
+	}
+
+	if err := os.Remove(filepath.Join(dir, prDBName)); err != nil {
+		t.Fatal(err)
+	}
+	features = localDBDiagnostics(context.Background(), filepath.Join(dir, "library.db"), main)
+	if features[0].State != "fallback" || features[0].Message != "Playback Reporting schema is unavailable; history imports will use the API." {
+		t.Fatalf("missing plugin diagnostic = %+v", features[0])
+	}
 }
 
 const prSchema = `CREATE TABLE PlaybackActivity (DateCreated DATETIME NOT NULL, UserId TEXT, ItemId TEXT, ItemType TEXT, ItemName TEXT,

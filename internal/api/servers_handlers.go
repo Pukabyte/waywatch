@@ -365,13 +365,20 @@ func (s *Server) testLocalDB(w http.ResponseWriter, r *http.Request) error {
 	if err := servers.ValidateLocalDBValue(value); err != nil {
 		return ok(w, map[string]any{"ok": false, "message": err.Error()})
 	}
+	if sv.Provider == providers.KindSilo && !localdb.IsPostgres(value) {
+		return ok(w, map[string]any{"ok": false, "message": "Silo local reads require a PostgreSQL connection URL."})
+	}
+	if sv.Provider != providers.KindSilo && localdb.IsPostgres(value) {
+		return ok(w, map[string]any{"ok": false, "message": "This provider's local reads require a SQLite database file."})
+	}
 	db, err := localdb.OpenAny(value)
 	if err != nil {
 		return ok(w, map[string]any{"ok": false, "message": err.Error()})
 	}
 	defer db.Close()
+	features := localDBFeatures(r.Context(), sv.Provider, value, db)
 	if localdb.IsPostgres(value) {
-		return s.testPostgres(w, r, db)
+		return s.testPostgres(w, r, db, features)
 	}
 	rows, err := db.QueryContext(r.Context(), `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name LIMIT 500`)
 	if err != nil {
@@ -385,10 +392,19 @@ func (s *Server) testLocalDB(w http.ResponseWriter, r *http.Request) error {
 	if n == 0 {
 		return ok(w, map[string]any{"ok": false, "message": "The file opened but contains no tables."})
 	}
-	return ok(w, map[string]any{"ok": true, "message": "Opened read-only.", "tables_found": n})
+	return ok(w, map[string]any{"ok": true, "message": "Opened read-only.", "tables_found": n, "features": features})
 }
 
-func (s *Server) testPostgres(w http.ResponseWriter, r *http.Request, db *sql.DB) error {
+func localDBFeatures(ctx context.Context, kind providers.Kind, path string, db *sql.DB) []providers.LocalDBFeature {
+	for _, reg := range providers.Registered() {
+		if reg.Kind == kind && reg.LocalDBDiagnostics != nil {
+			return reg.LocalDBDiagnostics(ctx, path, db)
+		}
+	}
+	return nil
+}
+
+func (s *Server) testPostgres(w http.ResponseWriter, r *http.Request, db *sql.DB, features []providers.LocalDBFeature) error {
 	var version, ro string
 	if err := db.QueryRowContext(r.Context(), `SELECT current_setting('server_version'), current_setting('default_transaction_read_only')`).Scan(&version, &ro); err != nil {
 		return ok(w, map[string]any{"ok": false, "message": "Connected, but the server could not be queried."})
@@ -405,7 +421,7 @@ func (s *Server) testPostgres(w http.ResponseWriter, r *http.Request, db *sql.DB
 	if !readOnly {
 		msg = "Connected to PostgreSQL " + version + ", but the session is not read-only; it will not be used."
 	}
-	return ok(w, map[string]any{"ok": readOnly, "message": msg, "tables_found": n, "read_only": readOnly, "server_version": version})
+	return ok(w, map[string]any{"ok": readOnly, "message": msg, "tables_found": n, "read_only": readOnly, "server_version": version, "features": features})
 }
 
 func (s *Server) refreshServer(w http.ResponseWriter, r *http.Request) error {

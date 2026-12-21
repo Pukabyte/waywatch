@@ -17,11 +17,12 @@ import (
 
 func init() {
 	providers.Register(providers.Registration{
-		Kind:     providers.KindEmby,
-		Name:     "Emby",
-		New:      New,
-		Identify: Identify,
-		Priority: 5,
+		Kind:               providers.KindEmby,
+		Name:               "Emby",
+		New:                New,
+		Identify:           Identify,
+		LocalDBDiagnostics: localDBDiagnostics,
+		Priority:           5,
 	})
 }
 

@@ -10,9 +10,22 @@ The setting is per server and off by default. Leave it empty to use the API only
 
 ## What it speeds up
 
-- Library and inventory scans
-- Users and devices
-- History import
+Support is provider and feature specific. Plex, Emby and Silo Test responses
+list each checked feature as `local`, `api`, or `fallback` after checking the
+schema it actually needs. `fallback` means the connection is readable but that
+feature will use the server API until its schema is compatible.
+
+- **Plex:** libraries, inventory, recently added and users can read locally.
+  Devices also read locally when the `devices.product` column exists. Plex
+  history stays API-based.
+- **Emby:** only Playback Reporting history imports read locally. Catalogs,
+  recently added, users and devices stay API-based because their native stores
+  are not a stable public schema.
+- **Silo:** libraries, inventory, recently added, users and finished-play
+  history can read locally. Devices stay API-based.
+
+The test reports schema compatibility, not an assurance that a later read
+cannot fall back after a server upgrade or a transient database error.
 
 Live sessions are never read this way. They only exist in the media server's
 memory, so they always come from the API or WebSocket.
@@ -33,7 +46,8 @@ services:
 
 Then, in **Servers**, edit the server and set **Local database file** to
 `/media-db/library.db` (the path inside the Waywatch container). Use **Test**
-to check that the file opens. The file does not have to exist when you save.
+to check the connection and each supported feature. The file does not have to
+exist when you save.
 
 ## Silo (PostgreSQL)
 

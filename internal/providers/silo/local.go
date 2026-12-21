@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
@@ -108,6 +109,25 @@ func validateSchema(schema []pgTable) func(context.Context, *sql.DB) error {
 			}
 		}
 		return nil
+	}
+}
+
+func localDBDiagnostics(ctx context.Context, _ string, db *sql.DB) []providers.LocalDBFeature {
+	check := func(name string, schema []pgTable) providers.LocalDBFeature {
+		if err := validateSchema(schema)(ctx, db); err != nil {
+			return providers.LocalDBFeature{Name: name, State: "fallback", Message: "Required local schema is unavailable; this feature will use the API."}
+		}
+		return providers.LocalDBFeature{Name: name, State: "local", Message: "Schema is ready for local reads."}
+	}
+	return []providers.LocalDBFeature{
+		check("libraries", libraryListSchema),
+		check("library inventory", itemsSchema),
+		check("incremental inventory", itemsSinceSchema),
+		check("recently added", recentSchema),
+		check("users", usersSchema),
+		check("history imports", historySchema),
+		{Name: "devices", State: "api", Message: "Silo devices are stored per account and are read from the API."},
+		{Name: "live sessions", State: "api", Message: "Live sessions exist only in server memory."},
 	}
 }
 

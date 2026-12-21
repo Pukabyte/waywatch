@@ -2,6 +2,7 @@ package providers
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"sort"
@@ -24,6 +25,20 @@ type Registration struct {
 	// Priority orders detection: products that mimic another product's API
 	// (compatibility layers) must be identified first.
 	Priority int
+	// LocalDBDiagnostics checks the schema required by each local database
+	// feature. It is optional because not every provider has local reads.
+	// It must never return a configured connection string or database content.
+	LocalDBDiagnostics func(context.Context, string, *sql.DB) []LocalDBFeature
+}
+
+// LocalDBFeature describes whether one adapter feature can use the configured
+// local database. State is "local" when its schema is ready, "api" when that
+// feature is intentionally API-only, and "fallback" when local reads would
+// fall back to the API.
+type LocalDBFeature struct {
+	Name    string `json:"name"`
+	State   string `json:"state"`
+	Message string `json:"message"`
 }
 
 var (
