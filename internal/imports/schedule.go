@@ -112,11 +112,18 @@ func (s *Service) runSchedule(ctx context.Context, schedule HistorySchedule) {
 	_, _ = s.db.W.ExecContext(ctx, `UPDATE history_import_schedules SET last_success_at=?,last_error='' WHERE server_id=?`, s.now().UnixMilli(), serverID)
 }
 
-func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone string) error {
+func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone string) (runErr error) {
 	imp, err := s.CreatePull(ctx, serverID, Options{TimeZone: timeZone}, "system")
 	if err != nil {
 		return err
 	}
+	importID := imp.ID
+	defer func() {
+		if runErr != nil && !s.isActive(importID) {
+			// Failed staging/mapping must not exhaust the open-import limit.
+			_ = s.Delete(context.WithoutCancel(ctx), importID)
+		}
+	}()
 	imp, err = s.waitSchedule(ctx, imp.ID, StatusReady)
 	if err != nil {
 		return err
@@ -167,6 +174,8 @@ func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone 
 }
 
 func (s *Service) waitSchedule(ctx context.Context, id int64, want string) (*Import, error) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
 	t := time.NewTicker(50 * time.Millisecond)
 	defer t.Stop()
 	for {
@@ -177,7 +186,7 @@ func (s *Service) waitSchedule(ctx context.Context, id int64, want string) (*Imp
 		if x.Status == want && !s.isActive(id) {
 			return x, nil
 		}
-		if x.Status == StatusFailed {
+		if x.Status == StatusFailed || (want == StatusCommitted && x.Status == StatusReady && !s.isActive(id)) {
 			return nil, fmt.Errorf("import %d: %s", id, x.Message)
 		}
 		select {
@@ -191,7 +200,7 @@ func (s *Service) waitSchedule(ctx context.Context, id int64, want string) (*Imp
 func (s *Service) activePairs(serverID int64) map[[2]string]bool {
 	out := map[[2]string]bool{}
 	if s.tracker == nil {
-		return out
+		return nil
 	}
 	found := false
 	for _, snap := range s.tracker.Snapshots() {
