@@ -67,20 +67,33 @@ func (s *Server) updateImportSchedule(w http.ResponseWriter, r *http.Request) er
 		return notFound("Server not found.")
 	}
 	var body struct {
-		Enabled *bool `json:"enabled"`
-		IntervalSeconds *int64 `json:"interval_seconds"`
-		TimeZone *string `json:"time_zone"`
+		Enabled         *bool   `json:"enabled"`
+		IntervalSeconds *int64  `json:"interval_seconds"`
+		TimeZone        *string `json:"time_zone"`
 	}
 	if err := decode(r, &body); err != nil {
 		return err
 	}
-	x := imports.HistorySchedule{ServerID:id}
+	x := imports.HistorySchedule{ServerID: id}
 	list, err := s.Imports.ListHistorySchedules(r.Context())
-	if err != nil { return err }
-	for _, current := range list { if current.ServerID == id { x = current; break } }
-	if body.Enabled != nil { x.Enabled = *body.Enabled }
-	if body.IntervalSeconds != nil { x.IntervalSeconds = *body.IntervalSeconds }
-	if body.TimeZone != nil { x.TimeZone = *body.TimeZone }
+	if err != nil {
+		return err
+	}
+	for _, current := range list {
+		if current.ServerID == id {
+			x = current
+			break
+		}
+	}
+	if body.Enabled != nil {
+		x.Enabled = *body.Enabled
+	}
+	if body.IntervalSeconds != nil {
+		x.IntervalSeconds = *body.IntervalSeconds
+	}
+	if body.TimeZone != nil {
+		x.TimeZone = *body.TimeZone
+	}
 	if err := s.Imports.SetHistorySchedule(r.Context(), x); err != nil {
 		return importErr(err)
 	}
