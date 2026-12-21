@@ -125,6 +125,7 @@ func run() error {
 		Version: version, StartedAt: started, DBPath: cfg.DatabasePath()})
 	ruleEngine := rules.New(db, hub, tracker, srvStore, notifier, authSvc, log, rules.Options{})
 	importer := imports.NewService(db, srvStore, cfg.DataDir, log)
+	importer.UseTracker(tracker)
 	importer.AddressFilter = privacySvc.IngestAddress // IP storage setting
 	infraSvc := infra.New(db, hub, log)
 	ruleEngine.UseInfra(infraSvc) // host metrics and probe status for infrastructure rules

@@ -304,6 +304,16 @@ func (s *Service) pull(ctx context.Context, j *job, imp *Import, opt Options, lo
 	if err != nil {
 		return err
 	}
+	// Server-pull imports create a provider for this one operation. Providers
+	// that use a local database keep a handle open, so release it before the
+	// import job exits instead of leaking a handle on every pull.
+	if closer, ok := prov.(interface{ Close() error }); ok {
+		defer func() {
+			if err := closer.Close(); err != nil {
+				s.log.Warn("close history import provider", "server_id", srv.ID, "err", err)
+			}
+		}()
+	}
 	st.serverKey, st.serverName = serverPullKey(srv.ID), srv.Name
 	o := providers.HistoryImportOptions{Location: loc, RowError: func(row string, err error) { st.rowErr(row, err.Error()) }}
 	if opt.Since > 0 {
@@ -373,8 +383,12 @@ func (s *Service) CreatePull(ctx context.Context, serverID int64, opt Options, a
 	}
 	// Check the plugin before creating anything, so a missing plugin is a
 	// clear error rather than a failed import.
-	if _, _, err := s.importer(ctx, serverID); err != nil {
+	check, _, err := s.importer(ctx, serverID)
+	if err != nil {
 		return nil, err
+	}
+	if closer, ok := check.(interface{ Close() error }); ok {
+		_ = closer.Close()
 	}
 	now := s.now().UnixMilli()
 	ob, _ := json.Marshal(opt)

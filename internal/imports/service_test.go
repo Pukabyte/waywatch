@@ -30,6 +30,7 @@ var pullFake = struct {
 	plays    []providers.HistoricalPlay
 	block    chan struct{} // when set, ImportHistory waits on it or ctx
 	sinceArg time.Time
+	closed   int
 }{support: providers.SupportNative}
 
 type fakeSilo struct{}
@@ -62,6 +63,13 @@ func (fakeSilo) ImportHistory(ctx context.Context, o providers.HistoryImportOpti
 		}
 	}
 	o.RowError("session x", errors.New("bad row"))
+	return nil
+}
+
+func (fakeSilo) Close() error {
+	pullFake.mu.Lock()
+	pullFake.closed++
+	pullFake.mu.Unlock()
 	return nil
 }
 
@@ -375,6 +383,25 @@ func TestImportLifecycle(t *testing.T) {
 	list, _ := e.svc.List(e.ctx)
 	if len(list) != 1 || list[0].ID != again.ID {
 		t.Errorf("list %+v", list)
+	}
+}
+
+func TestServerPullClosesEphemeralProvider(t *testing.T) {
+	e := newTestEnv(t)
+	pullFake.mu.Lock()
+	pullFake.plays = nil
+	pullFake.closed = 0
+	pullFake.mu.Unlock()
+	imp, err := e.svc.CreatePull(e.ctx, 2, Options{}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(imp.ID, StatusReady)
+	pullFake.mu.Lock()
+	closed := pullFake.closed
+	pullFake.mu.Unlock()
+	if closed != 2 {
+		t.Fatalf("provider Close calls = %d, want 2", closed)
 	}
 }
 
