@@ -416,11 +416,13 @@ const (
 	EventConnected          EventKind = "connected"
 )
 
-// Event is a push notification from the server. Sessions is populated when
-// the event carries a full session list; otherwise the consumer should poll.
+// Event is a push notification from the server. When Complete is true,
+// Sessions is the server's full current session list (possibly empty) and the
+// consumer can use it without polling; otherwise the consumer should poll.
 type Event struct {
 	Kind     EventKind
 	Sessions []Session
+	Complete bool
 	At       time.Time
 }
 

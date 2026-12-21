@@ -5,6 +5,20 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.12] - 2026-12-21
+
+### Changed
+
+- Refreshed the app shell: the sidebar groups pages into sections, page and card
+  headers are clearer, and the Activity, Agents and Probes pages open with a
+  summary strip (contributed by Pukabyte).
+- Emby and Jellyfin sessions the server pushes over its WebSocket are used
+  directly instead of being fetched again, which removes most session polling
+  on those servers.
+- A burst of server events now causes a single session fetch (at least 750 ms
+  apart) instead of one per event.
+- Emby library scans ask for the total item count only on the first page.
+
 ## [0.1.0-beta.11] - 2026-12-21
 
 ### Added

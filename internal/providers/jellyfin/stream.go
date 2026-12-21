@@ -150,6 +150,7 @@ func (p *Provider) Stream(ctx context.Context, emit func(providers.Event)) error
 			ev := providers.Event{Kind: providers.EventSessionsChanged, At: time.Now()}
 			if err := json.Unmarshal(msg.Data, &raw); err == nil {
 				ev.Sessions = p.mapSessions(raw)
+				ev.Complete = true
 			} // else: leave Sessions nil so the consumer polls
 			emit(ev)
 		case "ForceKeepAlive":

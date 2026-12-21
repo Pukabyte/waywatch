@@ -166,8 +166,11 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 		"SortOrder":        {"Ascending"},
 		"StartIndex":       {strconv.Itoa(cur.offset)},
 		"Limit":            {strconv.Itoa(limit)},
-		"EnableImages":     {"false"},
-		"EnableUserData":   {"false"},
+		// The total is only read from the first page; skipping it afterwards
+		// avoids a count query on every page of a large scan.
+		"EnableTotalRecordCount": {strconv.FormatBool(cur.offset == 0)},
+		"EnableImages":           {"false"},
+		"EnableUserData":         {"false"},
 	}
 	var res libItemQuery
 	if err := p.client.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {

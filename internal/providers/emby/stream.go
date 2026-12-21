@@ -104,6 +104,7 @@ func (p *Provider) Stream(ctx context.Context, emit func(providers.Event)) error
 			ev := providers.Event{Kind: providers.EventSessionsChanged, At: now}
 			if raw, ok := decodeSessionsData(msg.Data); ok {
 				ev.Sessions = p.mapSessions(raw)
+				ev.Complete = true
 			}
 			emit(ev)
 		case "ServerRestarting":

@@ -167,7 +167,7 @@ func (t *Tracker) startWorker(id int64) {
 		return
 	}
 	ctx, cancel := context.WithCancel(t.ctx)
-	w := &worker{t: t, id: id, cancel: cancel, wake: make(chan struct{}, 1)}
+	w := &worker{t: t, id: id, cancel: cancel, wake: make(chan struct{}, 1), push: make(chan []providers.Session, 1)}
 	t.workers[id] = w
 	t.wg.Add(1)
 	go func() {
@@ -188,20 +188,46 @@ type worker struct {
 	id     int64
 	cancel context.CancelFunc
 	wake   chan struct{}
+	push   chan []providers.Session // latest complete list pushed by the server; newest wins
 
-	srv      *servers.Server
-	prov     providers.Provider // written once by run; other goroutines read it under provMu
-	provMu   sync.RWMutex
-	machine  *Machine
-	realtime bool
-	failures int
-	mu       sync.Mutex
+	srv       *servers.Server
+	prov      providers.Provider // written once by run; other goroutines read it under provMu
+	provMu    sync.RWMutex
+	machine   *Machine
+	realtime  bool
+	failures  int
+	status    string    // last status written; only touched under mu
+	lastFetch time.Time // when the last fetch finished; only the run loop touches it
+	mu        sync.Mutex
 }
+
+// minFetchGap is the shortest time between two event-triggered fetches.
+const minFetchGap = 750 * time.Millisecond
 
 func (w *worker) kick() {
 	select {
 	case w.wake <- struct{}{}:
 	default:
+	}
+}
+
+// pushSessions hands over a server-pushed session list, replacing one that has
+// not been consumed yet so only the newest is applied.
+func (w *worker) pushSessions(s []providers.Session) {
+	if s == nil {
+		s = []providers.Session{}
+	}
+	select {
+	case w.push <- s:
+	default:
+		select {
+		case <-w.push:
+		default:
+		}
+		select {
+		case w.push <- s:
+		default:
+		}
 	}
 }
 
@@ -256,7 +282,21 @@ func (w *worker) run(ctx context.Context) {
 				default:
 				}
 			}
-			timer.Reset(w.poll(ctx))
+			if gap := minFetchGap - time.Since(w.lastFetch); gap > 0 {
+				timer.Reset(gap) // a burst of events becomes one fetch
+			} else {
+				timer.Reset(w.poll(ctx))
+			}
+		case sessions := <-w.push:
+			// The server already sent its full session list; use it instead
+			// of fetching the same list again.
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(w.apply(ctx, time.Now(), sessions, nil, true))
 		case <-timer.C:
 			timer.Reset(w.poll(ctx))
 		}
@@ -315,9 +355,18 @@ func (w *worker) poll(ctx context.Context) time.Duration {
 	sessions, err := w.prov.Sessions(cctx)
 	cancel()
 	w.release()
+	w.lastFetch = time.Now()
 	if ctx.Err() != nil {
 		return time.Second
 	}
+	return w.apply(ctx, start, sessions, err, false)
+}
+
+// apply feeds one observation (a fetched list, a fetch error, or a list the
+// server pushed) into the state machine and returns the delay until the next
+// poll. pushed observations skip the status write while the server is already
+// known to be online, since they can arrive every couple of seconds.
+func (w *worker) apply(ctx context.Context, start time.Time, sessions []providers.Session, err error, pushed bool) time.Duration {
 	now := time.Now().UTC()
 	log := w.logger()
 
@@ -335,6 +384,7 @@ func (w *worker) poll(ctx context.Context) time.Duration {
 			status = "offline"
 		}
 		msg := errorMessage(err)
+		w.status = status
 		if changed, _ := w.t.servers.SetStatus(ctx, w.id, status, msg, 0, false); changed {
 			log.Warn("server unreachable", "status", status, "err", err)
 			w.t.hub.Publish(events.Event{Topic: events.TopicServerStatus, ServerID: w.id, Data: map[string]any{"status": status, "message": msg}})
@@ -370,15 +420,23 @@ func (w *worker) poll(ctx context.Context) time.Duration {
 		}
 	}
 	w.publishEnded(changes)
-	if changed, _ := w.t.servers.SetStatus(ctx, w.id, "online", "", time.Since(start), true); changed {
-		log.Info("server online")
-		w.t.hub.Publish(events.Event{Topic: events.TopicServerStatus, ServerID: w.id, Data: map[string]any{"status": "online"}})
+	if !pushed || w.status != "online" {
+		if changed, _ := w.t.servers.SetStatus(ctx, w.id, "online", "", time.Since(start), !pushed); changed {
+			log.Info("server online")
+			w.t.hub.Publish(events.Event{Topic: events.TopicServerStatus, ServerID: w.id, Data: map[string]any{"status": "online"}})
+		}
+		w.status = "online"
 	}
 	w.t.setSnap(&ServerSnapshot{ServerID: w.id, ServerName: w.srv.Name, Provider: string(w.srv.Provider), Status: "online",
 		ObservedAt: now, Realtime: w.realtime, Sessions: w.liveFromMachine(sessions)})
 
 	// Adaptive interval: base rate while something plays; slower when idle,
 	// and slower still when push events will wake us on new playback.
+	if pushed {
+		// The server is telling us about every change; the next fetch is only
+		// a safety net in case the pushes stop without the socket closing.
+		return 6 * w.t.interval
+	}
 	if len(w.machine.active) > 0 {
 		return w.t.interval
 	}
@@ -453,7 +511,11 @@ func (w *worker) streamLoop(ctx context.Context, es providers.EventStreamer) {
 				w.mu.Unlock()
 				attempt = 0
 			case providers.EventSessionsChanged, providers.EventPlaybackStarted, providers.EventPlaybackStopped:
-				w.kick()
+				if e.Kind == providers.EventSessionsChanged && e.Complete {
+					w.pushSessions(e.Sessions)
+				} else {
+					w.kick()
+				}
 			case providers.EventServerRestarting, providers.EventServerShuttingDown:
 				w.logger().Info("server announced restart or shutdown", "event", e.Kind)
 				w.kick()
