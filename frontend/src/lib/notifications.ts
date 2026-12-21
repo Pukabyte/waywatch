@@ -22,6 +22,8 @@ export type ConditionKey =
 	| 'outcomes'
 	| 'min_watched_minutes'
 	| 'min_transcodes'
+	| 'min_source_height'
+	| 'max_output_height'
 	| 'min_mbps'
 	| 'days_before'
 	| 'threshold_percent'
@@ -140,6 +142,8 @@ export interface Conditions {
 	outcomes?: string[];
 	min_watched_minutes?: number;
 	min_transcodes?: number;
+	min_source_height?: number;
+	max_output_height?: number;
 	min_mbps?: number;
 	days_before?: number;
 	threshold_percent?: number;
@@ -595,6 +599,8 @@ export interface RuleForm {
 	outcomes: string[];
 	minWatchedMinutes: string;
 	minTranscodes: string;
+	minSourceHeight: string;
+	maxOutputHeight: string;
 	minMbps: string;
 	daysBefore: string;
 	/** Percent; blank uses the server default (90 %). */
@@ -664,6 +670,8 @@ export function newRuleForm(trigger = ''): RuleForm {
 		outcomes: [],
 		minWatchedMinutes: '',
 		minTranscodes: '',
+		minSourceHeight: '',
+		maxOutputHeight: '',
 		minMbps: '',
 		daysBefore: '',
 		thresholdPercent: '',
@@ -728,6 +736,8 @@ export function ruleFormFrom(r: Rule): RuleForm {
 		outcomes: [...(c.outcomes ?? [])],
 		minWatchedMinutes: numText(c.min_watched_minutes),
 		minTranscodes: numText(c.min_transcodes),
+		minSourceHeight: numText(c.min_source_height),
+		maxOutputHeight: numText(c.max_output_height),
 		minMbps: numText(c.min_mbps),
 		daysBefore: numText(c.days_before),
 		thresholdPercent: numText(c.threshold_percent),
@@ -831,7 +841,13 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	if (allowed.has('outcomes') && form.outcomes.length) conditions.outcomes = [...form.outcomes];
 
 	const intCond = (
-		key: 'min_watched_minutes' | 'min_transcodes' | 'days_before' | 'hold_minutes',
+		key:
+			| 'min_watched_minutes'
+			| 'min_transcodes'
+			| 'min_source_height'
+			| 'max_output_height'
+			| 'days_before'
+			| 'hold_minutes',
 		text: string,
 		min: number,
 		max: number
@@ -843,6 +859,8 @@ export function buildRuleInput(form: RuleForm, trigger: TriggerInfo | null, useD
 	};
 	intCond('min_watched_minutes', form.minWatchedMinutes, 0, 100000);
 	intCond('min_transcodes', form.minTranscodes, 1, 1000);
+	intCond('min_source_height', form.minSourceHeight, 0, 20000);
+	intCond('max_output_height', form.maxOutputHeight, 0, 20000);
 	intCond('days_before', form.daysBefore, 1, 365);
 	intCond('hold_minutes', form.holdMinutes, 0, 1440);
 	if (allowed.has('threshold_percent') && form.thresholdPercent.trim() !== '') {

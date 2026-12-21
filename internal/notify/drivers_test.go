@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
 
 type captured struct {
@@ -456,5 +457,60 @@ func TestTranscodeEmbedExplainsEachSession(t *testing.T) {
 	}
 	if !strings.Contains(out.Body, "Why: audio codec not supported") {
 		t.Fatalf("plain body lacks the reason: %q", out.Body)
+	}
+}
+
+func TestDownscaleFilterKeepsOnly4KVideoTranscodedTo1080p(t *testing.T) {
+	c := Conditions{MinSourceHeight: 2000, MaxOutputHeight: 1080}
+	cases := []struct {
+		name          string
+		src, out      int
+		videoTC, want bool
+	}{
+		{"4K to 1080p video transcode", 2160, 1080, true, true},
+		{"4K to 720p also counts", 2160, 720, true, true},
+		{"4K audio-only transcode", 2160, 2160, false, false},
+		{"4K to 4K re-encode", 2160, 2160, true, false},
+		{"1080p to 720p", 1080, 720, true, false},
+		{"delivered height unknown", 2160, 0, true, false},
+	}
+	for _, tc := range cases {
+		if got := c.downscales(tc.src, tc.out, tc.videoTC); got != tc.want {
+			t.Errorf("%s: got %v", tc.name, got)
+		}
+	}
+	if !(&Conditions{}).downscales(0, 0, false) {
+		t.Error("an unset filter must pass everything")
+	}
+}
+
+func TestTranscodesForAppliesTheDownscaleFilter(t *testing.T) {
+	mk := func(user string, srcH, outH int, vd string) sessions.LiveSession {
+		return sessions.LiveSession{Session: providers.Session{UserName: user, Method: providers.MethodTranscode,
+			Source: providers.StreamInfo{Height: srcH, VideoCodec: "hevc"}, Output: &providers.StreamInfo{Height: outH, VideoCodec: "h264"},
+			Transcode: &providers.TranscodeInfo{VideoDecision: vd}}}
+	}
+	snap := &sessions.ServerSnapshot{ServerName: "S", Sessions: []sessions.LiveSession{
+		mk("a", 2160, 1080, "transcode"), mk("b", 1080, 720, "transcode"), mk("c", 2160, 2160, "direct"),
+	}}
+	if n, l := transcodesFor(snap, Conditions{}); n != 3 || len(l) != 3 {
+		t.Fatalf("unfiltered = %d", n)
+	}
+	n, l := transcodesFor(snap, Conditions{MinSourceHeight: 2000, MaxOutputHeight: 1080})
+	if n != 1 || l[0].(map[string]any)["User"] != "a" {
+		t.Fatalf("filtered = %d %+v", n, l)
+	}
+}
+
+func TestPlayEventDownscaleFilter(t *testing.T) {
+	p := sessions.PlaySummary{PlayID: 1, ServerID: 1, UserName: "u", Method: "transcode",
+		Source: providers.StreamInfo{Height: 2160, VideoCodec: "hevc"}, Output: &providers.StreamInfo{Height: 1080, VideoCodec: "h264"}}
+	c := Conditions{MinSourceHeight: 2000, MaxOutputHeight: 1080}
+	if !c.match(playEvent(TrigPlayStarted, p, time.Now())) {
+		t.Fatal("4K to 1080p should match")
+	}
+	p.Output = &providers.StreamInfo{Height: 2160, VideoCodec: "h264"}
+	if c.match(playEvent(TrigPlayStarted, p, time.Now())) {
+		t.Fatal("4K to 4K must not match")
 	}
 }

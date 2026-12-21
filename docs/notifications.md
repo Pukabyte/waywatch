@@ -131,7 +131,7 @@ dedup key.
 | `play_completed` | A play ended with outcome `completed` (it also fires `play_stopped`) | 0 | the above without `outcomes` |
 | `server_offline` | Two consecutive failed polls (status `offline`; one failure is `degraded` and does not notify) | 5 min | none. Supports escalation. |
 | `server_restored` | Status returns to `online` after `offline` | 5 min | none |
-| `excessive_transcoding` | Live snapshot: transcoding sessions (playing or paused) ≥ `min_transcodes` (default 3) | 15 min | `min_transcodes` |
+| `excessive_transcoding` | Live snapshot: transcoding sessions (playing or paused) ≥ `min_transcodes` (default 3) | 15 min | `min_transcodes`, `min_source_height`, `max_output_height` |
 | `bandwidth_exceeded` | Live snapshot: summed estimated bitrate of *playing* sessions ≥ `min_mbps` (required) | 15 min | `min_mbps` |
 | `new_user` | Inventory sync (about every 6 h) or playback finds an account not seen before | 0 | none |
 | `new_device` | Playback on a device not seen before on that server | 0 | `users`, `exclude_users`, `clients` |
@@ -293,6 +293,7 @@ are not media servers. Waywatch routes their alerts like this:
 | `outcomes` | string[] | `completed`, `abandoned`, `interrupted`, `estimated`, `unknown` |
 | `min_watched_minutes` | int | Ignore plays watched for less than this |
 | `min_transcodes` | int | 1–1000 |
+| `min_source_height`, `max_output_height` | int | 0–20000 pixels |
 | `min_mbps` | number | Mbit/s, required for `bandwidth_exceeded` and `network_throughput` (`network_throughput`: at least 0.1) |
 | `days_before` | int | 1–365 |
 | `threshold_percent` | number | 1–100. Host triggers: default 90. `low_disk`: 0 turns the percentage off when `min_free_gib` is set. `container_cpu`: 1–10000 (100 = one core). |
@@ -316,6 +317,14 @@ are not media servers. Waywatch routes their alerts like this:
 | `cdn_limit` | number | 0–100 000. Throughput below this many Mbit/s, or first byte above this many ms; 0 turns it off |
 | `cdn_slower_percent` | number | 0–1000. Worse than the group's origin endpoint in the same comparison by more than this; 0 turns it off. `cdn_limit` or `cdn_slower_percent` is required |
 | `consecutive_runs` | int | 1–20 comparisons in a row, default 3 |
+
+`min_source_height` and `max_output_height` limit `excessive_transcoding` and the
+play triggers to video that is actually re-encoded and downscaled. Set them to
+`2000` and `1080` to be told only about 4K video transcoded down to 1080p or
+lower. Audio-only transcodes, 4K re-encoded at 4K, and streams where the server
+does not report the delivered height never match. With these set,
+`excessive_transcoding` counts only the matching sessions toward
+`min_transcodes`, and its session list shows only them.
 
 Unknown agent and check ids are rejected. The trigger list response includes
 `agents` and `checks` (id, name, location or kind, linked server) for accounts

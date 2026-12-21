@@ -33,10 +33,13 @@ type Event struct {
 
 	// Filter attributes.
 	user, itemType, method, client, outcome string
-	watchedMS                               int64
-	metric                                  float64 // transcodes, Mbps or days left
-	agentID, checkID                        int64   // infrastructure triggers
-	probeStatus                             string  // probe_failure: partial or down
+	// Video facts for the downscale filter; 0 = not reported.
+	srcHeight, outHeight int
+	videoTranscoded      bool
+	watchedMS            int64
+	metric               float64 // transcodes, Mbps or days left
+	agentID, checkID     int64   // infrastructure triggers
+	probeStatus          string  // probe_failure: partial or down
 	// sev overrides the trigger's severity (probe_failure: down is critical).
 	sev string
 }
@@ -116,7 +119,13 @@ func playEvent(t Trigger, p sessions.PlaySummary, at time.Time) *Event {
 			f["Completion"] = fmt.Sprintf("%.0f%%", *p.Completion)
 		}
 	}
+	var outH int
+	if p.Output != nil {
+		outH = p.Output.Height
+	}
+	vtc := videoTranscoded(providers.Session{Method: providers.PlayMethod(p.Method), Source: p.Source, Output: p.Output, Transcode: p.Transcode})
 	return &Event{Trigger: t, ServerID: p.ServerID, ServerName: p.ServerName, At: at,
+		srcHeight: p.Source.Height, outHeight: outH, videoTranscoded: vtc,
 		Key:        fmt.Sprintf("server:%d:user:%s", p.ServerID, strings.ToLower(p.UserName)),
 		Occurrence: fmt.Sprintf("%s:server:%d:play:%d", t, p.ServerID, p.PlayID),
 		Fields:     f, user: p.UserName, itemType: p.ItemType, method: p.Method, client: p.Client, outcome: p.Outcome, watchedMS: p.WatchedMS}
@@ -138,6 +147,30 @@ func sessionBitrate(s providers.Session) int64 {
 		return s.Output.Bitrate
 	}
 	return s.Source.Bitrate
+}
+
+// transcodesFor counts the transcoding sessions of snap that pass c's video
+// downscale filter, with their template items. With no filter set it is the
+// plain transcode list.
+func transcodesFor(snap *sessions.ServerSnapshot, c Conditions) (int, []any) {
+	list := []any{}
+	for _, ls := range snap.Sessions {
+		if ls.Method != providers.MethodTranscode {
+			continue
+		}
+		var outH int
+		if ls.Output != nil {
+			outH = ls.Output.Height
+		}
+		if !c.downscales(ls.Source.Height, outH, videoTranscoded(ls.Session)) {
+			continue
+		}
+		item := map[string]any{"User": ls.UserName, "Title": fullTitle(ls.Item.SeriesTitle, ls.Item.Title), "Client": ls.Client,
+			"Device": ls.DeviceName, "Method": string(ls.Method), "State": string(ls.State), "Mbps": round1(float64(sessionBitrate(ls.Session)) / 1e6)}
+		explainStream(ls.Session).fields(item)
+		list = append(list, item)
+	}
+	return len(list), list
 }
 
 func metricsOf(snap *sessions.ServerSnapshot) liveMetrics {
@@ -172,8 +205,13 @@ type Conditions struct {
 	Outcomes          []string `json:"outcomes,omitempty"`
 	MinWatchedMinutes int      `json:"min_watched_minutes,omitempty"`
 	MinTranscodes     int      `json:"min_transcodes,omitempty"`
-	MinMbps           float64  `json:"min_mbps,omitempty"`
-	DaysBefore        int      `json:"days_before,omitempty"`
+	// Video downscale filter (play_started and excessive_transcoding): only
+	// streams whose video is transcoded, from a source at least this tall to an
+	// output at most that tall, in pixels. 2000 and 1080 mean 4K down to 1080p.
+	MinSourceHeight int     `json:"min_source_height,omitempty"`
+	MaxOutputHeight int     `json:"max_output_height,omitempty"`
+	MinMbps         float64 `json:"min_mbps,omitempty"`
+	DaysBefore      int     `json:"days_before,omitempty"`
 
 	// Infrastructure triggers (see infra.go).
 	ThresholdPercent float64  `json:"threshold_percent,omitempty"` // CPU, memory, GPU, disk used
@@ -217,6 +255,8 @@ func (c *Conditions) setKeys() []string {
 	add(len(c.Outcomes) > 0, "outcomes")
 	add(c.MinWatchedMinutes != 0, "min_watched_minutes")
 	add(c.MinTranscodes != 0, "min_transcodes")
+	add(c.MinSourceHeight != 0, "min_source_height")
+	add(c.MaxOutputHeight != 0, "max_output_height")
 	add(c.MinMbps != 0, "min_mbps")
 	add(c.DaysBefore != 0, "days_before")
 	add(c.ThresholdPercent != 0, "threshold_percent")
@@ -329,10 +369,33 @@ func (c *Conditions) normalize(t Trigger) error {
 			return errors.New("days_before must be between 1 and 365")
 		}
 	}
+	if c.MinSourceHeight < 0 || c.MinSourceHeight > 20000 || c.MaxOutputHeight < 0 || c.MaxOutputHeight > 20000 {
+		return errors.New("min_source_height and max_output_height must be between 0 and 20000 pixels")
+	}
 	if c.MinWatchedMinutes < 0 || c.MinWatchedMinutes > 100000 {
 		return errors.New("min_watched_minutes must be between 0 and 100000")
 	}
 	return nil
+}
+
+// downscales reports whether a stream passes the video downscale filter: its
+// video is transcoded, the source is at least MinSourceHeight tall and what is
+// delivered is at most MaxOutputHeight tall. A height the server did not
+// report (0) never passes a limit that depends on it.
+func (c *Conditions) downscales(srcH, outH int, videoTranscoded bool) bool {
+	if c.MinSourceHeight == 0 && c.MaxOutputHeight == 0 {
+		return true
+	}
+	if !videoTranscoded {
+		return false
+	}
+	if c.MinSourceHeight > 0 && srcH < c.MinSourceHeight {
+		return false
+	}
+	if c.MaxOutputHeight > 0 && (outH == 0 || outH > c.MaxOutputHeight) {
+		return false
+	}
+	return true
 }
 
 func containsFold(list []string, v string) bool {
@@ -363,6 +426,10 @@ func (c *Conditions) match(e *Event) bool {
 		return false
 	}
 	if len(c.Outcomes) > 0 && !slices.Contains(c.Outcomes, e.outcome) {
+		return false
+	}
+	if (c.MinSourceHeight > 0 || c.MaxOutputHeight > 0) && (e.Trigger == TrigPlayStarted || e.Trigger == TrigPlayStopped || e.Trigger == TrigPlayCompleted) &&
+		!c.downscales(e.srcHeight, e.outHeight, e.videoTranscoded) {
 		return false
 	}
 	if c.MinWatchedMinutes > 0 && e.watchedMS < int64(c.MinWatchedMinutes)*60000 {

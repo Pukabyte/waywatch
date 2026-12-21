@@ -565,14 +565,18 @@ func (s *Service) evalSnapshot(ctx context.Context, snap *sessions.ServerSnapsho
 			continue
 		}
 		ek := edgeKey(r, snap.ServerID)
-		above := m.transcodes >= r.Conditions.MinTranscodes
+		count, list := m.transcodes, m.transcodeList
+		if r.Conditions.MinSourceHeight > 0 || r.Conditions.MaxOutputHeight > 0 {
+			count, list = transcodesFor(snap, r.Conditions)
+		}
+		above := count >= r.Conditions.MinTranscodes
 		was := s.st.above[ek]
 		s.setAbove(ek, above, was)
 		if above && !was {
 			ev := &Event{Trigger: TrigTranscodes, ServerID: snap.ServerID, ServerName: snap.ServerName, At: at, Key: key,
 				Occurrence: fmt.Sprintf("transcodes:server:%d:%d", snap.ServerID, at.UnixMilli()),
-				Fields:     map[string]any{"Transcodes": int64(m.transcodes), "Threshold": int64(r.Conditions.MinTranscodes), "Sessions": m.transcodeList},
-				metric:     float64(m.transcodes)}
+				Fields:     map[string]any{"Transcodes": int64(count), "Threshold": int64(r.Conditions.MinTranscodes), "Sessions": list},
+				metric:     float64(count)}
 			s.fire(ctx, r, s.withServer(ctx, ev))
 		}
 	}

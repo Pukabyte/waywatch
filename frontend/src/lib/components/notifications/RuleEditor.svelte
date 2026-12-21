@@ -454,6 +454,22 @@
 									{@render err('min_transcodes')}
 								</div>
 							{/if}
+							{#if conds.has('min_source_height')}
+								<div>
+									<label class="label" for="{uid}-msh">Source video at least (pixels tall)</label>
+									<input id="{uid}-msh" class="input num" inputmode="numeric" bind:value={form.minSourceHeight} placeholder="any" aria-invalid={errors.min_source_height ? 'true' : undefined} />
+									<p class="help">Use 2000 for 4K. Setting either height limit counts only streams whose video is transcoded.</p>
+									{@render err('min_source_height')}
+								</div>
+							{/if}
+							{#if conds.has('max_output_height')}
+								<div>
+									<label class="label" for="{uid}-moh">Delivered video at most (pixels tall)</label>
+									<input id="{uid}-moh" class="input num" inputmode="numeric" bind:value={form.maxOutputHeight} placeholder="any" aria-invalid={errors.max_output_height ? 'true' : undefined} />
+									<p class="help">Use 1080 with 2000 above to be told only about 4K video transcoded down to 1080p or lower.</p>
+									{@render err('max_output_height')}
+								</div>
+							{/if}
 							{#if conds.has('min_mbps')}
 								<div>
 									<label class="label" for="{uid}-mbps">{netTrigger ? 'Throughput at or above (Mbit/s, required)' : 'Bandwidth threshold (Mbit/s, required)'}</label>

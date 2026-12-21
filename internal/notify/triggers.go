@@ -113,7 +113,7 @@ var triggerInfos = []TriggerInfo{
 		ID: TrigPlayStarted, Name: "Playback started", Severity: SevInfo, Available: true,
 		Description: "A new play was observed on a media server.",
 		Fields:      playFields,
-		Conditions:  []string{"users", "exclude_users", "item_types", "methods", "clients"},
+		Conditions:  []string{"users", "exclude_users", "item_types", "methods", "clients", "min_source_height", "max_output_height"},
 		DedupKey:    "server + user",
 	},
 	{
@@ -149,13 +149,13 @@ var triggerInfos = []TriggerInfo{
 	},
 	{
 		ID: TrigTranscodes, Name: "Excessive transcoding", Severity: SevWarning, Available: true,
-		Description: "The number of concurrent transcoding sessions (playing or paused) on a server reached min_transcodes. Fires when the count crosses the threshold, then re-arms when it drops below.",
+		Description: "The number of concurrent transcoding sessions (playing or paused) on a server reached min_transcodes. Set min_source_height and max_output_height to count only video transcodes that downscale (for example 2000 and 1080 for 4K down to 1080p). Fires when the count crosses the threshold, then re-arms when it drops below.",
 		Fields: []Field{
 			{"Transcodes", "int", "Current number of transcoding sessions"},
 			{"Threshold", "int", "The rule's min_transcodes"},
 			sessionListField,
 		},
-		Conditions: []string{"min_transcodes"}, DefaultCooldownSeconds: 900,
+		Conditions: []string{"min_transcodes", "min_source_height", "max_output_height"}, DefaultCooldownSeconds: 900,
 		DedupKey: "server",
 	},
 	{

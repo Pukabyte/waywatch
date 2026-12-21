@@ -424,3 +424,22 @@ func (r *renderer) defaultFields(e *discordEmbed, trimDescription bool) []discor
 	}
 	return out
 }
+
+// videoTranscoded reports whether the session's video is re-encoded, from the
+// server's decision when given and otherwise from the codecs and heights.
+func videoTranscoded(s providers.Session) bool {
+	if s.Transcode != nil && s.Transcode.VideoDecision != "" {
+		return isTranscode(s.Transcode.VideoDecision)
+	}
+	if s.Method != providers.MethodTranscode {
+		return false
+	}
+	if s.Output == nil {
+		return false
+	}
+	src, out := s.Source, *s.Output
+	if src.VideoCodec != "" && out.VideoCodec != "" && !strings.EqualFold(src.VideoCodec, out.VideoCodec) {
+		return true
+	}
+	return src.Height > 0 && out.Height > 0 && out.Height != src.Height
+}

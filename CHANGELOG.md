@@ -5,6 +5,16 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.11] - 2026-12-21
+
+### Added
+
+- Transcode notifications can be limited to video that is downscaled. Set
+  "Source video at least" to 2000 and "Delivered video at most" to 1080 on an
+  Excessive transcoding or Playback started rule to be told only about 4K video
+  transcoded down to 1080p or lower. Audio-only transcodes and same-size
+  re-encodes are ignored.
+
 ## [0.1.0-beta.10] - 2026-12-21
 
 ### Fixed

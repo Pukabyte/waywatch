@@ -186,6 +186,25 @@ const offline: TriggerInfo = {
 const bandwidth: TriggerInfo = { ...playStarted, id: 'bandwidth_exceeded', conditions: ['min_mbps'] };
 
 describe('buildRuleInput', () => {
+	it('sends the video downscale limits only for triggers that take them', () => {
+		const transcodes: TriggerInfo = {
+			...playStarted,
+			id: 'excessive_transcoding',
+			conditions: ['min_transcodes', 'min_source_height', 'max_output_height']
+		};
+		const f = newRuleForm('excessive_transcoding');
+		f.name = '4K down to 1080p';
+		f.channelIds = [1];
+		f.minSourceHeight = '2000';
+		f.maxOutputHeight = '1080';
+		const ok = buildRuleInput(f, transcodes, false);
+		expect(ok.errors).toEqual({});
+		expect(ok.input?.conditions).toEqual({ min_source_height: 2000, max_output_height: 1080 });
+		expect(buildRuleInput(f, bandwidth, false).input?.conditions).toEqual({});
+		f.maxOutputHeight = 'tall';
+		expect(buildRuleInput(f, transcodes, false).errors.max_output_height).toBeTruthy();
+	});
+
 	it('sends only the trigger’s conditions and null servers for all', () => {
 		const f = newRuleForm('play_started');
 		f.name = ' Plays ';

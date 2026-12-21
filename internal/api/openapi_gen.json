@@ -12968,6 +12968,9 @@
           },
           "type": "array"
         },
+        "max_output_height": {
+          "type": "integer"
+        },
         "methods": {
           "items": {
             "type": "string"
@@ -12982,6 +12985,9 @@
         },
         "min_mbps": {
           "type": "number"
+        },
+        "min_source_height": {
+          "type": "integer"
         },
         "min_transcodes": {
           "type": "integer"
