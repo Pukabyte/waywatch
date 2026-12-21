@@ -70,7 +70,7 @@ type Config struct {
 	// MaxRate is the fastest plausible playback rate (2.0 allows 2x playback).
 	MaxRate float64
 	// StallIntervals: consecutive non-advancing "playing" intervals before a
-	// suspected stall is recorded.
+	// suspected stall is recorded, after at least 20 seconds without progress.
 	StallIntervals int
 }
 
@@ -151,6 +151,8 @@ type Play struct {
 	EndReason EndReason
 
 	stalledIntervals int
+	stalledSince     time.Time
+	stallSuspected   bool
 	lastMove         time.Time // last observation where the position advanced
 	acctAt           time.Time // observation time of the last position accounting
 	posAt            time.Time // provider timestamp of the last accounted position (zero if not reported)
@@ -498,13 +500,21 @@ func (m *Machine) update(now time.Time, p *Play, s providers.Session) Change {
 
 	// Suspected stall: playing at both ends, position did not move at all.
 	if prevState == providers.StatePlaying && s.State == providers.StatePlaying && dpos == 0 && !gap {
+		if p.stalledIntervals == 0 {
+			p.stalledSince = now.Add(-dt)
+		}
 		p.stalledIntervals++
-		if p.stalledIntervals == m.cfg.StallIntervals {
+		// Polls and event refreshes can repeat a client report several times
+		// before Plex advances it. Count elapsed time as well as observations.
+		if !p.stallSuspected && p.stalledIntervals >= m.cfg.StallIntervals && now.Sub(p.stalledSince) >= 20*time.Second {
+			p.stallSuspected = true
 			events = append(events, PlayEvent{At: now, Kind: EvStallSuspected, PositionMS: s.PositionMS,
 				Details: map[string]any{"note": "server-reported position did not advance; client-side buffering is not confirmed"}})
 		}
 	} else {
 		p.stalledIntervals = 0
+		p.stalledSince = time.Time{}
+		p.stallSuspected = false
 		p.lastMove = now
 	}
 

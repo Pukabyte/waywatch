@@ -1,4 +1,4 @@
-{"MediaContainer":{"size":4,"Metadata":[
+{"MediaContainer":{"size":5,"Metadata":[
  {"ratingKey":"3001","key":"/library/metadata/3001","type":"movie","title":"Quiet Orbit","year":2024,"duration":6000000,"viewOffset":120000,"librarySectionID":"1","thumb":"/library/metadata/3001/thumb/1765000000","sessionKey":"11",
   "Media":[{"id":"5001","container":"mkv","videoCodec":"h264","audioCodec":"aac","audioChannels":2,"bitrate":9000,"width":1920,"height":1080,"selected":true,
    "Part":[{"id":"5002","container":"mkv","decision":"directplay","selected":true,"Stream":[
@@ -33,5 +33,9 @@
   "User":{"id":"8008136","title":"viewer-two"},
   "Player":{"address":"10.8.0.5","machineIdentifier":"client-tv","product":"Plex for LG","state":"playing","title":"Bedroom TV","version":"9.0"},
   "Session":{"id":"sess-copy-4","bandwidth":7200},
-  "TranscodeSession":{"key":"/transcode/sessions/def","speed":"18.5","progress":40,"videoDecision":"copy","audioDecision":"copy","sourceVideoCodec":"h264","sourceAudioCodec":"aac"}}
+  "TranscodeSession":{"key":"/transcode/sessions/def","speed":"18.5","progress":40,"videoDecision":"copy","audioDecision":"copy","sourceVideoCodec":"h264","sourceAudioCodec":"aac"}},
+
+ {"ratingKey":"9001","key":"/library/metadata/9001","type":"movie","title":"Sparse Direct","viewOffset":1234,
+  "Media":[{"id":"9002","container":"mp4","selected":true,"Part":[{"id":"9003","decision":"directplay","selected":true}]}],
+  "Session":{"id":"sess-direct-sparse-5","location":"lan"}}
 ]}}
