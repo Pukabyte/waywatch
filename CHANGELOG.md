@@ -5,6 +5,17 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.14] - 2026-12-22
+
+### Added
+
+- Automatic Emby history imports: opt-in, per-server schedules that import settled Playback Reporting plays from the last seven days. Plays still in progress are deferred and duplicates are skipped. Configured through the API (`/api/v1/imports/schedules`). Thanks to Pukabyte.
+- The local database connection test now reports readiness per feature (local, API only, or fallback) for Plex, Emby and Silo, and rejects a database engine that doesn't suit the provider. Thanks to Pukabyte.
+
+### Fixed
+
+- Server-pull imports now release their local database handle and no longer leave an unused import behind when another import is running.
+
 ## [0.1.0-beta.13] - 2026-12-22
 
 ### Added
