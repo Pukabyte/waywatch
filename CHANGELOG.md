@@ -5,6 +5,13 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.16] - 2026-12-22
+
+### Fixed
+
+- "Stall suspected" no longer fires during normal Plex playback. Plex clients report progress in roughly ten-second steps, so a stall now needs at least 20 seconds without progress as well as two unchanged observations. One event is recorded per frozen period, and the live badge uses the same condition. Thanks to Pukabyte.
+- Plex direct-play sessions now fill in the delivered stream, so the Source to Delivered table no longer shows "Not reported" for every field. Missing details stay empty. Thanks to Pukabyte.
+
 ## [0.1.0-beta.15] - 2026-12-22
 
 ### Changed
