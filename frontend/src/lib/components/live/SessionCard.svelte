@@ -68,11 +68,11 @@
 
 <article
 	bind:this={el}
-	class="card flex flex-col overflow-hidden {focused ? 'ring-2 ring-accent' : ''}"
+	class="card flex flex-col overflow-hidden transition-colors hover:border-line-strong {focused ? 'ring-2 ring-accent' : ''}"
 	use:neverShrink={!expanded}
 	aria-labelledby="{id}-t"
 >
-	<div class="flex gap-3 p-pad">
+	<div class="flex gap-3 bg-raised/20 p-pad">
 		<Poster
 			serverId={s.server_id}
 			itemId={s.item.image_item_id || s.item.id}

@@ -12,11 +12,15 @@
 
 <svelte:head><title>{title} · Waywatch</title></svelte:head>
 
-<header class="mb-5 flex flex-wrap items-end justify-between gap-3">
+<header class="mb-6 border-b border-line pb-4 sm:mb-7 sm:flex sm:items-end sm:justify-between sm:gap-5">
 	<div class="min-w-0">
-		<h1 class="text-xl font-semibold text-fg">{title}</h1>
-		{#if description}<p class="mt-0.5 text-sm text-muted">{description}</p>{/if}
-		{@render children?.()}
+		<h1 class="text-2xl font-semibold tracking-tight text-fg sm:text-3xl">{title}</h1>
+		{#if description}<p class="mt-1 max-w-3xl text-sm leading-6 text-muted">{description}</p>{/if}
+		{#if children}<div class="mt-3">{@render children()}</div>{/if}
 	</div>
-	{#if actions}<div class="flex flex-wrap items-center gap-2">{@render actions()}</div>{/if}
+	{#if actions}
+		<div class="mt-4 flex w-full flex-wrap items-center gap-2 sm:mt-0 sm:w-auto sm:justify-end">
+			{@render actions()}
+		</div>
+	{/if}
 </header>

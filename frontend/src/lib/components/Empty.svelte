@@ -12,11 +12,11 @@
 	let { icon = 'info', title, children, action, class: cls = '' }: Props = $props();
 </script>
 
-<div class="flex flex-col items-center px-4 py-10 text-center {cls}">
-	<div class="mb-3 grid size-10 place-items-center rounded-full bg-raised text-subtle">
+<div class="flex flex-col items-center rounded-card border border-dashed border-line bg-raised/40 px-4 py-10 text-center sm:px-6 {cls}">
+	<div class="mb-4 grid size-11 place-items-center rounded-full border border-line bg-surface text-subtle shadow-xs">
 		<Icon name={icon} size={18} />
 	</div>
-	<p class="font-medium text-fg">{title}</p>
-	{#if children}<div class="mt-1 max-w-sm text-sm text-muted">{@render children()}</div>{/if}
+	<p class="text-base font-semibold text-fg">{title}</p>
+	{#if children}<div class="mt-1 max-w-md text-sm leading-6 text-muted">{@render children()}</div>{/if}
 	{#if action}<div class="mt-4">{@render action()}</div>{/if}
 </div>

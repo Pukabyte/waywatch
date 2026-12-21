@@ -97,7 +97,7 @@
 			{/if}
 		</Empty>
 	{:else}
-		<div class="-mx-pad overflow-x-auto">
+		<div class="relative -mx-pad overflow-x-auto">
 			<table class="table">
 				<thead>
 					<tr>

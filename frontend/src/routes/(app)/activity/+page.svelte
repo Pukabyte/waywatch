@@ -76,14 +76,25 @@
 {#if live.forbidden || !can('activity.view')}
 	<ErrorState error={forbidden} what="live activity" />
 {:else}
-	<div class="mb-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm" aria-live="polite">
-		<p><span class="num text-lg font-semibold text-fg">{formatNumber(all.length)}</span> <span class="text-muted">{all.length === 1 ? 'stream' : 'streams'}</span></p>
-		<p class="text-muted"><span class="num text-fg">{counts.dp}</span> direct play · <span class="num text-fg">{counts.ds}</span> direct stream · <span class="num text-fg">{counts.tc}</span> transcode</p>
-		<p class="text-muted"><span class="num text-fg">{formatBitrate(bandwidth)}</span> estimated bandwidth</p>
+	<section class="card mb-5 overflow-hidden" aria-label="Playback snapshot" aria-live="polite">
+		<div class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+			<div class="px-pad py-3">
+				<p class="eyebrow">Live now</p>
+				<p class="mt-1"><span class="num text-2xl font-semibold tracking-tight text-fg">{formatNumber(all.length)}</span> <span class="text-sm text-muted">{all.length === 1 ? 'stream' : 'streams'}</span></p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Playback method</p>
+				<p class="mt-1 text-sm text-muted"><span class="num font-semibold text-fg">{counts.dp}</span> direct play <span class="text-subtle">·</span> <span class="num font-semibold text-fg">{counts.ds}</span> direct stream <span class="text-subtle">·</span> <span class="num font-semibold text-fg">{counts.tc}</span> transcode</p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Estimated bandwidth</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{formatBitrate(bandwidth)}</p>
+			</div>
+		</div>
 		{#if sessions.length !== all.length}
-			<p class="text-subtle">Showing {sessions.length} matching the filters</p>
+			<p class="border-t border-line bg-raised/35 px-pad py-2 text-xs text-subtle">Showing {sessions.length} streams matching the current filters.</p>
 		{/if}
-	</div>
+	</section>
 
 	{#if snapshots.some((s) => s.status !== 'online')}
 		<ul class="mb-5 space-y-2">
@@ -133,8 +144,11 @@
 			{/if}
 		</section>
 
-		<aside class="card self-start" aria-labelledby="feed-h">
-			<h2 id="feed-h" class="border-b border-line px-pad py-3 text-sm font-semibold">Recent events</h2>
+		<aside class="card self-start overflow-hidden" aria-labelledby="feed-h">
+			<div class="border-b border-line bg-raised/35 px-pad py-3">
+				<h2 id="feed-h" class="text-sm font-semibold tracking-tight">Recent events</h2>
+				<p class="mt-0.5 text-xs text-subtle">The latest playback changes across this scope.</p>
+			</div>
 			<div class="px-pad">
 				<EventFeed serverId={scope.serverId} limit={20} />
 			</div>

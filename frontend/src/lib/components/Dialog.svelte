@@ -75,11 +75,11 @@
 		: `ww-modal m-auto w-[calc(100%-2rem)] ${widths[size]} rounded-card border border-line bg-surface p-0 shadow-[var(--ww-shadow)]`}
 >
 	<div class="flex max-h-[inherit] flex-col {variant === 'drawer' ? 'h-full' : 'max-h-[85dvh]'}">
-		<header class="flex items-start gap-3 border-b border-line px-5 py-4">
+		<header class="flex items-start gap-3 border-b border-line bg-raised/40 px-5 py-4 sm:px-6">
 			<div class="min-w-0 flex-1">
-				<h2 id="{id}-t" class="text-base font-semibold text-fg">{title}</h2>
+				<h2 id="{id}-t" class="text-lg font-semibold tracking-tight text-fg">{title}</h2>
 				{#if description}
-					<p id="{id}-d" class="mt-0.5 text-sm text-muted">{description}</p>
+					<p id="{id}-d" class="mt-1 text-sm leading-6 text-muted">{description}</p>
 				{/if}
 			</div>
 			<button type="button" class="btn btn-ghost btn-icon -mr-2" onclick={() => (open = false)}>
@@ -87,11 +87,11 @@
 				<span class="sr-only">Close</span>
 			</button>
 		</header>
-		<div class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+		<div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
 			{@render children()}
 		</div>
 		{#if footer}
-			<footer class="flex flex-wrap items-center justify-end gap-2 border-t border-line px-5 py-3">
+			<footer class="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-raised/40 px-5 py-3 sm:px-6">
 				{@render footer()}
 			</footer>
 		{/if}

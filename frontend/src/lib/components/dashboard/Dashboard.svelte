@@ -427,7 +427,7 @@
 	const placed = $derived(new Set(draft.map((w) => w.type)));
 </script>
 
-<PageHeader title="Overview" description="What is playing now, and what has been watched lately.">
+<PageHeader title="Overview" description="Live playback, server health, and the signals that need attention.">
 	{#snippet actions()}
 		{#if !editing}
 			<button type="button" class="btn" bind:this={customizeBtn} onclick={startEdit} disabled={!store.loaded}>
@@ -450,7 +450,7 @@
 
 {#if editing}
 	<section
-		class="card sticky top-16 z-20 mb-gutter flex flex-wrap items-center gap-x-3 gap-y-2 px-pad py-3 shadow-[var(--ww-shadow)]"
+		class="card sticky top-16 z-20 mb-gutter flex flex-wrap items-center gap-x-3 gap-y-2 border-line-strong bg-surface px-pad py-3 shadow-[var(--ww-shadow)]"
 		aria-labelledby="dash-edit-t"
 	>
 		<div class="min-w-0 flex-1 basis-64">

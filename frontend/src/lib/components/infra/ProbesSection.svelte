@@ -33,6 +33,11 @@
 
 	const kindLabel = (k: string) => kinds.data?.find((x) => x.kind === k)?.label ?? k;
 	const unavailable = $derived((kinds.data ?? []).filter((k) => !k.available));
+	const healthy = $derived((list.data?.checks ?? []).filter((c) => c.status === 'ok').length);
+	const attention = $derived((list.data?.checks ?? []).filter((c) => c.status === 'partial' || c.status === 'down').length);
+	const locations = $derived(
+		new Set((list.data?.checks ?? []).flatMap((c) => (c.regions ?? []).map((r) => r.location).filter(Boolean))).size
+	);
 
 	let editOpen = $state(false);
 	let editing = $state<ProbeView | null>(null);
@@ -90,6 +95,24 @@
 		</Empty>
 	</div>
 {:else}
+	<section class="card mb-gutter overflow-hidden" aria-label="Probe coverage">
+		<div class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+			<div class="px-pad py-3">
+				<p class="eyebrow">Healthy checks</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{healthy}<span class="text-base font-normal text-muted"> / {list.data.checks.length}</span></p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Needs attention</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight {attention ? 'text-warn' : 'text-fg'}">{attention}</p>
+				<p class="text-xs text-muted">partial or down checks</p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Probe locations</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{locations}</p>
+				<p class="text-xs text-muted">assigned across these checks</p>
+			</div>
+		</div>
+	</section>
 	<div class="card overflow-x-auto">
 		<table class="table">
 			<caption class="sr-only">Probe checks</caption>
@@ -104,7 +127,7 @@
 			</thead>
 			<tbody>
 				{#each list.data.checks as c (c.id)}
-					<tr>
+					<tr class="hover:bg-hover">
 						<th scope="row" class="max-w-md font-normal">
 							<button type="button" class="text-left font-medium text-fg hover:underline" onclick={() => { viewing = c; viewOpen = true; }}>
 								{c.name}

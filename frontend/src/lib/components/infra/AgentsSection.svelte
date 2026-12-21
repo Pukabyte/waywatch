@@ -35,6 +35,13 @@
 	});
 
 	const pending = $derived((enrollments.data ?? []).filter((e) => e.used_at === null));
+	const online = $derived((agents.data ?? []).filter((a) => a.status === 'online').length);
+	const metricHosts = $derived(
+		(agents.data ?? []).filter((a) => a.status !== 'revoked' && (a.roles ?? []).includes('metrics')).length
+	);
+	const probeHosts = $derived(
+		(agents.data ?? []).filter((a) => a.status !== 'revoked' && (a.roles ?? []).includes('probe')).length
+	);
 
 	async function removeEnrollment(e: Enrollment) {
 		try {
@@ -76,6 +83,24 @@
 		</Empty>
 	</div>
 {:else}
+	<section class="card mb-gutter overflow-hidden" aria-label="Agent coverage">
+		<div class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+			<div class="px-pad py-3">
+				<p class="eyebrow">Online agents</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{online}<span class="text-base font-normal text-muted"> / {agents.data.length}</span></p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Metrics coverage</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{metricHosts}</p>
+				<p class="text-xs text-muted">agents enabled for metrics</p>
+			</div>
+			<div class="px-pad py-3">
+				<p class="eyebrow">Probe coverage</p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{probeHosts}</p>
+				<p class="text-xs text-muted">agents enabled for probes</p>
+			</div>
+		</div>
+	</section>
 	<div class="card overflow-x-auto">
 		<table class="table">
 			<caption class="sr-only">Agents</caption>

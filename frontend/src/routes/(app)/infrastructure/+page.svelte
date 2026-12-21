@@ -25,8 +25,8 @@
 {#if !allowed}
 	<Empty icon="lock" title="No permission">Infrastructure requires the infrastructure.manage permission.</Empty>
 {:else}
-	<nav aria-label="Infrastructure sections" class="-mx-4 mb-gutter overflow-x-auto px-4 lg:mx-0 lg:px-0">
-		<ul class="flex gap-1 border-b border-line">
+	<nav aria-label="Infrastructure sections" class="card mb-gutter overflow-x-auto">
+		<ul class="flex min-w-max gap-1 px-2 pt-1">
 			{#each TABS as t (t.id)}
 				{@const isActive = t.id === active}
 				<li>
@@ -35,7 +35,7 @@
 						data-sveltekit-replacestate
 						data-sveltekit-noscroll
 						aria-current={isActive ? 'page' : undefined}
-						class="-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors {isActive
+					class="-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors {isActive
 							? 'border-accent text-fg'
 							: 'border-transparent text-muted hover:text-fg'}"
 					>

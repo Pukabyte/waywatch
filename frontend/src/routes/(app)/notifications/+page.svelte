@@ -46,7 +46,7 @@
 {#if !allowed}
 	<Empty icon="lock" title="No permission">Viewing notifications requires the notifications.view permission.</Empty>
 {:else}
-	<nav aria-label="Notification sections" class="-mx-4 mb-gutter overflow-x-auto px-4 lg:mx-0 lg:px-0">
+	<nav aria-label="Notification sections" class="relative -mx-4 mb-gutter overflow-x-auto px-4 lg:mx-0 lg:px-0">
 		<ul class="flex gap-1 border-b border-line">
 			{#each TABS as t (t.id)}
 				{@const isActive = t.id === active}
