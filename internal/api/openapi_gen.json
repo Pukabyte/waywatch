@@ -1596,6 +1596,25 @@
         }
       }
     },
+    "GET /api/v1/imports/schedules": {
+      "handler": "listImportSchedules",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/imports.HistorySchedule"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/imports/sources": {
       "handler": "importSources",
       "responses": {
@@ -4264,6 +4283,51 @@
               },
               "status": {
                 "$ref": "#/components/schemas/geo.Status"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PATCH /api/v1/imports/schedules/{server}": {
+      "handler": "updateImportSchedule",
+      "path_params": {
+        "server": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "enabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "interval_seconds": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "time_zone": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
               }
             },
             "type": "object"
@@ -9582,6 +9646,32 @@
         },
         "required": {
           "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "imports.HistorySchedule": {
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "interval_seconds": {
+          "type": "integer"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_started_at": {
+          "type": "integer"
+        },
+        "last_success_at": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "time_zone": {
+          "type": "string"
         }
       },
       "type": "object"

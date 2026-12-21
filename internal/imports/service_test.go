@@ -30,9 +30,16 @@ var pullFake = struct {
 	plays    []providers.HistoricalPlay
 	block    chan struct{} // when set, ImportHistory waits on it or ctx
 	sinceArg time.Time
+	closed   int
 }{support: providers.SupportNative}
 
 type fakeSilo struct{}
+
+// fakeEmby exercises automatic schedules without a live Playback Reporting
+// server. It deliberately shares the pull fixture, while advertising Emby.
+type fakeEmby struct{ fakeSilo }
+
+func (fakeEmby) Kind() providers.Kind { return providers.KindEmby }
 
 func (fakeSilo) Kind() providers.Kind { return providers.KindSilo }
 func (fakeSilo) Info(context.Context) (providers.ServerInfo, error) {
@@ -65,9 +72,18 @@ func (fakeSilo) ImportHistory(ctx context.Context, o providers.HistoryImportOpti
 	return nil
 }
 
+func (fakeSilo) Close() error {
+	pullFake.mu.Lock()
+	pullFake.closed++
+	pullFake.mu.Unlock()
+	return nil
+}
+
 func init() {
 	providers.Register(providers.Registration{Kind: providers.KindSilo, Name: "Silo (test)",
 		New: func(providers.Config) (providers.Provider, error) { return fakeSilo{}, nil }})
+	providers.Register(providers.Registration{Kind: providers.KindEmby, Name: "Emby (test)",
+		New: func(providers.Config) (providers.Provider, error) { return fakeEmby{}, nil }})
 }
 
 // ---------------------------------------------------------------- harness
@@ -376,6 +392,52 @@ func TestImportLifecycle(t *testing.T) {
 	if len(list) != 1 || list[0].ID != again.ID {
 		t.Errorf("list %+v", list)
 	}
+}
+
+func TestServerPullClosesEphemeralProvider(t *testing.T) {
+	e := newTestEnv(t)
+	pullFake.mu.Lock()
+	pullFake.plays = nil
+	pullFake.closed = 0
+	pullFake.mu.Unlock()
+	imp, err := e.svc.CreatePull(e.ctx, 2, Options{}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(imp.ID, StatusReady)
+	pullFake.mu.Lock()
+	closed := pullFake.closed
+	pullFake.mu.Unlock()
+	if closed != 2 {
+		t.Fatalf("provider Close calls = %d, want 2", closed)
+	}
+}
+
+func TestCreatePullDoesNotLeaveUploadedImportWhenBusy(t *testing.T) {
+	e := newTestEnv(t)
+	block := make(chan struct{})
+	pullFake.mu.Lock()
+	pullFake.block = block
+	pullFake.plays = nil
+	pullFake.mu.Unlock()
+	first, err := e.svc.CreatePull(e.ctx, 2, Options{}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for !e.svc.isActive(first.ID) {
+		time.Sleep(time.Millisecond)
+	}
+	if _, err := e.svc.CreatePull(e.ctx, 2, Options{}, "admin"); err == nil {
+		t.Fatal("second pull started while first active")
+	}
+	if got := e.count(`SELECT count(*) FROM imports WHERE status=?`, StatusUploaded); got != 0 {
+		t.Fatalf("uploaded imports left after busy pull: %d", got)
+	}
+	close(block)
+	e.wait(first.ID, StatusReady)
+	pullFake.mu.Lock()
+	pullFake.block = nil
+	pullFake.mu.Unlock()
 }
 
 func TestCreateUserAndAddresses(t *testing.T) {

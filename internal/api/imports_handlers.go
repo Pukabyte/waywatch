@@ -17,6 +17,8 @@ import (
 func (s *Server) importRoutes() []route {
 	perm := P(auth.PermHistoryImport)
 	return []route{
+		{"GET", "/api/v1/imports/schedules", "Imports", "Automatic history import schedules", false, perm, s.listImportSchedules},
+		{"PATCH", "/api/v1/imports/schedules/{server}", "Imports", "Enable or change an automatic Emby history import schedule (recent seven days)", false, perm, s.updateImportSchedule},
 		{"GET", "/api/v1/imports/sources", "Imports", "Supported sources, unsupported ones with the reason, servers that can provide history and the CSV fields", false, perm, s.importSources},
 		{"GET", "/api/v1/imports", "Imports", "Imports, newest first", false, perm, s.listImports},
 		{"POST", "/api/v1/imports/upload", "Imports", "Upload a file as a new import (?kind=&name=; the request body is the file, at most 1 GiB)", false, perm, s.uploadImport},
@@ -34,6 +36,68 @@ func (s *Server) importRoutes() []route {
 		{"DELETE", "/api/v1/imports/{id}", "Imports", "Discard an import that is not committed", false, perm, s.deleteImport},
 		{"GET", "/api/v1/history/{id}/provenance", "History", "Where an imported play came from", false, P(auth.PermHistoryView), s.playProvenance},
 	}
+}
+
+func (s *Server) listImportSchedules(w http.ResponseWriter, r *http.Request) error {
+	if err := s.importsReady(); err != nil {
+		return err
+	}
+	list, err := s.Imports.ListHistorySchedules(r.Context())
+	if err != nil {
+		return err
+	}
+	out := make([]imports.HistorySchedule, 0, len(list))
+	for _, x := range list {
+		if principal(r).CanServer(x.ServerID) {
+			out = append(out, x)
+		}
+	}
+	return ok(w, map[string]any{"items": out})
+}
+
+func (s *Server) updateImportSchedule(w http.ResponseWriter, r *http.Request) error {
+	if err := s.importsReady(); err != nil {
+		return err
+	}
+	id, err := pathID(r, "server")
+	if err != nil {
+		return err
+	}
+	if !principal(r).CanServer(id) {
+		return notFound("Server not found.")
+	}
+	var body struct {
+		Enabled         *bool   `json:"enabled"`
+		IntervalSeconds *int64  `json:"interval_seconds"`
+		TimeZone        *string `json:"time_zone"`
+	}
+	if err := decode(r, &body); err != nil {
+		return err
+	}
+	x := imports.HistorySchedule{ServerID: id}
+	list, err := s.Imports.ListHistorySchedules(r.Context())
+	if err != nil {
+		return err
+	}
+	for _, current := range list {
+		if current.ServerID == id {
+			x = current
+			break
+		}
+	}
+	if body.Enabled != nil {
+		x.Enabled = *body.Enabled
+	}
+	if body.IntervalSeconds != nil {
+		x.IntervalSeconds = *body.IntervalSeconds
+	}
+	if body.TimeZone != nil {
+		x.TimeZone = *body.TimeZone
+	}
+	if err := s.Imports.SetHistorySchedule(r.Context(), x); err != nil {
+		return importErr(err)
+	}
+	return ok(w, map[string]bool{"ok": true})
 }
 
 // importErr converts import service errors to API errors.

@@ -18,6 +18,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
+	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
 
 // Status values of an import.
@@ -157,6 +158,7 @@ type Service struct {
 	// safe for concurrent use.
 	AddressFilter func(string) string
 	now           func() time.Time
+	tracker       *sessions.Tracker
 
 	mu     sync.Mutex
 	ctx    context.Context
@@ -196,6 +198,10 @@ func (s *Service) Start(ctx context.Context) error {
 			}
 		}
 	}()
+	if s.tracker != nil {
+		s.wg.Add(1)
+		go func() { defer s.wg.Done(); s.scheduleLoop(ctx) }()
+	}
 	return nil
 }
 
