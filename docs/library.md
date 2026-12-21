@@ -238,6 +238,11 @@ LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.
 - `req.Cursor` is empty on the first page; return `Next` to continue and an
   empty `Next` on the last page. The cursor is stored between syncs, so keep
   it short, opaque and validated when it comes back. `req.Limit` is a hint.
+  Silo continuation wrappers retain the effective API page size because the
+  server binds its cursor to the query limit. Changes in requested page size
+  therefore do not invalidate a persisted checkpoint. Legacy wrappers retain
+  their current limit first, then retry once at the historical 100-item size
+  only after HTTP 400; unrelated API failures are not retried or hidden.
 - Return playable items (movies, episodes, tracks, audiobooks, videos) and
   the series their episodes belong to, in a stable order. Leave out virtual
   or missing items, box sets and playlists.
