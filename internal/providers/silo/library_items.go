@@ -3,12 +3,14 @@ package silo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 // Per-item library listing (providers.LibraryItemLister) from
@@ -65,6 +67,37 @@ type catalogCapabilities struct {
 // lists every enabled library (a key with only admin:monitor:read cannot
 // list libraries); each item then carries its first library id.
 func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
+	if p.local != nil {
+		after, isLocal, err := decodeLocalCursor(req.Cursor)
+		switch {
+		case err != nil:
+			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: "local library items", Err: err}
+		case isLocal:
+			// Silo's signed API cursors cannot continue a local scan, so a
+			// failure here is reported and the caller restarts the listing
+			// (the first page then uses the API while the database backs off).
+			page, err := p.localLibraryItems(ctx, req, after, req.Limit)
+			if err != nil {
+				return providers.LibraryItemsPage{}, fmt.Errorf("local database read failed part way through the listing; restart it: %w", err)
+			}
+			return page, nil
+		case req.Cursor == "":
+			return localdb.Try(p.local.log, "silo-items",
+				func() (providers.LibraryItemsPage, error) { return p.localLibraryItems(ctx, req, "", req.Limit) },
+				func() (providers.LibraryItemsPage, error) { return p.apiLibraryItems(ctx, req) })
+		}
+	}
+	return p.apiLibraryItems(ctx, req)
+}
+
+// SupportsChangedSince implements providers.IncrementalItemLister. Silo's
+// catalog listing has no changed-since filter (only added_after, which misses
+// edits), so only the PostgreSQL reader can filter, on updated_at
+// (docs/research/silo-api.md, "Incremental listing"). Without it the listing
+// ignores ChangedSince and returns every item, which is a superset.
+func (p *Provider) SupportsChangedSince() bool { return p.local != nil }
+
+func (p *Provider) apiLibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
 	const op = "GET /api/v2/admin/catalog/items"
 	limit := req.Limit
 	if limit <= 0 || limit > pageLimit {

@@ -44,12 +44,14 @@ reason, and every analytics view says its data is missing.
 
 A background job reads each server's libraries page by page:
 
-- **Schedule.** Every 6 hours per server by default
-  (`WAYWATCH_LIBRARY_SYNC_INTERVAL`, see [configuration.md](configuration.md);
-  `0` turns the schedule off). A server that has never completed a sync is
+- **Schedule.** The complete sync runs every 24 hours on a server whose
+  adapter can list only changed items (quick syncs, below) and every 6 hours
+  on the others. `WAYWATCH_LIBRARY_SYNC_INTERVAL` overrides both (see
+  [configuration.md](configuration.md); `0` turns the schedule off). A server that has never completed a sync is
   synced soon after start-up. Anyone with `servers.manage` can start a sync
   from the Libraries page (`POST /api/v1/library/sync/{id}/run`).
-- **Load.** One server at a time, 100 items per page, a 0.5 s pause between
+- **Load.** One server at a time, 100 items per page (200 on servers with
+  quick syncs), a 0.5 s pause between
   pages, and one of the shared provider request slots
   (`WAYWATCH_MAX_CONCURRENT_POLLS`) per page. Live polling is never starved:
   the sync never holds more than one slot. Each page has a 60 s timeout.
@@ -64,6 +66,24 @@ A background job reads each server's libraries page by page:
   next page; tracked items are kept.
 - **Changes.** An item whose metadata did not change is only marked as seen.
   Changed items are rewritten.
+
+### Quick syncs
+
+Once a server has a baseline, a quick (incremental) sync asks the server only
+for the items added or changed since the last sync, with a 5 minute overlap.
+It runs every 15 minutes (`WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL`, negative
+turns it off) and also 30 seconds after the last library-change event the
+server pushes, so many events cause one sync. New items are recorded and
+announced like those of a complete sync, changed items are updated, and
+removed items are restored. Its position is saved per page and resumes after
+an error or restart; an error is only retried later and never marks the
+complete sync as failed. The Libraries page shows the last quick sync.
+
+A quick sync cannot see deletions, because a deleted item is simply absent
+from the answer. It never changes removal counters, so it cannot cause a false
+removal. Removals are found only by the complete sync, which is why it is kept
+(rarely) and still needs two complete syncs in a row to miss an item.
+A manual sync always runs a complete sync.
 
 ### Baseline, additions and removals
 

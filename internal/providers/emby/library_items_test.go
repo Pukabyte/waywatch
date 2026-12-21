@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
@@ -86,5 +87,44 @@ func TestLibraryItemsCursorAndBoxSets(t *testing.T) {
 	}
 	if _, err := p.LibraryItems(ctx, providers.LibraryItemsRequest{LibraryID: "9999"}); providers.KindOf(err) != providers.ErrNotFound {
 		t.Fatalf("unknown library: %v", err)
+	}
+}
+
+func TestLibraryItemsChangedSince(t *testing.T) {
+	f := newFake(t)
+	f.json("GET", "/Library/VirtualFolders/Query", []byte(embyFolders))
+	f.json("GET", "/Items", fixture(t, "items_library.synthesized.json"))
+	p := f.provider(t, testKey)
+	since := time.Date(2026, 12, 21, 11, 0, 0, 0, time.FixedZone("x", 3600)) // 10:00 UTC
+	req := providers.LibraryItemsRequest{LibraryID: "3002", ChangedSince: since}
+
+	// Unverified (the shipped state): not advertised and never sent.
+	if p.SupportsChangedSince() {
+		t.Fatal("SupportsChangedSince must be false while MinDateLastSaved is unverified")
+	}
+	if _, err := p.LibraryItems(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.lastReq("GET", "/Items").URL.Query(); q.Has("MinDateLastSaved") || q.Has("MinDateLastSavedForUser") {
+		t.Fatalf("filter sent while unsupported: %v", q)
+	}
+
+	// The request format, once the mechanism is switched on.
+	embyChangedSince = true
+	t.Cleanup(func() { embyChangedSince = false })
+	if !p.SupportsChangedSince() {
+		t.Fatal("SupportsChangedSince should follow embyChangedSince")
+	}
+	if _, err := p.LibraryItems(context.Background(), req); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.lastReq("GET", "/Items").URL.Query().Get("MinDateLastSaved"); got != "2026-12-21T10:00:00.0000000Z" {
+		t.Fatalf("MinDateLastSaved = %q", got)
+	}
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3002"}); err != nil {
+		t.Fatal(err)
+	}
+	if f.lastReq("GET", "/Items").URL.Query().Has("MinDateLastSaved") {
+		t.Fatal("filter sent without ChangedSince")
 	}
 }

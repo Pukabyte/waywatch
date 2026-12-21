@@ -115,7 +115,8 @@ func run() error {
 	an := analytics.New(db)
 	rollupWorker := rollups.NewWorker(db, log, 0) // keeps the statistics rollups up to date
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
-	librarySvc := library.New(db, srvStore, tracker, hub, log, library.Options{Interval: cmp.Or(cfg.LibrarySyncInterval, -1)}) // 0 = scheduled sync off
+	librarySvc := library.New(db, srvStore, tracker, hub, log, library.Options{Interval: libraryInterval(cfg), IncrementalInterval: cfg.LibraryIncrementalInterval})
+	tracker.OnLibraryChanged(librarySvc.NotifyLibraryChanged)
 	reporter.UseLibrary(librarySvc)
 	intStore := integrations.NewStore(db, box)
 	intStore.UserAgent = "Waywatch/" + version
@@ -321,4 +322,13 @@ func recoverAccount(args []string) int {
 		fmt.Println("Two-factor sign-in was removed; set it up again under Settings.")
 	}
 	return 0
+}
+
+// libraryInterval is the interval between complete library syncs: an explicit
+// setting (0 = off) or 0 to let the library job choose by adapter.
+func libraryInterval(cfg *config.Config) time.Duration {
+	if !cfg.LibrarySyncSet {
+		return 0
+	}
+	return cmp.Or(cfg.LibrarySyncInterval, -1)
 }

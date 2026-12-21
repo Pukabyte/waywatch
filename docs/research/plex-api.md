@@ -43,7 +43,7 @@ schemas and examples and are labelled as such.
    `TranscodeSession` element on sessions or any transcode *reasons*.
 5. **Stop a stream:** `POST /status/sessions/terminate?sessionId=…&reason=…`.
    A 401 means "Server does not have the feature enabled".
-6. **Realtime:** `GET /:/websocket/notifications` exists in the reference, but
+6. **Realtime:** `GET /:/websockets/notifications` (the reference misspells it as singular), but
    its message format is **not** documented. Waywatch uses it only to wake the
    poller.
 7. **History:** `GET /status/sessions/history/all` records views only (who,
@@ -265,7 +265,7 @@ That these fields appear on live sessions of current PMS versions is
 - Paged with `sort=viewedAt:desc`; a *since* date stops the read at the first
   older entry.
 
-### 3.10 Realtime: `GET /:/websocket/notifications`
+### 3.10 Realtime: `GET /:/websockets/notifications`
 
 - Reference: *Events → Connect to WebSocket*, parameter `filter`. The
   reference also lists `/:/eventsource/notifications`. **Neither documents
@@ -273,8 +273,10 @@ That these fields appear on live sessions of current PMS versions is
 - Community-documented (python-plexapi `AlertListener`): messages are JSON
   objects of the form `{"NotificationContainer": {"type": "playing",
   "PlaySessionStateNotification": [{"sessionKey": …, "state": …}]}}`.
-  python-plexapi connects to `/:/websockets/notifications` (plural); Waywatch
-  uses the singular path from the reference.
+  The reference spells the path `/:/websocket/notifications` (singular), but a
+  live server answers that with 404 and accepts only
+  `/:/websockets/notifications` (plural, 101 Switching Protocols), which is
+  also what python-plexapi uses. Waywatch uses the plural path.
 - Waywatch sends the token as a header on the upgrade request, reacts only to
   `type: "playing"` (a `stopped` state signals a stop, anything else a
   change) and then re-reads `/status/sessions`. Positions and details always
@@ -389,3 +391,78 @@ version 1.2.5), unpacked from its installer and never claimed, answered on
 
 Everything else in this document is still checked against the reference
 only.
+
+---
+
+## 9. Reading Plex's own database (optional)
+
+When a server has a local database path configured
+(`com.plexapp.plugins.library.db`, under *Plug-in Support/Databases*), the
+adapter reads some data from it instead of the API and falls back to the API on
+any failure. The file is opened read-only (`mode=ro`, `query_only`). Live
+sessions, images and stopping streams always use the API.
+
+**Not verified against a real Plex database.** The table and column names
+below come from community documentation of the schema and are checked at
+runtime (`RequireTables` / `RequireColumns`); a database that does not match is
+not used.
+
+| Read | Tables and columns |
+| --- | --- |
+| Libraries | `library_sections` (`id` = the API section key, `name`, `section_type`: 1 movie, 2 show, 8 artist, 13 photo); counts from `metadata_items` (`library_section_id`, `metadata_type`, `deleted_at`) |
+| Library items | `metadata_items` (`id` = ratingKey, `library_section_id`, `parent_id`, `metadata_type`, `title`, `index`, `year`, `added_at`, `duration`, `deleted_at`); `media_items` (`metadata_item_id`, `container`, `video_codec`, `audio_codec`, `width`, `height`, `duration`); `media_parts` (`media_item_id`, `size`); `media_streams` (`media_item_id`, `stream_type_id`, `codec`); `tags` (`tag`, `tag_type`: 1 genre, 6 role, 314 guid) via `taggings` (`metadata_item_id`, `tag_id`, `index`) |
+| Recently added | `metadata_items` as above plus `user_thumb_url`, `user_art_url` |
+| Users | `accounts` (`id`, `name`; id 1 is the owner, id 0 and unnamed rows are skipped); last activity from `metadata_item_views` (`account_id`, `viewed_at`) |
+| Devices | `devices` (`id`, `identifier`, `name`, `product`; optional `version` or `product_version`, `updated_at`) |
+
+Notes:
+
+- Plex declares text columns with an ICU collation (`icu_root`) and uses ICU
+  tokenizers in its full-text tables. This SQLite build has neither. Queries
+  filter on integers only, order by `id` or `added_at`, never compare or sort
+  a text column, and never touch the FTS tables. A binary collation is
+  registered under the name `icu_root` solely so that indexes declaring it can
+  be opened.
+- IDs match the API: ratingKey = `metadata_items.id`, section key =
+  `library_sections.id`, so paging cursors are interchangeable.
+- Not read locally: **history import** (`metadata_item_views` has no item id,
+  only a `guid`, and the API's `historyKey` format cannot be reproduced, so
+  dedupe keys would differ), **bitrate** (unit in `media_items.bitrate`
+  unverified) and **HDR** (stored in stream `extra_data`).
+- The users and devices reads have no API equivalent; without a usable
+  database they report unsupported. Whether session user ids equal
+  `accounts.id` is the open question of §6.
+
+## 10. Incremental listing (changed since)
+
+Adapter state: `SupportsChangedSince()` is **true** for the API and local paths.
+
+API: `GET /library/sections/{id}/all?type=<n>` with the extra parameter
+**`updatedAt>>`** set to
+`since.Unix()-1` (unix seconds). `updatedAt` starts at the item's creation and
+moves on every change, so one filter covers added and changed items. Subtracting
+one second makes a strict "is after" mean "at or after" in whole seconds (a
+server that treats it as inclusive only returns one second extra).
+
+Evidence (community and live probes; Plex publishes no reference for it):
+- Plex's date filter operators are `>>` (is after) and `<<` (is before); python-plexapi
+  documents them for `addedAt` and adds `updatedAt` as a date field ("available but not
+  exposed on the server") in
+  [`library.py`](https://github.com/pkkid/python-plexapi/blob/master/plexapi/library.py).
+- A read-only probe on PMS 1.43.4.10903 recorded `updatedAt>>`/`updatedAt<<` and
+  `addedAt>>` with int64 unix seconds, strict bounds
+  ([plex-api-spec PR 141](https://github.com/LukasParke/plex-api-spec/pull/141)).
+- A second live probe confirmed `updatedAt>=` plus a sort on `updatedAt`, same server
+  line ([plexapi PR 382](https://github.com/cplieger/plexapi/pull/382)).
+  The two accounts disagree on spelling (`>>` strict vs `>=` inclusive), which is
+  why the bound is lowered by one second and only the first spelling is sent.
+- Known gaps from those sources: a rename may not move `updatedAt`; deletions are not
+  visible. A periodic full pass is still required.
+
+Local (library.db): `metadata_items.updated_at`, read as unix seconds or
+`YYYY-MM-DD HH:MM:SS` text, compared at second precision, inclusive. A row with a
+null or unreadable `updated_at` is returned. A database without the column falls
+back to the API. Offset paging and the cursor are unchanged (`ORDER BY mi.id`).
+
+Not verified here: no run against a live server from this repository; whether the
+server accepts `>>` percent-encoded in the name (Go sends `updatedAt%3E%3E`).

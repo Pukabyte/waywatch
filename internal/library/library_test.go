@@ -30,6 +30,8 @@ type fakeLister struct {
 	failAfter int                                // fail the call after this many successful page calls (0 = never)
 	calls     int
 	limits    []int
+	changed   map[string][]providers.LibraryItem // returned for a ChangedSince listing
+	sinces    []time.Time
 	noLibs    bool
 	// totalEveryPage repeats Total on every page, as Jellyfin 10.11 does.
 	totalEveryPage bool
@@ -58,6 +60,10 @@ func (f *fakeLister) LibraryItems(_ context.Context, req providers.LibraryItemsR
 		return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrUnreachable, Op: "items", Hint: "The server did not answer."}
 	}
 	all, ok := f.items[req.LibraryID]
+	if !req.ChangedSince.IsZero() {
+		f.sinces = append(f.sinces, req.ChangedSince)
+		all, ok = f.changed[req.LibraryID], true
+	}
 	if !ok {
 		return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrNotFound, Op: "items"}
 	}
@@ -339,11 +345,11 @@ func TestPassResumesAfterAnErrorWithoutLosingPosition(t *testing.T) {
 		t.Fatalf("items_total = %v", st.ItemsTotal)
 	}
 	// Within the retry delay nothing runs on schedule.
-	if h.svc.due(st) {
+	if h.svc.due(st, false) {
 		t.Fatal("due right after an error")
 	}
 	h.now = h.now.Add(20 * time.Minute)
-	if !h.svc.due(h.state()) {
+	if !h.svc.due(h.state(), false) {
 		t.Fatal("not due after the retry delay")
 	}
 	calls := h.fake.calls
@@ -449,7 +455,7 @@ func TestDisablingStopsAPassInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	sv, _ := h.srv.Get(h.ctx, h.id)
-	err = h.svc.syncLibrary(h.ctx, sv, h.fake, st, libs[0])
+	err = h.svc.syncLibrary(h.ctx, sv, h.fake, st, libs[0], false)
 	if !errors.Is(err, errDisabled) {
 		t.Fatalf("err = %v, want errDisabled", err)
 	}
@@ -501,5 +507,189 @@ func TestAddedItemLabelDoesNotRepeatTheYear(t *testing.T) {
 		if got := (AddedItem{Type: "movie", Title: tc.title, Year: &y}).Label(); got != tc.want {
 			t.Errorf("Label(%q) = %q, want %q", tc.title, got, tc.want)
 		}
+	}
+}
+
+// ---------------------------------------------------------------- incremental
+
+type incrLister struct {
+	*fakeLister
+	supported bool
+}
+
+func (f *incrLister) SupportsChangedSince() bool { return f.supported }
+
+func newIncrHarness(t *testing.T) (*harness, *incrLister) {
+	t.Helper()
+	h := newHarness(t)
+	il := &incrLister{fakeLister: h.fake, supported: true}
+	h.fake.changed = map[string][]providers.LibraryItem{}
+	h.src.prov[h.id] = il
+	h.svc.opts.RetryAfter = 15 * time.Minute
+	return h, il
+}
+
+func TestIncrementalPassRecordsAdditionsUpdatesAndNeverRemoves(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100), movie("m2", "Beta", 2002, 100))
+	h.run() // baseline
+	gen := h.state().Generation
+	h.digest()
+
+	// m2 is absent from the changed listing, m3 is new, m1 changed.
+	h.fake.changed["movies"] = []providers.LibraryItem{movie("m1", "Alpha Remastered", 2001, 100), movie("m3", "Gamma", 2003, 100)}
+	h.svc.NotifyLibraryChanged(h.id)
+	h.now = h.now.Add(time.Minute) // past the debounce
+	h.svc.runDue(h.ctx)
+
+	st := h.state()
+	if st.Generation != gen || st.CompletePasses != 1 || st.LastError != "" {
+		t.Fatalf("incremental pass changed the complete pass state: %+v", st)
+	}
+	if st.LastIncrementalAt == nil || st.incrRunning {
+		t.Fatalf("incremental state not saved: %+v", st)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM library_item_events WHERE kind='added'`); n != 1 {
+		t.Fatalf("additions = %d, want 1", n)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM library_items WHERE title='Alpha Remastered'`); n != 1 {
+		t.Fatal("changed item was not updated")
+	}
+	d := h.digest()
+	if d == nil || d.Count != 1 || !d.Incremental {
+		t.Fatalf("digest = %+v", d)
+	}
+	if len(il.sinces) == 0 || !il.sinces[0].Before(h.now) {
+		t.Fatal("ChangedSince not sent")
+	}
+	// Many more incremental passes never remove m2.
+	for range 5 {
+		h.now = h.now.Add(20 * time.Minute)
+		h.fake.changed["movies"] = nil
+		h.svc.runDue(h.ctx)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM library_items WHERE removed_at IS NOT NULL OR missing_syncs>0`); n != 0 {
+		t.Fatalf("incremental passes produced %d removals/misses", n)
+	}
+	if h.state().Generation != gen {
+		t.Fatal("generation changed")
+	}
+}
+
+func TestFullPassStillRemovesAfterTwoMissedPasses(t *testing.T) {
+	h, _ := newIncrHarness(t)
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100), movie("m2", "Beta", 2002, 100))
+	h.run()
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100))
+	h.run()
+	if n := h.count(`SELECT COUNT(*) FROM library_items WHERE removed_at IS NOT NULL`); n != 0 {
+		t.Fatal("removed after one miss")
+	}
+	h.run()
+	if n := h.count(`SELECT COUNT(*) FROM library_items WHERE removed_at IS NOT NULL`); n != 1 {
+		t.Fatal("not removed after two missed complete passes")
+	}
+}
+
+func TestDebounceCoalescesEvents(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100))
+	h.run()
+	h.svc.opts.IncrementalInterval = 12 * time.Hour // only events may start a pass here
+	h.svc.NotifyLibraryChanged(h.id)
+	h.now = h.now.Add(10 * time.Second)
+	h.svc.NotifyLibraryChanged(h.id)
+	h.svc.NotifyLibraryChanged(h.id)
+	h.svc.runDue(h.ctx)
+	if len(il.sinces) != 0 {
+		t.Fatal("ran before the debounce elapsed")
+	}
+	h.now = h.now.Add(31 * time.Second)
+	h.svc.runDue(h.ctx)
+	passes := len(il.sinces)
+	if passes == 0 {
+		t.Fatal("no incremental pass after the debounce")
+	}
+	h.svc.runDue(h.ctx)
+	if len(il.sinces) != passes {
+		t.Fatal("events were not coalesced into one pass")
+	}
+}
+
+func TestIncrementalNeedsSupportAndBaseline(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100))
+	h.svc.NotifyLibraryChanged(h.id)
+	h.now = h.now.Add(time.Minute)
+	h.svc.runDue(h.ctx) // no baseline: a complete pass runs, not an incremental one
+	if st := h.state(); st.CompletePasses != 1 || len(il.sinces) != 0 {
+		t.Fatalf("expected one complete pass and no incremental: %+v", st)
+	}
+	il.supported = false
+	h.svc.NotifyLibraryChanged(h.id)
+	h.now = h.now.Add(time.Hour)
+	h.svc.runDue(h.ctx)
+	if len(il.sinces) != 0 {
+		t.Fatal("incremental pass ran for an unsupported server")
+	}
+}
+
+func TestDueIntervals(t *testing.T) {
+	h, _ := newIncrHarness(t)
+	now := h.now.UnixMilli()
+	st := &SyncState{LastCompleteAt: &now}
+	h.now = h.now.Add(7 * time.Hour)
+	if !h.svc.due(st, false) || h.svc.due(st, true) {
+		t.Fatal("6h without incremental, 24h with")
+	}
+	h.now = h.now.Add(18 * time.Hour)
+	if !h.svc.due(st, true) {
+		t.Fatal("not due after 24h")
+	}
+	h.svc.opts.Interval = time.Hour // explicit value overrides both
+	if !h.svc.due(st, true) {
+		t.Fatal("explicit interval ignored")
+	}
+	if h.svc.pageSize(true) != 2 {
+		t.Fatal("explicit page size must win")
+	}
+	h.svc.opts.PageSize = 0
+	if h.svc.pageSize(true) != 200 || h.svc.pageSize(false) != 100 {
+		t.Fatal("default page sizes")
+	}
+	h.svc.opts.IncrementalInterval = -1
+	base := now
+	st = &SyncState{BaselineAt: &base, LastIncrementalAt: &base}
+	if h.svc.incrementalDue(st) {
+		t.Fatal("incremental disabled")
+	}
+}
+
+func TestIncrementalResumesAfterAnError(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("m1", "Alpha", 2001, 100))
+	h.run()
+	items := []providers.LibraryItem{movie("n1", "N1", 2010, 1), movie("n2", "N2", 2011, 1), movie("n3", "N3", 2012, 1)}
+	h.fake.changed["movies"] = items
+	h.fake.failAfter = h.fake.calls + 1 // first changed page ok (2 items), second fails
+	h.now = h.now.Add(20 * time.Minute)
+	h.svc.runDue(h.ctx)
+	st := h.state()
+	if !st.incrRunning || st.LastError != "" || st.Running {
+		t.Fatalf("a failed quick pass must stay resumable without marking the complete pass: %+v", st)
+	}
+	h.fake.failAfter = 0
+	h.now = h.now.Add(time.Minute)
+	h.svc.runDue(h.ctx)
+	if h.state().incrRunning == false || h.count(`SELECT COUNT(*) FROM library_items`) != 3 {
+		t.Fatal("must wait for the retry delay")
+	}
+	h.now = h.now.Add(16 * time.Minute)
+	h.svc.runDue(h.ctx)
+	if h.state().incrRunning || h.count(`SELECT COUNT(*) FROM library_items`) != 4 {
+		t.Fatalf("did not resume: running=%v", h.state().incrRunning)
+	}
+	if len(il.sinces) < 3 || !il.sinces[1].Equal(il.sinces[len(il.sinces)-1]) {
+		t.Fatal("resumed pass must keep its changed-since time")
 	}
 }

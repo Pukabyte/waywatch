@@ -61,11 +61,11 @@ func libraryKind(t string) string {
 	return "other"
 }
 
-// Libraries lists library sections (GET /library/sections/all). Each count
+// apiLibraries lists library sections (GET /library/sections/all). Each count
 // is GET /library/sections/{id}/all?type=<leaf type> with a page size of 0,
 // which the reference documents as returning only the total size. A count
 // that fails is left nil.
-func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
+func (p *Provider) apiLibraries(ctx context.Context) ([]providers.Library, error) {
 	var raw sectionsDTO
 	if err := p.get(ctx, "/library/sections/all", nil, &raw); err != nil {
 		return nil, err
@@ -99,10 +99,10 @@ func (p *Provider) countItems(ctx context.Context, sectionID, typ string) *int64
 	return &n
 }
 
-// RecentlyAdded reads the newest movies, episodes and tracks with the
+// apiRecentlyAdded reads the newest movies, episodes and tracks with the
 // documented media query on GET /library/all (type=N&sort=addedAt:desc&
 // limit=N) and merges them by addedAt.
-func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.MediaItem, error) {
+func (p *Provider) apiRecentlyAdded(ctx context.Context, limit int) ([]providers.MediaItem, error) {
 	if limit <= 0 {
 		limit = 20
 	}

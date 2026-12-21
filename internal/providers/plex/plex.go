@@ -41,6 +41,8 @@ type Provider struct {
 	pub *httpx.Client // same server, identification headers only
 	now func() time.Time
 
+	local localState // optional read-only Plex database, see local.go
+
 	srcMu    sync.Mutex
 	srcCache map[string]sourceEntry // ratingKey -> source media, for transcodes
 }
@@ -54,6 +56,8 @@ var (
 	_ providers.EventStreamer       = (*Provider)(nil)
 	_ providers.HistoryImporter     = (*Provider)(nil)
 	_ providers.LibraryItemLister   = (*Provider)(nil)
+	_ providers.UserLister          = (*Provider)(nil)
+	_ providers.DeviceLister        = (*Provider)(nil)
 )
 
 // New builds a Plex provider.

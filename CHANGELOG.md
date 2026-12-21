@@ -5,6 +5,36 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.13] - 2026-12-22
+
+### Added
+
+- Optional per-server local database, owner-controlled and off by default.
+  Point a server at the media server's own SQLite file (mounted read-only) and
+  supporting adapters read library, user and history data from it instead of
+  paging the API, falling back to the API automatically if the file is missing,
+  locked or not the expected schema. Plex and Jellyfin read library items and
+  counts, Plex also users and devices, Emby and Jellyfin read Playback
+  Reporting history. Silo, which uses PostgreSQL, takes a connection URL for a
+  read-only role instead: it is stored encrypted, never returned or logged,
+  and every session is read-only. Live sessions always stay on the API. See
+  docs/local-database.md.
+
+### Changed
+
+- Library tracking no longer pages the whole catalog every 6 hours on servers
+  that can list only what changed. Quick syncs fetch the items changed since
+  the last sync every 15 minutes (`WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL`,
+  negative turns them off) and shortly after the server announces a library
+  change. The complete sync that detects removals now runs every 24 hours on
+  those servers (still 6 hours elsewhere; `WAYWATCH_LIBRARY_SYNC_INTERVAL`
+  overrides both), and their pages hold up to 200 items.
+
+### Fixed
+
+- Plex real-time events connected to the wrong WebSocket path and always got a
+  404, so Plex was polled instead. The path is now `/:/websockets/notifications`.
+
 ## [0.1.0-beta.12] - 2026-12-21
 
 ### Changed

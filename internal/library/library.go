@@ -44,10 +44,19 @@ type ProviderSource interface {
 
 // Options tune the sync job. Zero values use the defaults.
 type Options struct {
-	// Interval between complete passes of a server (default 6h). Negative
-	// disables the scheduled sync; manual runs still work.
+	// Interval between complete passes of a server. Zero picks 24h for a
+	// server whose adapter supports incremental passes and 6h otherwise; a
+	// positive value applies to every server. Negative disables the
+	// scheduled complete pass; manual runs still work.
 	Interval time.Duration
-	// PageSize is the number of items requested per page (default 100).
+	// IncrementalInterval between incremental passes (default 15m). Negative
+	// disables incremental passes, including those triggered by events.
+	IncrementalInterval time.Duration
+	// Debounce is how long after the last library-changed event an
+	// incremental pass starts (default 30s).
+	Debounce time.Duration
+	// PageSize is the number of items requested per page. Zero uses 100, or
+	// 200 for a server that supports incremental passes; a set value always wins.
 	PageSize int
 	// PageDelay is the pause between two pages of the same server (default 500ms).
 	PageDelay time.Duration
@@ -60,11 +69,11 @@ type Options struct {
 }
 
 func (o *Options) defaults() {
-	if o.Interval == 0 {
-		o.Interval = 6 * time.Hour
+	if o.IncrementalInterval == 0 {
+		o.IncrementalInterval = 15 * time.Minute
 	}
-	if o.PageSize <= 0 {
-		o.PageSize = 100
+	if o.Debounce <= 0 {
+		o.Debounce = 30 * time.Second
 	}
 	if o.PageDelay == 0 {
 		o.PageDelay = 500 * time.Millisecond
@@ -79,6 +88,13 @@ func (o *Options) defaults() {
 		o.PageTimeout = 60 * time.Second
 	}
 }
+
+// Default complete pass intervals and quick pass settings.
+const (
+	fullIntervalIncremental = 24 * time.Hour
+	fullIntervalDefault     = 6 * time.Hour
+	incrementalOverlap      = 5 * time.Minute
+)
 
 // maxPagesPerLibrary stops a listing that never ends (a misbehaving server
 // returning a cursor forever): 20 000 pages of 100 items is two million items.
@@ -96,8 +112,10 @@ type Service struct {
 
 	wake    chan struct{}
 	mu      sync.Mutex
-	manual  map[int64]bool // servers whose pass was requested now
-	running int64          // server being synced, 0 when idle
+	manual  map[int64]bool      // servers whose pass was requested now
+	changed map[int64]time.Time // servers that announced a library change, by last event
+	timers  map[int64]*time.Timer
+	running int64 // server being synced, 0 when idle
 	wg      sync.WaitGroup
 }
 
@@ -105,11 +123,75 @@ type Service struct {
 func New(db *database.DB, srv *servers.Store, prov ProviderSource, hub *events.Hub, log *slog.Logger, opts Options) *Service {
 	opts.defaults()
 	return &Service{db: db, servers: srv, prov: prov, hub: hub, log: log, opts: opts, now: time.Now,
-		wake: make(chan struct{}, 1), manual: map[int64]bool{}}
+		wake: make(chan struct{}, 1), manual: map[int64]bool{},
+		changed: map[int64]time.Time{}, timers: map[int64]*time.Timer{}}
 }
 
-// Interval is the configured interval between passes (negative = scheduled sync off).
-func (s *Service) Interval() time.Duration { return s.opts.Interval }
+// Interval is the interval between complete passes of a server without
+// incremental support (negative = scheduled sync off).
+func (s *Service) Interval() time.Duration { return s.fullInterval(false) }
+
+// fullInterval is the time between complete passes of a server.
+func (s *Service) fullInterval(incremental bool) time.Duration {
+	switch {
+	case s.opts.Interval != 0:
+		return s.opts.Interval
+	case incremental:
+		return fullIntervalIncremental
+	}
+	return fullIntervalDefault
+}
+
+// NotifyLibraryChanged records that a server announced a library change. An
+// incremental pass starts once no further event arrived for the debounce
+// time; any number of events in that window cause one pass.
+func (s *Service) NotifyLibraryChanged(serverID int64) {
+	if s.opts.IncrementalInterval < 0 {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.changed[serverID] = s.now()
+	if t := s.timers[serverID]; t != nil {
+		t.Reset(s.opts.Debounce)
+		return
+	}
+	s.timers[serverID] = time.AfterFunc(s.opts.Debounce, func() {
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
+	})
+}
+
+// incrementalCapable reports whether the server's adapter can list only
+// changed items.
+func (s *Service) incrementalCapable(serverID int64) bool {
+	if s.prov == nil {
+		return false
+	}
+	prov, err := s.prov.Provider(serverID)
+	if err != nil {
+		return false
+	}
+	return supportsIncremental(prov)
+}
+
+func supportsIncremental(prov any) bool {
+	il, ok := prov.(providers.IncrementalItemLister)
+	return ok && il.SupportsChangedSince()
+}
+
+// pageSize is the page size for a server's listings.
+func (s *Service) pageSize(incremental bool) int {
+	switch {
+	case s.opts.PageSize > 0:
+		return s.opts.PageSize
+	case incremental:
+		return 200
+	}
+	return 100
+}
 
 // Start launches the scheduler. It stops when ctx ends; call Wait afterwards.
 func (s *Service) Start(ctx context.Context) error {
@@ -188,13 +270,25 @@ func (s *Service) runDue(ctx context.Context) {
 			s.log.Warn("library sync: read state", "server_id", sv.ID, "err", err)
 			continue
 		}
-		if !st.Enabled || !(manual || s.due(st)) {
+		if !st.Enabled {
 			continue
+		}
+		incr := s.incrementalCapable(sv.ID)
+		quick := false
+		if !(manual || s.due(st, incr)) {
+			if !incr || !s.incrementalDue(st) {
+				continue
+			}
+			quick = true
 		}
 		s.mu.Lock()
 		s.running = sv.ID
 		s.mu.Unlock()
-		err = s.syncServer(ctx, sv)
+		if quick {
+			err = s.syncIncremental(ctx, sv)
+		} else {
+			err = s.syncServer(ctx, sv)
+		}
 		s.mu.Lock()
 		s.running = 0
 		s.mu.Unlock()
@@ -204,8 +298,37 @@ func (s *Service) runDue(ctx context.Context) {
 	}
 }
 
-// due reports whether a server needs a pass now.
-func (s *Service) due(st *SyncState) bool {
+// incrementalDue reports whether a server needs a quick pass now. The caller
+// has checked that the adapter supports it. It needs a baseline (a complete
+// pass) and no complete pass in progress; a quick pass in progress resumes.
+func (s *Service) incrementalDue(st *SyncState) bool {
+	if s.opts.IncrementalInterval < 0 || st.Running || st.BaselineAt == nil {
+		return false
+	}
+	now := s.now()
+	nowMS := now.UnixMilli()
+	if st.incrFailedAt != nil && nowMS-*st.incrFailedAt < s.opts.RetryAfter.Milliseconds() {
+		return false
+	}
+	s.mu.Lock()
+	ev, announced := s.changed[st.ServerID]
+	s.mu.Unlock()
+	if announced && now.Sub(ev) >= s.opts.Debounce {
+		return true
+	}
+	if st.incrRunning {
+		return true
+	}
+	base := st.LastIncrementalAt
+	if base == nil {
+		base = st.LastCompleteAt
+	}
+	return base != nil && nowMS-*base >= s.opts.IncrementalInterval.Milliseconds()
+}
+
+// due reports whether a server needs a complete pass now. incremental says
+// whether a quick pass is available for it, which makes complete passes rare.
+func (s *Service) due(st *SyncState, incremental bool) bool {
 	now := s.now().UnixMilli()
 	if st.LastError != "" && st.LastAttemptAt != nil && now-*st.LastAttemptAt < s.opts.RetryAfter.Milliseconds() {
 		return false
@@ -213,10 +336,11 @@ func (s *Service) due(st *SyncState) bool {
 	if st.Running || st.LastCompleteAt == nil {
 		return true
 	}
-	if s.opts.Interval < 0 {
+	iv := s.fullInterval(incremental)
+	if iv < 0 {
 		return false
 	}
-	return now-*st.LastCompleteAt >= s.opts.Interval.Milliseconds()
+	return now-*st.LastCompleteAt >= iv.Milliseconds()
 }
 
 // syncServer runs (or resumes) one pass of a server.
@@ -250,7 +374,7 @@ func (s *Service) syncServer(ctx context.Context, sv *servers.Server) error {
 		if lib.Done {
 			continue
 		}
-		if err := s.syncLibrary(ctx, sv, lister, st, lib); err != nil {
+		if err := s.syncLibrary(ctx, sv, lister, st, lib, false); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -269,6 +393,94 @@ func (s *Service) syncServer(ctx context.Context, sv *servers.Server) error {
 		s.hub.Publish(events.Event{Topic: events.TopicLibraryAdded, ServerID: sv.ID, At: s.now(), Data: added})
 	}
 	return nil
+}
+
+// syncIncremental runs (or resumes) one quick pass of a server: it lists only
+// the items changed since the last pass and upserts them. It never changes
+// the pass generation or any removal counter, and a failure is only logged
+// and retried later; it never marks the complete pass as failed.
+func (s *Service) syncIncremental(ctx context.Context, sv *servers.Server) error {
+	prov, err := s.prov.Provider(sv.ID)
+	if err != nil {
+		return err
+	}
+	lister, ok := prov.(providers.LibraryItemLister)
+	if !ok {
+		return nil
+	}
+	st, err := s.state(ctx, sv.ID)
+	if err != nil {
+		return err
+	}
+	fail := func(err error) error {
+		if ctx.Err() == nil {
+			s.failIncremental(ctx, sv.ID)
+		}
+		return err
+	}
+	if !st.incrRunning || st.incrSince == nil {
+		libs, err := s.listLibraries(ctx, prov, sv)
+		if err != nil {
+			return fail(err)
+		}
+		// A quick pass covers everything since the last pass started, with an
+		// overlap for items the server wrote just around that moment.
+		var base int64
+		switch {
+		case st.LastIncrementalAt != nil:
+			base = *st.LastIncrementalAt
+		case st.PassStartedAt != nil:
+			base = *st.PassStartedAt
+		case st.LastCompleteAt != nil:
+			base = *st.LastCompleteAt
+		}
+		since := time.UnixMilli(base).Add(-incrementalOverlap)
+		if st, err = s.beginIncremental(ctx, sv.ID, libs, since); err != nil {
+			return err
+		}
+	}
+	started := s.now() // events announced after this stay pending
+	libs, err := s.incrementalLibraries(ctx, sv.ID)
+	if err != nil {
+		return err
+	}
+	for _, lib := range libs {
+		if lib.Done {
+			continue
+		}
+		if err := s.syncLibrary(ctx, sv, lister, st, lib, true); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if errors.Is(err, errDisabled) {
+				return nil
+			}
+			return fail(err)
+		}
+	}
+	s.clearAnnouncement(sv.ID, started)
+	added, err := s.finishIncremental(ctx, sv.ID, st)
+	if err != nil {
+		return err
+	}
+	if len(added.Items) > 0 && s.hub != nil {
+		added.ServerName = sv.Name
+		s.hub.Publish(events.Event{Topic: events.TopicLibraryAdded, ServerID: sv.ID, At: s.now(), Data: added})
+	}
+	return nil
+}
+
+// clearAnnouncement forgets a library-changed announcement made before t.
+func (s *Service) clearAnnouncement(serverID int64, t time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if ev, ok := s.changed[serverID]; ok && !ev.After(t) {
+		delete(s.changed, serverID)
+		if tm := s.timers[serverID]; tm != nil {
+			tm.Stop()
+			delete(s.timers, serverID)
+		}
+	}
 }
 
 // listLibraries returns the libraries to read. A server that can list items
@@ -302,8 +514,18 @@ func (s *Service) listLibraries(ctx context.Context, prov providers.Provider, sv
 // errDisabled stops a pass whose server sync was turned off meanwhile.
 var errDisabled = errors.New("library sync turned off")
 
-func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister providers.LibraryItemLister, st *SyncState, lib passLibrary) error {
+func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister providers.LibraryItemLister, st *SyncState, lib passLibrary, incr bool) error {
 	cursor := lib.Cursor
+	req := providers.LibraryItemsRequest{LibraryID: lib.ID, Limit: s.pageSize(supportsIncremental(lister))}
+	save := func(items []providers.LibraryItem, next string, done bool, total *int64) error {
+		if incr {
+			return s.saveIncrementalPage(ctx, sv.ID, st, lib, items, next, done)
+		}
+		return s.savePage(ctx, sv.ID, st, lib, items, next, done, total)
+	}
+	if incr {
+		req.ChangedSince = time.UnixMilli(*st.incrSince)
+	}
 	for pages := 0; ; pages++ {
 		if pages >= maxPagesPerLibrary {
 			return errors.New("the server kept returning more pages; stopped after " + strconv.Itoa(maxPagesPerLibrary))
@@ -322,13 +544,14 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 			return ctx.Err()
 		}
 		cctx, cancel := context.WithTimeout(ctx, s.opts.PageTimeout)
-		page, err := lister.LibraryItems(cctx, providers.LibraryItemsRequest{LibraryID: lib.ID, Cursor: cursor, Limit: s.opts.PageSize})
+		req.Cursor = cursor
+		page, err := lister.LibraryItems(cctx, req)
 		cancel()
 		release()
 		if err != nil {
 			if providers.KindOf(err) == providers.ErrNotFound && cursor == "" {
 				// The library disappeared after it was listed: nothing to read.
-				return s.savePage(ctx, sv.ID, st, lib, nil, "", true, nil)
+				return save(nil, "", true, nil)
 			}
 			return err
 		}
@@ -336,7 +559,7 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 			return errors.New("the server returned the same page cursor twice")
 		}
 		done := page.Next == ""
-		if err := s.savePage(ctx, sv.ID, st, lib, page.Items, page.Next, done, page.Total); err != nil {
+		if err := save(page.Items, page.Next, done, page.Total); err != nil {
 			return err
 		}
 		if done {

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"crypto/x509"
+	"database/sql"
 	"errors"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 )
@@ -323,6 +325,87 @@ func (s *Server) deleteServer(w http.ResponseWriter, r *http.Request) error {
 	s.Tracker.Reload(sv.ID)
 	s.Hub.Publish(events.Event{Topic: events.TopicServerChange, ServerID: sv.ID})
 	return ok(w, map[string]bool{"ok": true})
+}
+
+// testLocalDB opens the server's configured local database read-only (a
+// SQLite file or, for Silo, a PostgreSQL URL) and reports whether it can be
+// read. A PostgreSQL URL holds a password: it is never echoed back and a
+// stored one is only read through the store, never returned.
+func (s *Server) testLocalDB(w http.ResponseWriter, r *http.Request) error {
+	sv, err := s.scopedServer(r)
+	if err != nil {
+		return err
+	}
+	var in struct {
+		Path *string `json:"path"` // optional: test an unsaved value
+	}
+	if r.ContentLength != 0 {
+		if err := decode(r, &in); err != nil {
+			return err
+		}
+	}
+	value := ""
+	if in.Path != nil {
+		value = strings.TrimSpace(*in.Path)
+	}
+	if in.Path == nil || (value == "" && sv.LocalDBSecret) {
+		// Test what is saved.
+		value = sv.LocalDBPath
+		if sv.LocalDBSecret {
+			_, cfg, err := s.Servers.ProviderConfig(r.Context(), sv.ID)
+			if err != nil {
+				return ok(w, map[string]any{"ok": false, "message": "The saved connection could not be read."})
+			}
+			value = cfg.LocalDB
+		}
+	}
+	if value == "" {
+		return ok(w, map[string]any{"ok": false, "message": "No local database is set."})
+	}
+	if err := servers.ValidateLocalDBValue(value); err != nil {
+		return ok(w, map[string]any{"ok": false, "message": err.Error()})
+	}
+	db, err := localdb.OpenAny(value)
+	if err != nil {
+		return ok(w, map[string]any{"ok": false, "message": err.Error()})
+	}
+	defer db.Close()
+	if localdb.IsPostgres(value) {
+		return s.testPostgres(w, r, db)
+	}
+	rows, err := db.QueryContext(r.Context(), `SELECT name FROM sqlite_master WHERE type='table' ORDER BY name LIMIT 500`)
+	if err != nil {
+		return ok(w, map[string]any{"ok": false, "message": "The file opened but could not be read as a SQLite database."})
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		n++
+	}
+	if n == 0 {
+		return ok(w, map[string]any{"ok": false, "message": "The file opened but contains no tables."})
+	}
+	return ok(w, map[string]any{"ok": true, "message": "Opened read-only.", "tables_found": n})
+}
+
+func (s *Server) testPostgres(w http.ResponseWriter, r *http.Request, db *sql.DB) error {
+	var version, ro string
+	if err := db.QueryRowContext(r.Context(), `SELECT current_setting('server_version'), current_setting('default_transaction_read_only')`).Scan(&version, &ro); err != nil {
+		return ok(w, map[string]any{"ok": false, "message": "Connected, but the server could not be queried."})
+	}
+	var n int
+	if err := db.QueryRowContext(r.Context(), `SELECT count(*) FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog','information_schema')`).Scan(&n); err != nil {
+		return ok(w, map[string]any{"ok": false, "message": "Connected, but the tables could not be listed. Does the role have SELECT access?"})
+	}
+	if n == 0 {
+		return ok(w, map[string]any{"ok": false, "message": "Connected, but no readable tables were found. Check the database name and the role's grants."})
+	}
+	readOnly := ro == "on"
+	msg := "Connected to PostgreSQL " + version + "; session is read-only."
+	if !readOnly {
+		msg = "Connected to PostgreSQL " + version + ", but the session is not read-only; it will not be used."
+	}
+	return ok(w, map[string]any{"ok": readOnly, "message": msg, "tables_found": n, "read_only": readOnly, "server_version": version})
 }
 
 func (s *Server) refreshServer(w http.ResponseWriter, r *http.Request) error {

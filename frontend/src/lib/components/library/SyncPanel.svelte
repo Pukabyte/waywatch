@@ -83,7 +83,8 @@
 						<p class="text-xs text-muted">
 							{#if s.supported}
 								{formatNumber(s.items)} items tracked{#if s.sync.last_complete_at}
-									· last complete sync {relativeTime(s.sync.last_complete_at, clock.now)}{/if}{#if s.complete}
+									· last complete sync {relativeTime(s.sync.last_complete_at, clock.now)}{/if}{#if s.sync.incremental && s.sync.last_incremental_at}
+									· last quick sync {relativeTime(s.sync.last_incremental_at, clock.now)}{/if}{#if s.complete}
 									· last sync found {formatNumber(s.sync.last_added)} new and {formatNumber(s.sync.last_removed)} removed{/if}
 							{:else}
 								{s.reason || 'This server cannot list library items.'}

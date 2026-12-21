@@ -10,11 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 )
 
@@ -36,6 +38,12 @@ type Server struct {
 	LastSeenAt      *int64                 `json:"last_seen_at"`
 	StatusChangedAt *int64                 `json:"status_changed_at"`
 	CreatedAt       int64                  `json:"created_at"`
+	LocalDBPath     string                 `json:"local_db_path"`
+	// LocalDBSecret is true when a PostgreSQL connection is saved (encrypted).
+	// LocalDBRedacted is that URL without its password; the secret itself is
+	// never returned.
+	LocalDBSecret   bool   `json:"local_db_secret"`
+	LocalDBRedacted string `json:"local_db_redacted"`
 	caCert          string
 }
 
@@ -48,6 +56,44 @@ type Input struct {
 	TLSSkipVerify bool           `json:"tls_skip_verify"`
 	CACertPEM     *string        `json:"ca_cert_pem"` // nil = unchanged on update
 	Enabled       *bool          `json:"enabled"`
+	// LocalDBPath is the optional path to the server's own SQLite file.
+	// nil = unchanged on update; empty = off. A postgres:// URL (Silo) is
+	// stored encrypted and never returned.
+	LocalDBPath *string `json:"local_db_path"`
+}
+
+// ValidateLocalDBValue accepts what ValidateLocalDBPath accepts, or a
+// PostgreSQL URL with a host and database name.
+func ValidateLocalDBValue(v string) error {
+	if !localdb.IsPostgres(v) {
+		return ValidateLocalDBPath(v)
+	}
+	if len(v) >= 2048 {
+		return errors.New("local database URL is too long")
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Hostname() == "" || strings.Trim(u.Path, "/") == "" {
+		return errors.New("local database URL must look like postgres://user:password@host:5432/database")
+	}
+	return nil
+}
+
+// ValidateLocalDBPath checks a local database path without touching the file
+// system: it must be empty (off) or an absolute path of reasonable length.
+func ValidateLocalDBPath(p string) error {
+	if p == "" {
+		return nil
+	}
+	if len(p) > 1024 {
+		return errors.New("local database path is too long")
+	}
+	if strings.ContainsRune(p, 0) {
+		return errors.New("local database path contains an invalid character")
+	}
+	if !(strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\`) || (len(p) > 2 && p[1] == ':' && (p[2] == '\\' || p[2] == '/'))) {
+		return errors.New("local database path must be an absolute path, for example /media-db/library.db")
+	}
+	return nil
 }
 
 // Store persists servers.
@@ -66,17 +112,18 @@ func NewStore(db *database.DB, box *security.SecretBox) *Store {
 // ErrNotFound is returned for unknown server ids.
 var ErrNotFound = errors.New("server not found")
 
-const cols = `id,name,provider,url,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,status_message,last_seen_at,status_changed_at,created_at`
+const cols = `id,name,provider,url,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,status_message,last_seen_at,status_changed_at,created_at,local_db_path,local_db_redacted`
 
 func scan(row interface{ Scan(...any) error }) (*Server, error) {
 	var s Server
 	var caps string
 	var last, changed sql.NullInt64
 	if err := row.Scan(&s.ID, &s.Name, &s.Provider, &s.URL, &s.TLSSkipVerify, &s.caCert, &s.Enabled, &s.RemoteID, &s.RemoteName,
-		&s.Version, &caps, &s.Status, &s.StatusMessage, &last, &changed, &s.CreatedAt); err != nil {
+		&s.Version, &caps, &s.Status, &s.StatusMessage, &last, &changed, &s.CreatedAt, &s.LocalDBPath, &s.LocalDBRedacted); err != nil {
 		return nil, err
 	}
 	s.HasCACert = s.caCert != ""
+	s.LocalDBSecret = s.LocalDBRedacted != ""
 	_ = json.Unmarshal([]byte(caps), &s.Capabilities)
 	s.Capabilities = s.Capabilities.Normalize()
 	if last.Valid {
@@ -139,6 +186,13 @@ func (in *Input) Validate(requireKey bool) error {
 	if in.CACertPEM != nil && len(*in.CACertPEM) > 64*1024 {
 		return errors.New("CA certificate is too large")
 	}
+	if in.LocalDBPath != nil {
+		p := strings.TrimSpace(*in.LocalDBPath)
+		if err := ValidateLocalDBValue(p); err != nil {
+			return err
+		}
+		in.LocalDBPath = &p
+	}
 	return nil
 }
 
@@ -160,6 +214,13 @@ func (st *Store) Create(ctx context.Context, in Input, info *providers.ServerInf
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
+	localDB, localEnc, localRed := "", []byte(nil), ""
+	if in.LocalDBPath != nil {
+		var err error
+		if localDB, localEnc, localRed, err = st.localDBColumns(*in.LocalDBPath); err != nil {
+			return 0, err
+		}
+	}
 	now := database.NowMS()
 	var rid, rname, ver string
 	status := "unknown"
@@ -167,8 +228,8 @@ func (st *Store) Create(ctx context.Context, in Input, info *providers.ServerInf
 	if info != nil {
 		rid, rname, ver, status, seen = info.ID, info.Name, info.Version, "online", now
 	}
-	res, err := st.db.W.ExecContext(ctx, `INSERT INTO servers(name,provider,url,credential_enc,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,last_seen_at,status_changed_at,created_at,updated_at)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.Name, in.Provider, in.URL, cred, in.TLSSkipVerify, ca, enabled, rid, rname, ver, string(capsJSON), status, seen, now, now, now)
+	res, err := st.db.W.ExecContext(ctx, `INSERT INTO servers(name,provider,url,credential_enc,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,last_seen_at,status_changed_at,created_at,updated_at,local_db_path,local_db_enc,local_db_redacted)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.Name, in.Provider, in.URL, cred, in.TLSSkipVerify, ca, enabled, rid, rname, ver, string(capsJSON), status, seen, now, now, now, localDB, localEnc, localRed)
 	if err != nil {
 		return 0, err
 	}
@@ -207,6 +268,15 @@ func (st *Store) Update(ctx context.Context, id int64, in Input) error {
 		}
 		if in.CACertPEM != nil {
 			if _, err := tx.ExecContext(ctx, `UPDATE servers SET ca_cert_pem=? WHERE id=?`, *in.CACertPEM, id); err != nil {
+				return err
+			}
+		}
+		if in.LocalDBPath != nil {
+			path, enc, red, err := st.localDBColumns(*in.LocalDBPath)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE servers SET local_db_path=?, local_db_enc=?, local_db_redacted=? WHERE id=?`, path, enc, red, id); err != nil {
 				return err
 			}
 		}
@@ -281,6 +351,20 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
+// localDBColumns splits a local database value into its stored columns: a
+// SQLite path goes in plaintext; a PostgreSQL URL is encrypted and only its
+// password-free form is kept readable.
+func (st *Store) localDBColumns(v string) (path string, enc []byte, redacted string, err error) {
+	if !localdb.IsPostgres(v) {
+		return v, nil, "", nil
+	}
+	enc, err = st.box.Seal([]byte(v))
+	if err != nil {
+		return "", nil, "", err
+	}
+	return "", enc, localdb.RedactPostgres(v), nil
+}
+
 func (st *Store) seal(c providers.Credential) ([]byte, error) {
 	b, err := json.Marshal(c)
 	if err != nil {
@@ -325,8 +409,23 @@ func (st *Store) ProviderConfig(ctx context.Context, id int64) (*Server, provide
 	if err != nil {
 		return nil, providers.Config{}, err
 	}
+	localDB := s.LocalDBPath
+	if s.LocalDBSecret {
+		var lenc []byte
+		if err := st.db.R.QueryRowContext(ctx, `SELECT local_db_enc FROM servers WHERE id=?`, id).Scan(&lenc); err != nil {
+			return nil, providers.Config{}, err
+		}
+		if len(lenc) > 0 {
+			b, err := st.box.Open(lenc)
+			if err != nil {
+				return nil, providers.Config{}, fmt.Errorf("server %d local database: %w", id, err)
+			}
+			localDB = string(b)
+		}
+	}
 	return s, providers.Config{
 		ServerID: s.ID, BaseURL: s.URL, Credential: cred, HTTP: hc,
 		ClientName: st.ClientName, DeviceID: st.DeviceID + "-" + fmt.Sprint(s.ID), Version: st.Version,
+		LocalDB: localDB,
 	}, nil
 }

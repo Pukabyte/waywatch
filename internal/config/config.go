@@ -41,6 +41,13 @@ type Config struct {
 	// LibrarySyncInterval is the time between library item syncs of a
 	// server; 0 turns the scheduled sync off.
 	LibrarySyncInterval time.Duration
+	// LibrarySyncSet is true when the interval was set explicitly (variable
+	// or flag); otherwise the library job picks 24h for servers that support
+	// incremental syncs and 6h for the rest.
+	LibrarySyncSet bool
+	// LibraryIncrementalInterval is the time between quick library syncs
+	// (only items changed since the last one); negative turns them off.
+	LibraryIncrementalInterval time.Duration
 	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
 	DevFrontendURL string
 }
@@ -89,6 +96,15 @@ func Load(args []string) (*Config, error) {
 			return nil, fmt.Errorf("WAYWATCH_LIBRARY_SYNC_INTERVAL: %w", err)
 		}
 		c.LibrarySyncInterval = d
+		c.LibrarySyncSet = true
+	}
+	c.LibraryIncrementalInterval = 15 * time.Minute
+	if v := os.Getenv("WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL: %w", err)
+		}
+		c.LibraryIncrementalInterval = d
 	}
 
 	fs := flag.NewFlagSet("waywatch", flag.ContinueOnError)
@@ -105,6 +121,11 @@ func Load(args []string) (*Config, error) {
 	if err := fs.Parse(args); err != nil {
 		return nil, err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "library-sync-interval" {
+			c.LibrarySyncSet = true
+		}
+	})
 
 	switch strings.ToLower(level) {
 	case "debug":
@@ -155,6 +176,9 @@ func Load(args []string) (*Config, error) {
 	}
 	if c.LibrarySyncInterval != 0 && c.LibrarySyncInterval < 15*time.Minute {
 		return nil, errors.New("library sync interval must be 0 (off) or at least 15m")
+	}
+	if c.LibraryIncrementalInterval > 0 && c.LibraryIncrementalInterval < time.Minute {
+		return nil, errors.New("library incremental interval must be negative (off) or at least 1m")
 	}
 	if c.DataDir == "" {
 		return nil, errors.New("data directory must be set")

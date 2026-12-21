@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 // ---------------------------------------------------------------- session control
@@ -233,6 +234,14 @@ func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
 	if err := p.c.Do(ctx, http.MethodGet, "/Library/VirtualFolders", nil, nil, &raw); err != nil {
 		return nil, err
 	}
+	// Names, kinds and ids always come from the API (CollectionType is not a
+	// database column); only the counts may come from the local database.
+	var local map[string]*int64
+	if p.local != nil {
+		local, _ = localdb.Try(p.local.log, "jellyfin library counts",
+			func() (map[string]*int64, error) { return p.localLibraryCounts(ctx, raw) },
+			func() (map[string]*int64, error) { return nil, nil })
+	}
 	out := make([]providers.Library, 0, len(raw))
 	for _, f := range raw {
 		if f.ItemID == "" {
@@ -240,7 +249,11 @@ func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
 		}
 		lib := providers.Library{ID: f.ItemID, Name: f.Name, Kind: libraryKind(f.CollectionType)}
 		if types, ok := countTypes[f.CollectionType]; ok {
-			lib.ItemCount = p.countItems(ctx, f.ItemID, types)
+			if n, ok := local[f.ItemID]; ok {
+				lib.ItemCount = n
+			} else {
+				lib.ItemCount = p.countItems(ctx, f.ItemID, types)
+			}
 		}
 		out = append(out, lib)
 	}

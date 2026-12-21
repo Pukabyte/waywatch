@@ -792,6 +792,33 @@ FROM PlaybackActivity WHERE rowid > {lastRowId} ORDER BY rowid LIMIT 1000
 - Retention: plugin setting `MaxDataAge` in **months**, default **3**; `-1` keeps everything (`Model/ReportPlaybackOptions.cs:21`, `TaskCleanDb.cs:75-93`).
 - Other read endpoints under `/user_usage_stats/` (`PlayActivity`, `user_activity`, `HourlyReport`, `{breakdownType}/BreakdownReport`, `MoviesReport`, `GetTvShowsReport`, …) return aggregates shaped for the plugin's UI and are not needed.
 
+### 12.3 Local database reads (`Config.LocalDB`)
+
+With `LocalDB` set to Jellyfin's `data/jellyfin.db` (10.11+, EF Core schema), `internal/providers/jellyfin/local*.go` answers some reads from the file and falls back to the API on any failure. The file is opened read-only (`mode=ro`, `query_only`). **None of this was checked against a real Jellyfin database.** Table and column names are from memory of the 10.11 EF Core model, and each read checks the exact tables and columns it uses and refuses the file otherwise. Older `library.db` files (`TypedBaseItems`, `mediastreams`) fail that check and use the API.
+
+| Read | Local | Tables and columns |
+|---|---|---|
+| Library item listing (all but music) | yes | `BaseItems` (`Id, Type, Name, SortName, ProductionYear, RunTimeTicks, DateCreated, Container, Path, Width, Height, IndexNumber, ParentIndexNumber, SeriesName, SeriesId, Size, TotalBitrate, IsVirtualItem, TopParentId, PrimaryVersionId, ExtraType, OwnerId`), `AncestorIds` (`ItemId, ParentItemId`), `MediaStreamInfos` (`ItemId, StreamIndex, StreamType, Codec, Width, Height, IsDefault, VideoRange, VideoRangeType, ColorTransfer, DvProfile`), `ItemValues` + `ItemValuesMap` (genres: `Type = 2`), `BaseItemProviders` (`ItemId, ProviderId, ProviderValue`), `Peoples` + `PeopleBaseItemMap` (cast: `PersonType = 'Actor'`, ordered by `ListOrder`) |
+| Library item counts | yes, except box sets | `BaseItems`, `AncestorIds` |
+| Playback Reporting history | yes | `playback_reporting.db` beside `jellyfin.db`: `PlaybackActivity` (same columns and SELECTs as 12.2) |
+| Library list (names, kinds, ids) | no | `CollectionType` is not a column; still `GET /Library/VirtualFolders` |
+| Recently added | no | `ImageItemID` needs image tags and parent-image rules |
+| Users | no | admin and disabled flags are `Permissions` rows keyed by a `PermissionKind` number that was not verified |
+| Devices | no | grouping per device id, `CustomName` and `LastUserName` rules not verified; the table also holds access tokens |
+| Music item listing | no | a track's `AlbumId` is resolved by the server, not stored |
+
+How the pieces map:
+
+- **Ids.** The API prints Guids as 32 lowercase hex. The reader samples one `BaseItems.Id` to learn how the file stores them (EF Core TEXT, upper-case with dashes, or a 16-byte BLOB in .NET byte order) and converts both ways, so API ids are what is emitted and what is used in `WHERE`.
+- **Types.** `BaseItems.Type` is the CLR type name (`MediaBrowser.Controller.Entities.Movies.Movie`); it is matched on its last segment against the same `includeItemTypes` lists as the API path.
+- **Scope.** A library's items are rows with `TopParentId` = the library id, or with it in `AncestorIds`. `IsVirtualItem = 0` for listings (the API sends `excludeLocationTypes=Virtual`), no filter for counts.
+- **Order.** `DateCreated, SortName, Id` ascending, offset paging, same cursor format as the API path.
+- **Mapping.** Rows are rebuilt as the API's `BaseItemDto` fields and passed through the same `mapLibraryItem`, so codec, resolution, HDR label, audio codecs, size and bitrate use one code path. Size and bitrate come from the single `Size` and `TotalBitrate` columns.
+- **Refusals (API is used):** a library holding alternate versions (`PrimaryVersionId`), extras (`ExtraType`) or owned items (`OwnerId`), since the API merges, sums or hides those in ways not reproduced; a demuxer-list `Container` with no entry matching the file extension; a numeric `VideoRangeType`.
+- **Assumed, unverified:** `StreamType` integers (Audio 0, Video 1, Subtitle 2); `ItemValues.Type` 2 = Genre; the item-level `Container` column equals the API's item `Container`; genres are returned sorted by name (the API's order is unspecified); `DateCreated` is stored as UTC text.
+- **History.** `ReadPlaybackReporting` runs unchanged against `playback_reporting.db`; `DateCreated` is read with `CAST(... AS TEXT)` because the replay key is the stored text. A failure before the first row falls back to the API; after rows were emitted the error is returned instead (a restart would emit rows twice).
+- **Handles.** Opened on first use, shared, validated once per read type, closed on any failed read and not reopened for one minute.
+
 ---
 
 ## 13. Gotchas checklist
@@ -851,3 +878,36 @@ These live in `internal/providers/jellyfin/testdata/`. All are synthesized, and 
 | `users.json` | `GET /Users`: admin, normal user with a parental rating and bitrate limit, disabled user |
 | `activity_log_entries.json` | `GET /System/ActivityLog/Entries`: playback start/stop and session-start entries |
 | `playback_reporting_query.json` | `POST /user_usage_stats/submit_custom_query` response. Server-local `DateCreated` (UTC-8 assumed), which lines up about 20 s after the matching activity-log start entries. |
+
+## Incremental listing (changed since)
+
+Adapter state: `SupportsChangedSince()` is **true** for the API and local paths.
+
+API: `GET /Items?minDateLastSaved=<ISO-8601 UTC>&minDateLastSavedForUser=<same>`,
+sent as `2026-12-21T10:00:00.0000000Z`. Both parameters are sent with the same
+value on purpose.
+
+Verified from source (jellyfin/jellyfin):
+- Both are `DateTime?` query parameters, "Optional. The minimum last saved date. Format = ISO",
+  converted with `ToUniversalTime()`
+  ([`ItemsController.cs`](https://github.com/jellyfin/jellyfin/blob/master/Jellyfin.Api/Controllers/ItemsController.cs)).
+- 10.11: `e.DateLastSaved != null && e.DateLastSaved >= value` for each
+  ([`BaseItemRepository.cs`, release-10.11.z](https://github.com/jellyfin/jellyfin/blob/release-10.11.z/Jellyfin.Server.Implementations/Item/BaseItemRepository.cs), around line 1874).
+  So the bound is inclusive, and an item with no `DateLastSaved` is excluded by the API.
+- 10.9 and 10.10: the `MinDateLastSaved` clause is written as
+  `DateLastSaved>=@MinDateLastSavedForUser` but binds `@MinDateLastSaved`
+  ([`SqliteItemRepository.cs`, release-10.10.z](https://github.com/jellyfin/jellyfin/blob/release-10.10.z/Emby.Server.Implementations/Data/SqliteItemRepository.cs), around line 3258),
+  so `minDateLastSaved` alone compares with an unbound (null) value and matches
+  nothing. Sending `minDateLastSavedForUser` as well binds it and makes the
+  clause work; on 10.11 the two are identical.
+
+Local (jellyfin.db, 10.11+): `BaseItems.DateLastSaved` (`DateTime?`, entity
+[`BaseItemEntity.cs`](https://github.com/jellyfin/jellyfin/blob/release-10.11.z/src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/BaseItemEntity.cs)),
+EF Core text such as `2026-12-21 10:00:00.5` (fraction trimmed). Compared as
+`strftime('%Y-%m-%d %H:%M:%f', DateLastSaved) >= bound` (millisecond, UTC). A
+row with a null or unreadable `DateLastSaved` is returned, not dropped. A
+database without the column falls back to the API. Paging and cursor are
+unchanged (offset over `DateCreated, SortName, Id`).
+
+Not verified: a live run against a server (no result is recorded); items whose
+`DateLastSaved` is null are not returned by the API path.

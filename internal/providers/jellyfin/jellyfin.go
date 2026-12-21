@@ -55,6 +55,10 @@ type Provider struct {
 	// drops sockets silent for 60 s). Overridable in tests.
 	keepAliveEvery time.Duration
 
+	// local reads Jellyfin's own database when Config.LocalDB is set; nil
+	// otherwise (API only).
+	local *localState
+
 	mu      sync.Mutex
 	version version // last version seen by Info; zero when unknown
 }
@@ -79,6 +83,7 @@ func newProvider(cfg providers.Config) (*Provider, error) {
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	p := &Provider{cfg: cfg, keepAliveEvery: 30 * time.Second}
+	p.local = newLocalState(cfg.LocalDB)
 	p.deviceID = cfg.DeviceID
 	if p.deviceID == "" {
 		p.deviceID = "waywatch"

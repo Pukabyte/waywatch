@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/analytics"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
@@ -29,6 +30,17 @@ type SyncState struct {
 	LastError      string `json:"last_error"`
 	LastAdded      int64  `json:"last_added"`
 	LastRemoved    int64  `json:"last_removed"`
+	// LastIncrementalAt is the start of the last finished quick (incremental)
+	// pass; a complete pass counts as one.
+	LastIncrementalAt *int64 `json:"last_incremental_at"`
+	// Incremental is true when this server's adapter can list only the items
+	// changed since a time (filled by Status, not stored).
+	Incremental bool `json:"incremental"`
+
+	incrRunning   bool
+	incrStartedAt *int64
+	incrSince     *int64
+	incrFailedAt  *int64
 }
 
 // state returns a server's sync state; a server never synced gets defaults.
@@ -43,9 +55,11 @@ type queryer interface {
 func loadState(ctx context.Context, q queryer, serverID int64) (*SyncState, error) {
 	st := &SyncState{ServerID: serverID, Enabled: true}
 	err := q.QueryRowContext(ctx, `SELECT enabled,generation,running,pass_started_at,last_complete_at,last_attempt_at,complete_passes,
-		baseline_at,items_seen,items_total,last_error,last_added,last_removed FROM library_sync WHERE server_id=?`, serverID).
+		baseline_at,items_seen,items_total,last_error,last_added,last_removed,last_incremental_at,incr_running,incr_started_at,incr_since,
+		incr_failed_at FROM library_sync WHERE server_id=?`, serverID).
 		Scan(&st.Enabled, &st.Generation, &st.Running, &st.PassStartedAt, &st.LastCompleteAt, &st.LastAttemptAt, &st.CompletePasses,
-			&st.BaselineAt, &st.ItemsSeen, &st.ItemsTotal, &st.LastError, &st.LastAdded, &st.LastRemoved)
+			&st.BaselineAt, &st.ItemsSeen, &st.ItemsTotal, &st.LastError, &st.LastAdded, &st.LastRemoved,
+			&st.LastIncrementalAt, &st.incrRunning, &st.incrStartedAt, &st.incrSince, &st.incrFailedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return st, nil
 	}
@@ -163,20 +177,9 @@ func (s *Service) savePage(ctx context.Context, serverID int64, st *SyncState, l
 	now := s.now().UnixMilli()
 	baseline := st.BaselineAt != nil
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
-		var seen int64
-		for i := range items {
-			it := &items[i]
-			if it.ID == "" || len(it.ID) > 200 {
-				continue
-			}
-			libID := lib.ID
-			if libID == "" {
-				libID = it.LibraryID
-			}
-			if err := upsertItem(ctx, tx, serverID, st.Generation, libID, it, now, baseline); err != nil {
-				return err
-			}
-			seen++
+		seen, err := upsertItems(ctx, tx, serverID, st.Generation, lib, items, now, baseline)
+		if err != nil {
+			return err
 		}
 		// A server may repeat the total on every page (Jellyfin 10.11 does),
 		// so the server's total moves by the change in this library's total
@@ -196,10 +199,30 @@ func (s *Service) savePage(ctx context.Context, serverID int64, st *SyncState, l
 			next, done, seen, total, serverID, lib.ID); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE library_sync SET items_seen=items_seen+?, items_total=CASE WHEN ? IS NULL THEN items_total
+		_, err = tx.ExecContext(ctx, `UPDATE library_sync SET items_seen=items_seen+?, items_total=CASE WHEN ? IS NULL THEN items_total
 			ELSE COALESCE(items_total,0)+? END, last_attempt_at=? WHERE server_id=?`, seen, delta, delta, now, serverID)
 		return err
 	})
+}
+
+// upsertItems stores the valid items of a page and returns how many it stored.
+func upsertItems(ctx context.Context, tx *sql.Tx, serverID, gen int64, lib passLibrary, items []providers.LibraryItem, now int64, baseline bool) (int64, error) {
+	var seen int64
+	for i := range items {
+		it := &items[i]
+		if it.ID == "" || len(it.ID) > 200 {
+			continue
+		}
+		libID := lib.ID
+		if libID == "" {
+			libID = it.LibraryID
+		}
+		if err := upsertItem(ctx, tx, serverID, gen, libID, it, now, baseline); err != nil {
+			return seen, err
+		}
+		seen++
+	}
+	return seen, nil
 }
 
 func upsertItem(ctx context.Context, tx *sql.Tx, serverID, gen int64, libID string, it *providers.LibraryItem, now int64, baseline bool) error {
@@ -376,9 +399,100 @@ func (s *Service) finishPass(ctx context.Context, serverID int64, st *SyncState)
 		}
 	}
 	if _, err := s.db.W.ExecContext(ctx, `UPDATE library_sync SET running=0, last_complete_at=?, complete_passes=complete_passes+1,
-		baseline_at=COALESCE(baseline_at,?), last_error='', last_added=?, last_removed=? WHERE server_id=?`,
-		now, now, digest.Count, removed, serverID); err != nil {
+		baseline_at=COALESCE(baseline_at,?), last_error='', last_added=?, last_removed=?,
+		last_incremental_at=COALESCE(pass_started_at,?), incr_running=0, incr_started_at=NULL, incr_since=NULL, incr_failed_at=NULL WHERE server_id=?`,
+		now, now, digest.Count, removed, now, serverID); err != nil {
+		return nil, err
+	}
+	if _, err := s.db.W.ExecContext(ctx, `DELETE FROM library_sync_incremental WHERE server_id=?`, serverID); err != nil {
 		return nil, err
 	}
 	return digest, nil
+}
+
+// beginIncremental starts a quick pass over libs that reads items changed
+// since `since`. It never touches the generation or the complete pass fields.
+func (s *Service) beginIncremental(ctx context.Context, serverID int64, libs []providers.Library, since time.Time) (*SyncState, error) {
+	now := s.now().UnixMilli()
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE library_sync SET incr_running=1, incr_started_at=?, incr_since=?, incr_failed_at=NULL WHERE server_id=?`,
+			now, since.UnixMilli(), serverID); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM library_sync_incremental WHERE server_id=?`, serverID); err != nil {
+			return err
+		}
+		for i, l := range libs {
+			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO library_sync_incremental(server_id,library_remote_id,name,position)
+				VALUES(?,?,?,?)`, serverID, l.ID, l.Name, i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.state(ctx, serverID)
+}
+
+func (s *Service) incrementalLibraries(ctx context.Context, serverID int64) ([]passLibrary, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT library_remote_id,name,cursor,done FROM library_sync_incremental
+		WHERE server_id=? ORDER BY position`, serverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []passLibrary
+	for rows.Next() {
+		var l passLibrary
+		if err := rows.Scan(&l.ID, &l.Name, &l.Cursor, &l.Done); err != nil {
+			return nil, err
+		}
+		out = append(out, l)
+	}
+	return out, rows.Err()
+}
+
+// saveIncrementalPage stores one page of a quick pass and its position. The
+// items are upserted under the current generation, which marks them as seen
+// but leaves every removal counter of other items alone.
+func (s *Service) saveIncrementalPage(ctx context.Context, serverID int64, st *SyncState, lib passLibrary, items []providers.LibraryItem, next string, done bool) error {
+	now := s.now().UnixMilli()
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		if _, err := upsertItems(ctx, tx, serverID, st.Generation, lib, items, now, st.BaselineAt != nil); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE library_sync_incremental SET cursor=?, done=? WHERE server_id=? AND library_remote_id=?`,
+			next, done, serverID, lib.ID)
+		return err
+	})
+}
+
+// finishIncremental completes a quick pass and returns its additions.
+func (s *Service) finishIncremental(ctx context.Context, serverID int64, st *SyncState) (*AddedDigest, error) {
+	started := s.now().UnixMilli()
+	if st.incrStartedAt != nil {
+		started = *st.incrStartedAt
+	}
+	// Generations are small counters; a quick pass is identified by its start
+	// time so every digest has its own notification key.
+	digest := &AddedDigest{ServerID: serverID, Generation: started, Incremental: true, Items: []AddedItem{}}
+	if err := s.fillDigest(ctx, digest, serverID, started); err != nil {
+		return nil, err
+	}
+	if _, err := s.db.W.ExecContext(ctx, `UPDATE library_sync SET incr_running=0, last_incremental_at=?, incr_failed_at=NULL WHERE server_id=?`,
+		started, serverID); err != nil {
+		return nil, err
+	}
+	if _, err := s.db.W.ExecContext(ctx, `DELETE FROM library_sync_incremental WHERE server_id=?`, serverID); err != nil {
+		return nil, err
+	}
+	return digest, nil
+}
+
+// failIncremental notes a failed quick pass; it retries later and the
+// complete pass state is left alone.
+func (s *Service) failIncremental(ctx context.Context, serverID int64) {
+	_, _ = s.db.W.ExecContext(ctx, `UPDATE library_sync SET incr_failed_at=? WHERE server_id=?`, s.now().UnixMilli(), serverID)
 }

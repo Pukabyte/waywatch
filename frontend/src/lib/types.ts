@@ -126,6 +126,15 @@ export interface Server {
 	last_seen_at: number | null;
 	status_changed_at: number | null;
 	created_at: number;
+	local_db_path?: string;
+	local_db_secret?: boolean; // a PostgreSQL connection is saved (encrypted)
+	local_db_redacted?: string; // that URL without its password
+}
+
+export interface LocalDbTestResult {
+	ok: boolean;
+	message: string;
+	tables_found?: number;
 }
 
 export interface ServerInput {

@@ -7,6 +7,7 @@ import (
 	"math/rand/v2"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/events"
@@ -55,6 +56,14 @@ type Tracker struct {
 	snaps   map[int64]*ServerSnapshot
 	ctx     context.Context
 	wg      sync.WaitGroup
+
+	libraryChanged atomic.Pointer[func(serverID int64)]
+}
+
+// OnLibraryChanged registers fn to be called when a server announces that its
+// library changed (providers.EventLibraryChanged). fn must not block.
+func (t *Tracker) OnLibraryChanged(fn func(serverID int64)) {
+	t.libraryChanged.Store(&fn)
 }
 
 // NewTracker creates a tracker. interval is the base polling interval and
@@ -515,6 +524,10 @@ func (w *worker) streamLoop(ctx context.Context, es providers.EventStreamer) {
 					w.pushSessions(e.Sessions)
 				} else {
 					w.kick()
+				}
+			case providers.EventLibraryChanged:
+				if fn := w.t.libraryChanged.Load(); fn != nil && *fn != nil {
+					(*fn)(w.id)
 				}
 			case providers.EventServerRestarting, providers.EventServerShuttingDown:
 				w.logger().Info("server announced restart or shutdown", "event", e.Kind)

@@ -147,3 +147,29 @@ func TestWSURL(t *testing.T) {
 		}
 	}
 }
+
+// The path is spelled out here on purpose: a test that reuses wsPath would
+// still pass if the constant were wrong. A live Plex server answers
+// /:/websocket/notifications with 404 and accepts only the plural form.
+func TestStreamUsesThePluralNotificationsPath(t *testing.T) {
+	f, srv := newFakePlex(t)
+	var got []string
+	f.routes["/:/websockets/notifications"] = func(w http.ResponseWriter, r *http.Request) {
+		got = append(got, r.URL.Path)
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			t.Errorf("accept: %v", err)
+			return
+		}
+		_ = c.Close(websocket.StatusNormalClosure, "")
+	}
+	if err := newTestProvider(t, srv, testToken).Stream(context.Background(), func(providers.Event) {}); err != nil {
+		t.Fatalf("stream: %v", err)
+	}
+	if len(got) != 1 || got[0] != "/:/websockets/notifications" {
+		t.Fatalf("requested paths = %v, want the plural /:/websockets/notifications", got)
+	}
+	if wsPath != "/:/websockets/notifications" {
+		t.Fatalf("wsPath = %q", wsPath)
+	}
+}

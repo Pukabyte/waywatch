@@ -38,6 +38,7 @@
   [example Grafana dashboard](grafana-dashboard.json)
 - [External integrations](integrations.md)
 - [History import](imports.md)
+- [Local database (optional, faster scans)](local-database.md)
 
 ## Integrations
 

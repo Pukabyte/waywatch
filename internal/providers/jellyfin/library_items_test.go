@@ -189,3 +189,34 @@ func TestLibraryItemsSkipsBoxSetsAndRejectsBadInput(t *testing.T) {
 		}
 	}
 }
+
+func TestLibraryItemsChangedSinceQuery(t *testing.T) {
+	fs := newFakeServer(t)
+	fs.json("GET /Library/VirtualFolders", libFolders)
+	fs.json("GET /Items", `{"Items":[],"TotalRecordCount":0}`)
+	p := newTestProvider(t, fs, testKey)
+	if !p.SupportsChangedSince() {
+		t.Fatal("SupportsChangedSince should be true")
+	}
+	since := time.Date(2026, 12, 21, 10, 0, 0, 0, time.FixedZone("x", 3600)) // 09:00 UTC
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ChangedSince: since}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}); err != nil {
+		t.Fatal(err)
+	}
+	reqs := fs.requests("GET", "/Items")
+	if len(reqs) != 2 {
+		t.Fatalf("requests: %d", len(reqs))
+	}
+	q0, _ := url.ParseQuery(reqs[0].Query)
+	q1, _ := url.ParseQuery(reqs[1].Query)
+	for _, k := range []string{"minDateLastSaved", "minDateLastSavedForUser"} {
+		if got := q0.Get(k); got != "2026-12-21T09:00:00.0000000Z" {
+			t.Fatalf("%s = %q", k, got)
+		}
+		if q1.Has(k) {
+			t.Fatalf("%s sent without ChangedSince", k)
+		}
+	}
+}

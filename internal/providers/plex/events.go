@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	wsPath      = "/:/websocket/notifications"
+	wsPath      = "/:/websockets/notifications"
 	wsReadLimit = 4 << 20
 	// maxConn bounds one connection so a silently dead socket is replaced.
 	maxConn = 6 * time.Hour
@@ -33,7 +33,7 @@ type notification struct {
 	} `json:"NotificationContainer"`
 }
 
-// Stream opens GET /:/websocket/notifications with the token in the
+// Stream opens GET /:/websockets/notifications with the token in the
 // X-Plex-Token header (never in the URL). It emits EventConnected once the
 // socket is open and, for each "playing" notification, EventPlaybackStopped
 // when the state is "stopped" and EventSessionsChanged otherwise. Events carry

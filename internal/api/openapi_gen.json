@@ -6015,6 +6015,42 @@
         }
       }
     },
+    "POST /api/v1/servers/{id}/local-db/test": {
+      "handler": "testLocalDB",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "POST /api/v1/servers/{id}/refresh": {
       "handler": "refreshServer",
       "path_params": {
@@ -12486,6 +12522,9 @@
         "generation": {
           "type": "integer"
         },
+        "incremental": {
+          "type": "boolean"
+        },
         "items_seen": {
           "type": "integer"
         },
@@ -12512,6 +12551,12 @@
         },
         "last_error": {
           "type": "string"
+        },
+        "last_incremental_at": {
+          "type": [
+            "integer",
+            "null"
+          ]
         },
         "last_removed": {
           "type": "integer"
@@ -16582,6 +16627,12 @@
             "null"
           ]
         },
+        "local_db_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -16628,6 +16679,15 @@
             "integer",
             "null"
           ]
+        },
+        "local_db_path": {
+          "type": "string"
+        },
+        "local_db_redacted": {
+          "type": "string"
+        },
+        "local_db_secret": {
+          "type": "boolean"
         },
         "name": {
           "type": "string"

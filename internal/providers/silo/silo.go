@@ -45,6 +45,9 @@ type Provider struct {
 	seqM    sync.Mutex
 	seq     map[string]int64 // last command sequence sent, per session
 	posters posterCache
+	// local reads Silo's own PostgreSQL database when Config.LocalDB is a
+	// postgres:// URL; nil otherwise (see local.go).
+	local *localState
 }
 
 var (
@@ -85,9 +88,10 @@ func New(cfg providers.Config) (providers.Provider, error) {
 				r.Header.Set("Authorization", "Bearer "+key)
 			},
 		},
-		pub: &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua},
-		now: time.Now,
-		seq: map[string]int64{},
+		pub:   &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua},
+		now:   time.Now,
+		seq:   map[string]int64{},
+		local: newLocalState(cfg.LocalDB),
 	}
 	return p, nil
 }

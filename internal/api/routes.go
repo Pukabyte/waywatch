@@ -50,6 +50,7 @@ func (s *Server) table() []route {
 		{"PATCH", "/api/v1/servers/{id}", "Servers", "Update a server; an empty api_key keeps the stored key", false, P(auth.PermServersManage), s.updateServer},
 		{"DELETE", "/api/v1/servers/{id}", "Servers", "Delete a server and its history (?confirm=<server name>)", false, P(auth.PermServersManage), s.deleteServer},
 		{"POST", "/api/v1/servers/{id}/refresh", "Servers", "Reconnect and re-detect capabilities", false, P(auth.PermServersManage), s.refreshServer},
+		{"POST", "/api/v1/servers/{id}/local-db/test", "Servers", "Test opening the server's local database (SQLite file or PostgreSQL URL) read-only", false, P(auth.PermServersManage), s.testLocalDB},
 		{"GET", "/api/v1/servers/{id}/checks", "Servers", "Reachability summary from Waywatch's polls (?hours=)", false, P(auth.PermServersView), s.serverChecks},
 
 		{"GET", "/api/v1/sessions", "Live", "Current sessions on every server", false, P(auth.PermActivityView), s.listSessions},

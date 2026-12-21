@@ -715,7 +715,9 @@ const GET: [RegExp, Handler][] = [
 								items_total: total,
 								last_error: '',
 								last_added: 12,
-								last_removed: 1
+								last_removed: 1,
+								last_incremental_at: now - 10 * 60_000,
+								incremental: true
 							},
 							syncing: false,
 							libraries: mine.map((l) => ({ id: l.remote_id, name: l.name, done: true, items_seen: l.item_count ?? 0, items_total: l.item_count })),

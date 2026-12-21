@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 var _ providers.HistoryImporter = (*Provider)(nil)
@@ -78,6 +79,29 @@ type historyCollection struct {
 // /api/v2/admin/playback-history (needs admin:monitor:read). Silo lists
 // finalized attempts newest first; opts.Since maps to started_after.
 func (p *Provider) ImportHistory(ctx context.Context, opts providers.HistoryImportOptions, emit func(providers.HistoricalPlay) error) error {
+	if p.local == nil {
+		return p.apiImportHistory(ctx, opts, emit)
+	}
+	// An error from emit is the caller stopping the import, not a database
+	// failure, so it must not trigger the API fallback.
+	var stopped error
+	_, err := localdb.Try(p.local.log, "silo-history",
+		func() (struct{}, error) {
+			err := p.localImportHistory(ctx, opts, emit)
+			var ef *emitFailure
+			if errors.As(err, &ef) {
+				stopped, err = ef.error, nil
+			}
+			return struct{}{}, err
+		},
+		func() (struct{}, error) { return struct{}{}, p.apiImportHistory(ctx, opts, emit) })
+	if stopped != nil {
+		return stopped
+	}
+	return err
+}
+
+func (p *Provider) apiImportHistory(ctx context.Context, opts providers.HistoryImportOptions, emit func(providers.HistoricalPlay) error) error {
 	cursor := ""
 	for range historyMaxPages {
 		if err := ctx.Err(); err != nil {

@@ -15,15 +15,16 @@ const MaxDigestItems = 25
 // published per pass, however many items it found, so a large import yields
 // one notification.
 type AddedDigest struct {
-	ServerID   int64       `json:"server_id"`
-	ServerName string      `json:"server_name"`
-	Generation int64       `json:"generation"` // the pass that found the items
-	Count      int64       `json:"count"`      // every addition of the pass
-	Movies     int64       `json:"movies"`
-	Episodes   int64       `json:"episodes"`
-	Series     int64       `json:"series"` // distinct series of the added episodes
-	Other      int64       `json:"other"`
-	Items      []AddedItem `json:"items"` // the first MaxDigestItems, oldest addition first
+	ServerID    int64       `json:"server_id"`
+	ServerName  string      `json:"server_name"`
+	Generation  int64       `json:"generation"`            // the pass that found the items (a quick pass: its start time in ms)
+	Incremental bool        `json:"incremental,omitempty"` // found by a quick pass
+	Count       int64       `json:"count"`                 // every addition of the pass
+	Movies      int64       `json:"movies"`
+	Episodes    int64       `json:"episodes"`
+	Series      int64       `json:"series"` // distinct series of the added episodes
+	Other       int64       `json:"other"`
+	Items       []AddedItem `json:"items"` // the first MaxDigestItems, oldest addition first
 }
 
 // AddedItem is one addition in a digest.

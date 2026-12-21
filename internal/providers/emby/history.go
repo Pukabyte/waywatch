@@ -3,8 +3,10 @@ package emby
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 var _ providers.HistoryImporter = (*Provider)(nil)
@@ -29,6 +31,20 @@ func (p *Provider) ImportHistory(ctx context.Context, opts providers.HistoryImpo
 			names[u.ID] = u.Name
 		}
 	}
+	if strings.TrimSpace(p.cfg.LocalDB) == "" {
+		return p.importHistoryAPI(ctx, opts, names, emit)
+	}
+	var late error
+	_, err := localdb.Try(p.logger(), "emby history",
+		func() (struct{}, error) { return struct{}{}, p.importHistoryLocal(ctx, opts, names, emit, &late) },
+		func() (struct{}, error) { return struct{}{}, p.importHistoryAPI(ctx, opts, names, emit) })
+	if err == nil {
+		err = late
+	}
+	return err
+}
+
+func (p *Provider) importHistoryAPI(ctx context.Context, opts providers.HistoryImportOptions, names map[string]string, emit func(providers.HistoricalPlay) error) error {
 	return providers.ReadPlaybackReporting(ctx, p.playbackReportingQuery, providers.PREmby, prSource, opts, names, emit)
 }
 

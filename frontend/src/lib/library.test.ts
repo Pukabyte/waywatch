@@ -40,6 +40,8 @@ function status(over: Partial<ServerStatus> = {}, sync: Partial<ServerStatus['sy
 			items_total: 10,
 			last_error: '',
 			last_added: 0,
+			last_incremental_at: null,
+			incremental: false,
 			last_removed: 0,
 			...sync
 		}

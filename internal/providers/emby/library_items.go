@@ -172,6 +172,9 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 		"EnableImages":           {"false"},
 		"EnableUserData":         {"false"},
 	}
+	if embyChangedSince && !req.ChangedSince.IsZero() {
+		q.Set("MinDateLastSaved", req.ChangedSince.UTC().Format(embyISO))
+	}
 	var res libItemQuery
 	if err := p.client.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
 		return providers.LibraryItemsPage{}, err
@@ -190,6 +193,23 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 	}
 	return page, nil
 }
+
+// embyISO is the date format of Emby's date-time query parameters (ISO-8601
+// UTC with seven fraction digits, as the server writes its own DateCreated).
+const embyISO = "2006-01-02T15:04:05.0000000Z"
+
+// embyChangedSince says whether GET /Items MinDateLastSaved may be relied on.
+// It is false: the parameter is in Emby's OpenAPI document, but its
+// description there is a copy of MinPremiereDate's ("The minimum premiere
+// date"), Emby is closed source so the comparison cannot be read, and no
+// server answer has been recorded here. See "Incremental listing" in
+// docs/research/emby-api.md. While false the filter is not sent, so an
+// incremental sync can never silently miss changes: it gets the full listing.
+// A variable (not a constant) so tests can exercise the request format.
+var embyChangedSince = false
+
+// SupportsChangedSince implements providers.IncrementalItemLister.
+func (p *Provider) SupportsChangedSince() bool { return embyChangedSince }
 
 // listTypes resolves the item types to list from the library's
 // CollectionType (GET /Library/VirtualFolders/Query, matched on ItemId or

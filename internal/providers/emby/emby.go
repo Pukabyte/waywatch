@@ -39,6 +39,8 @@ type Provider struct {
 	now          func() time.Time
 	pingInterval time.Duration
 
+	local localSource
+
 	speedMu sync.Mutex
 	speed   map[string]speedSample
 }

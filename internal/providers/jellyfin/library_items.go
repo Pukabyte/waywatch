@@ -8,8 +8,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 // Per-item library listing (providers.LibraryItemLister).
@@ -157,8 +159,41 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 		}
 		cur = c
 	}
+	if p.local == nil || !localListable(cur.types) {
+		return p.apiLibraryItems(ctx, req.LibraryID, cur, limit, req.ChangedSince)
+	}
+	return localdb.Try(p.local.log, "jellyfin library items",
+		func() (providers.LibraryItemsPage, error) {
+			return p.localLibraryItems(ctx, req.LibraryID, cur, limit, req.ChangedSince)
+		},
+		func() (providers.LibraryItemsPage, error) {
+			return p.apiLibraryItems(ctx, req.LibraryID, cur, limit, req.ChangedSince)
+		})
+}
+
+// SupportsChangedSince implements providers.IncrementalItemLister. The API
+// path filters with minDateLastSaved and the local path with
+// BaseItems.DateLastSaved (docs/research/jellyfin-api.md, "Incremental
+// listing").
+func (p *Provider) SupportsChangedSince() bool { return true }
+
+// changedSinceParams adds the change-time filter. Both names are sent: Jellyfin
+// 10.8 to 10.10 compile minDateLastSaved to a clause bound to the
+// minDateLastSavedForUser parameter, so it alone matches nothing there; every
+// version treats the two the same way once both are set.
+func changedSinceParams(q url.Values, since time.Time) {
+	if since.IsZero() {
+		return
+	}
+	v := since.UTC().Format("2006-01-02T15:04:05.0000000Z")
+	q.Set("minDateLastSaved", v)
+	q.Set("minDateLastSavedForUser", v)
+}
+
+// apiLibraryItems lists one page through GET /Items.
+func (p *Provider) apiLibraryItems(ctx context.Context, libraryID string, cur listCursor, limit int, since time.Time) (providers.LibraryItemsPage, error) {
 	q := url.Values{
-		"parentId":               {req.LibraryID},
+		"parentId":               {libraryID},
 		"recursive":              {"true"},
 		"includeItemTypes":       {cur.types},
 		"excludeLocationTypes":   {"Virtual"},
@@ -171,6 +206,7 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 		"enableImages":           {"false"},
 		"enableUserData":         {"false"},
 	}
+	changedSinceParams(q, since)
 	var res itemPageDTO
 	if err := p.c.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
 		return providers.LibraryItemsPage{}, err

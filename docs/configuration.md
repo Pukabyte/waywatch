@@ -23,7 +23,8 @@ Flags override environment variables. Flags take one or two dashes
 | `WAYWATCH_SECURE_COOKIES` | — | `true` when the base URL starts with `https://`, otherwise `false` | Forces the `Secure` attribute on the session cookie on (`true`) or off (`false`). Any value Go's `strconv.ParseBool` accepts (`1`, `true`, `0`, `false`, ...). Without it, the cookie is also marked Secure on requests that arrived over HTTPS through a trusted proxy. |
 | `WAYWATCH_POLL_INTERVAL` | `--poll-interval` | `10s` | Base polling interval for media servers, as a Go duration (`10s`, `1m`). Must be at least `2s`. A server is polled at this interval while something plays, at 3× when idle, and at 6× when idle with a push connection open. |
 | `WAYWATCH_MAX_CONCURRENT_POLLS` | `--max-concurrent-polls` | `8` | Maximum number of simultaneous outbound requests to media servers. Must be at least 1. |
-| `WAYWATCH_LIBRARY_SYNC_INTERVAL` | `--library-sync-interval` | `6h` | Time between two library item syncs of each server, as a Go duration. `0` turns the scheduled sync off (a sync can still be started from the Libraries page). Otherwise at least `15m`. The sync shares the request limit above and uses one request at a time. See [Library tracking](library.md). |
+| `WAYWATCH_LIBRARY_SYNC_INTERVAL` | `--library-sync-interval` | `6h` | Time between two library item syncs of each server, as a Go duration. `0` turns the scheduled sync off (a sync can still be started from the Libraries page). Otherwise at least `15m`. The sync shares the request limit above and uses one request at a time. Unset, it is 24h for servers that support quick syncs and 6h for the others; a value applies to every server. See [Library tracking](library.md). |
+| `WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL` | | `15m` | Time between quick library syncs, which read only the items a server added or changed since the last sync. A negative value turns them off, including the ones started by a library-change event. At least `1m` otherwise. See [Library tracking](library.md). |
 | `WAYWATCH_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn` (or `warning`) or `error`. `debug` also logs every HTTP request (method, path, status, duration). |
 | `WAYWATCH_LOG_FORMAT` | `--log-format` | `text` | `text` or `json`. Logs go to standard output. |
 | `WAYWATCH_SECRET_KEY` | — | read from (or generated into) `<data-dir>/secret.key` | Base64 encoding (standard alphabet) of a 32-byte key used to encrypt media server API keys and notification and integration secrets. When set, it is used instead of the file and no file is created. An invalid value stops start-up with `WAYWATCH_SECRET_KEY must be 32 bytes, base64 encoded`. See [Secret key](#secret-key). |
@@ -63,6 +64,13 @@ openssl rand -base64 32
 
 To keep using an existing installation's key, copy the contents of
 `secret.key` into the variable.
+
+## Media server local database
+
+Each server can optionally be given the path to the media server's own SQLite
+file, mounted read-only, so library, user and history reads skip the API. It is
+set per server in the Servers page, not by an environment variable. See
+[Local database](local-database.md).
 
 ## Geolocation database
 

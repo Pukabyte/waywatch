@@ -16,6 +16,8 @@ export interface SyncState {
 	last_error: string;
 	last_added: number;
 	last_removed: number;
+	last_incremental_at: number | null;
+	incremental: boolean;
 }
 
 export interface LibraryProgress {

@@ -121,5 +121,6 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 	caps[providers.CapDevices] = unavailable("The Plex Media Server API reference documents no device list.")
 	caps[providers.CapScheduledTasks] = unavailable("Not implemented for Plex (the server's Butler tasks are not read yet).")
 	caps[providers.CapActivityLog] = unavailable("Plex has no activity log endpoint in its API reference.")
+	p.localCapabilities(ctx, caps)
 	return caps.Normalize(), nil
 }

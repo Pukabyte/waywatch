@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 const (
@@ -20,6 +21,15 @@ const (
 // household profiles; Waywatch tracks the accounts, which is also what
 // sessions name in user_id.
 func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
+	if p.local != nil {
+		return localdb.Try(p.local.log, "silo-users",
+			func() ([]providers.User, error) { return p.localUsers(ctx) },
+			func() ([]providers.User, error) { return p.apiUsers(ctx) })
+	}
+	return p.apiUsers(ctx)
+}
+
+func (p *Provider) apiUsers(ctx context.Context) ([]providers.User, error) {
 	var out []providers.User
 	err := paginate(ctx, func(cursor string) (*pageInfo, error) {
 		var col userCollection
@@ -27,20 +37,44 @@ func (p *Provider) Users(ctx context.Context) ([]providers.User, error) {
 			return nil, forbidden(err, monitorNeed)
 		}
 		for _, u := range col.Items {
-			usr := providers.User{
-				ID:         u.ID,
-				Name:       u.Username,
-				IsAdmin:    u.Role == "admin",
-				IsDisabled: !u.Enabled,
-			}
-			if u.LastActiveAt != nil {
-				usr.LastActivity = *u.LastActiveAt
-			}
-			out = append(out, usr)
+			out = append(out, userOf(u))
 		}
 		return col.Page, nil
 	})
 	return out, err
+}
+
+// userOf maps an account, as the API returns it or as a local row builds it.
+func userOf(u adminUser) providers.User {
+	usr := providers.User{
+		ID:         u.ID,
+		Name:       u.Username,
+		IsAdmin:    u.Role == "admin",
+		IsDisabled: !u.Enabled,
+	}
+	if u.LastActiveAt != nil {
+		usr.LastActivity = *u.LastActiveAt
+	}
+	return usr
+}
+
+// mediaItemOf maps a catalog row to a recently added item.
+func mediaItemOf(it catalogItem) providers.MediaItem {
+	mi := providers.MediaItem{
+		ID:            it.ContentID,
+		Type:          mapItemType(it.Type),
+		Title:         it.Title,
+		SeriesTitle:   it.SeriesTitle,
+		SeasonNumber:  it.SeasonNumber,
+		EpisodeNumber: it.EpisodeNumber,
+		Year:          it.Year,
+		ImageItemID:   it.ContentID,
+		AddedAt:       it.AddedAt,
+	}
+	if len(it.LibraryIDs) > 0 {
+		mi.LibraryID = it.LibraryIDs[0]
+	}
+	return mi
 }
 
 // Devices lists known devices (GET /api/v2/admin/devices). Silo reports the
@@ -74,6 +108,15 @@ func (p *Provider) Devices(ctx context.Context) ([]providers.Device, error) {
 // Libraries lists libraries (GET /api/v2/libraries, unscoped admin key only).
 // Silo's library list carries no item counts, so ItemCount is nil.
 func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
+	if p.local != nil {
+		return localdb.Try(p.local.log, "silo-libraries",
+			func() ([]providers.Library, error) { return p.localLibraries(ctx) },
+			func() ([]providers.Library, error) { return p.apiLibraries(ctx) })
+	}
+	return p.apiLibraries(ctx)
+}
+
+func (p *Provider) apiLibraries(ctx context.Context) ([]providers.Library, error) {
 	var col libraryCollection
 	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/libraries", nil, nil, &col); err != nil {
 		return nil, forbidden(err, unscopedNeed)
@@ -117,6 +160,15 @@ func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.Me
 	if limit <= 0 {
 		limit = 20
 	}
+	if p.local != nil {
+		return localdb.Try(p.local.log, "silo-recent",
+			func() ([]providers.MediaItem, error) { return p.localRecentlyAdded(ctx, limit) },
+			func() ([]providers.MediaItem, error) { return p.apiRecentlyAdded(ctx, limit) })
+	}
+	return p.apiRecentlyAdded(ctx, limit)
+}
+
+func (p *Provider) apiRecentlyAdded(ctx context.Context, limit int) ([]providers.MediaItem, error) {
 	var items []catalogItem
 	for _, w := range recentWindows {
 		items = items[:0]
@@ -150,21 +202,7 @@ func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.Me
 	}
 	out := make([]providers.MediaItem, 0, len(items))
 	for _, it := range items {
-		mi := providers.MediaItem{
-			ID:            it.ContentID,
-			Type:          mapItemType(it.Type),
-			Title:         it.Title,
-			SeriesTitle:   it.SeriesTitle,
-			SeasonNumber:  it.SeasonNumber,
-			EpisodeNumber: it.EpisodeNumber,
-			Year:          it.Year,
-			ImageItemID:   it.ContentID,
-			AddedAt:       it.AddedAt,
-		}
-		if len(it.LibraryIDs) > 0 {
-			mi.LibraryID = it.LibraryIDs[0]
-		}
-		out = append(out, mi)
+		out = append(out, mediaItemOf(it))
 	}
 	return out, nil
 }

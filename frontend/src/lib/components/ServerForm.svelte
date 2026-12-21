@@ -4,7 +4,7 @@
 	// Used by the setup wizard and the Servers page.
 	import { api, ApiError, errorText } from '../api.ts';
 	import { providerLabel } from '../format.ts';
-	import type { ProviderKind, Server, TestResult } from '../types.ts';
+	import type { LocalDbTestResult, ProviderKind, Server, TestResult } from '../types.ts';
 	import CapabilityMatrix from './CapabilityMatrix.svelte';
 	import Icon from './Icon.svelte';
 	import Notice from './Notice.svelte';
@@ -36,6 +36,29 @@
 	let caMode = $state<'keep' | 'replace' | 'remove'>('keep');
 	// svelte-ignore state_referenced_locally
 	let advanced = $state(Boolean(server?.tls_skip_verify || server?.has_ca_cert));
+
+	// svelte-ignore state_referenced_locally
+	let localDb = $state(server?.local_db_path ?? '');
+	// A saved PostgreSQL URL is never sent back to the browser; leaving the field
+	// empty keeps it, and "Remove" clears it.
+	// svelte-ignore state_referenced_locally
+	let localDbSecretSaved = $state(Boolean(server?.local_db_secret));
+	const localDbIsUrl = $derived(/^postgres(ql)?:\/\//i.test(localDb.trim()));
+	let localDbResult = $state<LocalDbTestResult | null>(null);
+	let localDbTesting = $state(false);
+
+	async function testLocalDb() {
+		if (!server) return;
+		localDbTesting = true;
+		localDbResult = null;
+		try {
+			localDbResult = await api.post<LocalDbTestResult>(`/api/v1/servers/${server.id}/local-db/test`, localDb.trim() ? { path: localDb.trim() } : {});
+		} catch (err) {
+			localDbResult = { ok: false, message: errorText(err).message };
+		} finally {
+			localDbTesting = false;
+		}
+	}
 
 	let test = $state<TestResult | null>(null);
 	let testing = $state(false);
@@ -143,6 +166,7 @@
 				api_key: apiKey.trim(),
 				tls_skip_verify: advanced && tlsSkip
 			};
+			if (!(localDbSecretSaved && !localDb.trim())) body.local_db_path = localDb.trim();
 			if (ca !== undefined) body.ca_cert_pem = ca;
 			let saved: Server;
 			if (editing && server) {
@@ -323,6 +347,51 @@
 					{/if}
 				</div>
 			</div>
+		{/if}
+	</div>
+
+	<div>
+		<label class="label" for="ldb-{uid}">Local database (file path, or a PostgreSQL URL for Silo) <span class="font-normal text-subtle">(optional)</span></label>
+		<div class="flex gap-2">
+			<input
+				id="ldb-{uid}"
+				class="input font-mono"
+				type={localDbIsUrl ? 'password' : 'text'}
+				autocomplete="off"
+				spellcheck="false"
+				placeholder={localDbSecretSaved
+					? `A connection is saved${server?.local_db_redacted ? ` (${server.local_db_redacted})` : ''}`
+					: '/media-db/library.db or postgres://user:password@host:5432/silo'}
+				bind:value={localDb}
+				aria-describedby="ldb-{uid}-help"
+			/>
+			{#if localDbSecretSaved}
+				<button
+					type="button"
+					class="btn"
+					onclick={() => {
+						localDbSecretSaved = false;
+						localDb = '';
+						localDbResult = null;
+					}}>Remove</button
+				>
+			{/if}
+			{#if editing}
+				<button type="button" class="btn" onclick={testLocalDb} disabled={localDbTesting}>
+					{localDbTesting ? 'Testing…' : 'Test'}
+				</button>
+			{/if}
+		</div>
+		<p id="ldb-{uid}-help" class="help">
+			Path inside the Waywatch container to the media server's own SQLite database, mounted read-only, or for Silo a
+			PostgreSQL URL for a read-only role. A URL contains a password, so it is stored encrypted and never shown
+			again. Speeds up library scans, users and history import; live sessions still use the API. Falls back to the
+			API if the database cannot be read.
+		</p>
+		{#if localDbResult}
+			<p class="help {localDbResult.ok ? 'text-ok!' : 'text-bad!'}" aria-live="polite">
+				{localDbResult.message}{localDbResult.ok && localDbResult.tables_found ? ` (${localDbResult.tables_found} tables)` : ''}
+			</p>
 		{/if}
 	</div>
 

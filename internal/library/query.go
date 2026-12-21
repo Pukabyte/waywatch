@@ -107,6 +107,7 @@ func (s *Service) Status(ctx context.Context, f Filter) ([]ServerStatus, error) 
 		}
 		ss := ServerStatus{ServerID: sv.ID, ServerName: sv.Name, Provider: string(sv.Provider), Sync: *st, Syncing: running == sv.ID,
 			Libraries: []LibraryProgress{}, Complete: st.LastCompleteAt != nil}
+		ss.Sync.Incremental = s.incrementalCapable(sv.ID)
 		cs, ok := sv.Capabilities[providers.CapLibraryItems]
 		ss.Supported = ok && cs.Support.Available()
 		switch {

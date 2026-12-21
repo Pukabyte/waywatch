@@ -691,3 +691,168 @@ on that surface.
 - The contract is "not yet locked" before 1.0. Field additions are expected, and clients are told
   to decode leniently and gate on the capability documents. Re-check
   `contracts/api/v2/openapi.json` before implementing.
+
+---
+
+## 9. Data storage (local database)
+
+Read on 2026-12-21 from `main` of `github.com/Silo-Server/silo-server`, commit
+`a12a0d609bc0908f49ae41b0b2cb502a98d132fb` (every link below is pinned to it). Silo is
+open source, so the schema and the API handlers were read from source, not inferred.
+
+NOT VERIFIED: nothing was run against a real Silo database or a live PostgreSQL. The SQL
+was written from the handlers' own queries and checked only against fakes (see Tests).
+
+### 9.1 Storage and migrations
+
+- Silo stores its data in **PostgreSQL** (pgvector), schema `public`, plus Redis. Migrations
+  are goose files: [`migrations/sql/`](https://github.com/Silo-Server/silo-server/tree/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql)
+  (836 files; baseline
+  [`001_schema.sql`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql/001_schema.sql),
+  later ones are `ALTER`s such as `20260912231314_rename_tables_for_consistency.sql`, which
+  renamed `playback_history_admin` to `admin_playback_history`). The tables are named with
+  the `public.` prefix in the migrations.
+- The Silo adapter reads this database when `Config.LocalDB` is a `postgres://` or
+  `postgresql://` URL (`localdb.OpenPostgres`: sessions forced
+  `default_transaction_read_only=on`, 30 s statement timeout, two connections at most).
+  Any other `LocalDB` value (a SQLite path) does not apply to Silo and is ignored: API only.
+  The role in the URL only needs `SELECT` on the tables in 9.3. The URL is never logged.
+- Every local read goes through `localdb.Try`: a connection, schema, query, scan or
+  unexpected-value failure logs one warning a minute (without the URL) and the API read
+  runs instead. The handle is opened lazily, the schema (tables and columns of 9.3) is
+  probed once per handle and feature, and after any failure (including a failed probe) it is
+  not reopened for one minute. Local queries wait 25 ms after the previous one, and pages
+  are keyset pages (no `OFFSET`).
+
+### 9.2 What is read locally and what stays on the API
+
+| Read | Where | Why |
+| --- | --- | --- |
+| Library item listing | local | Port of Silo's own `ListAdminCatalogItems`; ids and fields rebuilt exactly (9.4). |
+| Libraries | local, plus `ItemCount` | `media_folders` order (`sort_order, id`) is what the API lists. The count (movies + series + episodes the item listing would return) is added for enabled movie, series and mixed libraries only; the API reports none. |
+| Recently added | local | Same windows as the API (30 then 365 days); the API sorts a content_id-ordered, page-capped sample, local takes the true newest. |
+| Users | local | `users` + `user_last_activity`, id order like `ListAdminUsersPage`. |
+| Playback history import | local | Silo's own `admin_playback_history` projection, same post-processing (9.4). |
+| Devices | API | Silo builds devices per account from per-account stores (`ReadAdminDevices` fans out over `ForUser` stores and merges in memory), not from one table. |
+| Live sessions, events, commands, images, tasks | API | In memory or not catalog data. |
+
+### 9.3 Tables and columns read
+
+- Items: `media_items(content_id, type, title, year, genres, imdb_id, tmdb_id, tvdb_id)`,
+  `episodes(content_id, series_id, title, season_number, episode_number, air_date, imdb_id, tmdb_id, tvdb_id)`,
+  `media_item_libraries(content_id, media_folder_id, first_seen_at)`,
+  `episode_libraries(episode_id, media_folder_id, first_seen_at)`,
+  `media_folders(id, enabled)`,
+  `media_files(id, content_id, episode_id, media_folder_id, resolution, codec_video, codec_audio, hdr, container, bitrate, file_size, video_tracks, audio_tracks, missing_since, extra_id)`,
+  `item_people(id, content_id, person_id, kind, sort_order)`, `people(id, name)`.
+- Libraries: `media_folders(id, name, type, enabled, sort_order)` and the membership tables above.
+- Users: `users(id, username, role, enabled)`, `user_last_activity(user_id, last_active_at)`
+  ([`20261029133717_add_user_last_activity.sql`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql/20261029133717_add_user_last_activity.sql)).
+- History: `admin_playback_history(session_id, user_id, profile_id, profile_name, media_item_id, media_file_id, effective_media_file_id, play_method, started_at, ended_at, watched_seconds, duration_seconds, completed, played_seconds, measured, paused_seconds, client_ip, device_id, device_platform, client_name, client_version, video_decision, audio_decision, end_reason, target_video_codec, target_resolution, target_audio_codec, target_audio_channels, output_container, target_bitrate_kbps, transcode_hw_accel, adaptation_reasons, audio_track_index)`
+  joined by primary key to `users`, `media_items`, `episodes`, `media_files(id, media_folder_id, resolution, codec_video, codec_audio, audio_channels, container, bitrate, hdr, video_tracks, audio_tracks)`.
+  Baseline and additions: `001_schema.sql` (`playback_history_admin`), `008_activity_session_details.sql`
+  (`client_ip inet`, `audio_track_index`), `20261115044039_add_playback_session_adaptation_reasons.sql`
+  (`adaptation_reasons text[]`), `20261122044513_playback_analytics_history_and_daily_metrics.sql`,
+  `20261122163949_playback_analytics_node_snapshots_and_effective_media.sql`
+  (`effective_media_file_id`). Index `idx_admin_playback_history_ended (ended_at DESC)` serves the order.
+- Content ids: `content_id` columns are `text COLLATE "C"`
+  ([`20260612130000_deterministic_content_id.sql`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql/20260612130000_deterministic_content_id.sql),
+  [`20261104070617_content_id_references_c_collation.sql`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql/20261104070617_content_id_references_c_collation.sql)),
+  which is what makes content_id keyset paging stable. Primary keys: `media_item_libraries (content_id, media_folder_id)`,
+  `episode_libraries (episode_id, media_folder_id)`.
+
+### 9.4 Evidence that ids and shapes match the API
+
+The API handler
+([`internal/apiv2/admin_catalog_items.go`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/internal/apiv2/admin_catalog_items.go))
+is a thin wrapper over
+[`internal/catalog/admin_item_listing.go`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/internal/catalog/admin_item_listing.go),
+which is plain SQL; the adapter ports it and feeds the result to the same `mapCatalogItem`.
+
+- Item id: `content_id` is the stored text key (for example `movie-tmdb-949`) and is returned
+  verbatim as `content_id`; episodes use `episodes.content_id`; an episode's parent id is
+  `episodes.series_id`, its parent title the series row's `title`.
+- Library ids: `media_folders.id` printed as decimal text (`IDFromInt` is `fmt.Sprint`); an
+  item carries every enabled library ordered by id, so "first library" is the lowest id.
+- `added_at` is `min(first_seen_at)` over the item's enabled libraries (that library's value
+  when a library filter is used), as in the API; rows without one are not listed.
+- Page order and cursor: the API orders movies, series and episodes together by
+  `content_id COLLATE "C"` after a cursor that holds the last content_id; the adapter keeps
+  that order and uses its own cursor (`v=1&src=pg&l=<content_id>`). Silo's cursors are
+  HMAC-signed, so a local cursor cannot continue on the API and an API cursor cannot
+  continue locally. If the database fails part way through a local listing the call returns an
+  error telling the caller to restart; the restart's first page then uses the API during the
+  one-minute back-off. A non-local cursor always goes to the API.
+- File facts: the first present, non-extra file in an enabled library, ordered by `media_files.id`;
+  video codec and dynamic range from `video_tracks[0]` (port of
+  `tonemap.DynamicRangeForVideoTrack`), audio codec from the audio track
+  `mediatrack.SelectAudioTrack` picks with no language preference (decodable tracks first,
+  then the `default` track, else the first; port, covers only that case), file columns fill what the
+  tracks lack, `media_files.hdr` with no range gives `hdr_unknown`, `bitrate` is kbps,
+  `file_size` is summed over every version. A multi-episode file belongs to its first episode.
+- Genres and cast: `media_items.genres` for movies and series only; cast is `item_people`
+  rows of kind 1 (actor) and 5 (guest star) in `kind, sort_order, id` order (`splitCastCrew`).
+  The adapter always includes cast, as the API does when `item_metadata` is reported (true on
+  every build that serves the listing).
+- External ids: `imdb_id`, `tmdb_id`, `tvdb_id` columns cast to text.
+- Users: `id` as decimal text, `role` folded to `admin` or `user` (`roleOf`), `enabled`,
+  `last_active_at` from `user_last_activity` (what `loadUserLastActiveAt` reads).
+- History: the SELECT is Silo's `adminPlaybackHistorySelectSQL` cut down to the stored
+  columns, with the same joins, `ORDER BY ended_at DESC, session_id DESC` and row-value
+  keyset `(ended_at, session_id) < ($, $)`; `since` is `started_at >= $`. Post-processing
+  ported from `scanAdminPlaybackHistoryRow`: the selected audio track
+  (`audio_track_index`, else default, else first) overrides source audio codec and channels,
+  source bitrate above 10,000,000 is divided by 1000 and non-positive becomes absent, and a
+  direct play carries no adaptation reasons while others keep the known reasons once each in
+  vocabulary order (`NormalizeAdaptationReasons`). The row then goes through the same
+  `historyEntry.play()` as the API path, so `Key` (`silo:<session_id>`) is identical and a
+  fallback that repeats rows after a partial local import is deduplicated by the importer.
+
+### 9.5 Differences and limits
+
+- Recently added: with more than 2,000 items added in the window, the API's sample (first
+  pages in content_id order) may miss the newest items; local returns the true newest.
+- Library `ItemCount` exists only locally; with the API it stays nil.
+- A key without `admin:monitor:read` still needs it for sessions; the database role replaces
+  the scope only for the reads listed in 9.2.
+- UNVERIFIED against a live database: every SQL statement (syntax, plans, index use at scale),
+  pgx type handling of the casts used (`::text`, `::int`, `::bigint`, `to_json(...)::text`),
+  the `end_reason`/`transcode_hw_accel` values on old rows, and behaviour on a Silo version
+  other than the pinned commit. The schema probe refuses a database whose tables or columns
+  differ, so an incompatible version falls back to the API instead of failing.
+
+### 9.6 Tests
+
+`internal/providers/silo/local_test.go` registers a small fake `database/sql` driver that answers
+statements from canned rows. It exercises the real SQL builders, row scanning, mapping, cursor,
+throttle, once-per-minute reopen, schema probe and API fallback, and asserts the local result
+equals the API-path mapping of the same data (`mapCatalogItem`, `mediaItemOf`, `userOf`,
+`historyEntry.play`). It does not run any SQL against PostgreSQL.
+
+## 10. Incremental listing (changed since)
+
+Adapter state: `SupportsChangedSince()` is **false** for the API path and **true**
+only while the PostgreSQL local reader is configured.
+
+API: `GET /api/v2/admin/catalog/items` has `library_id`, `type`, `added_after` and
+`content_ids` only (section 3.6). `added_after` finds new items, not edited ones,
+and there is no updated-since filter, so the API cannot answer "changed since".
+When ChangedSince is set but the local reader is not in use (not configured, or
+failing and backing off), the listing ignores it and returns everything, which is
+a superset.
+
+Local (PostgreSQL): verified in the schema at
+[`001_schema.sql`](https://github.com/Silo-Server/silo-server/blob/a12a0d609bc0908f49ae41b0b2cb502a98d132fb/migrations/sql/001_schema.sql):
+`media_items.updated_at`, `episodes.updated_at` and `media_files.updated_at` are
+`timestamptz NOT NULL DEFAULT now()`. The main writers set it explicitly
+(`internal/catalog/item_repo.go`, `episode_repo.go`: `updated_at = NOW()`); there is
+no trigger. An item is returned when any of these is at or after the bound (a
+`timestamptz` bound, UTC): the item's `updated_at`, its first library membership
+time (`added_at`), or the `updated_at` of a present non-extra file (a new quality
+or file change). Keyset paging on `content_id` and the cursor are unchanged; the
+bound is bound as the next parameter after `$1`, `$2` and the library id. A
+database without the three columns falls back to the API (full listing).
+
+Not verified: that every code path that edits an item bumps `updated_at`
+(updates of unrelated columns such as `match_ignored_at` do not, and they are not
+listed fields); no run against a live Silo database.

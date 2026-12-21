@@ -288,3 +288,30 @@ func TestLibCursorRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestLibraryItemsChangedSinceQuery(t *testing.T) {
+	f, srv := newFakePlex(t)
+	var got []*http.Request
+	h := sectionRoute(t, map[string]string{"1": "library_movies.synthesized.json"})
+	f.routes["/library/sections/1/all"] = func(w http.ResponseWriter, r *http.Request) { got = append(got, r); h(w, r) }
+	p := newTestProvider(t, srv, testToken)
+	if !p.SupportsChangedSince() {
+		t.Fatal("SupportsChangedSince should be true")
+	}
+	since := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	for _, s := range []time.Time{since, {}} {
+		if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "1", ChangedSince: s}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(got) != 2 {
+		t.Fatalf("%d requests", len(got))
+	}
+	// Raw query: the operator is part of the parameter name.
+	if want := strconv.FormatInt(since.Unix()-1, 10); got[0].URL.Query().Get("updatedAt>>") != want {
+		t.Errorf("updatedAt>> = %q, want %s (query %s)", got[0].URL.Query().Get("updatedAt>>"), want, got[0].URL.RawQuery)
+	}
+	if strings.Contains(got[1].URL.RawQuery, "updatedAt") {
+		t.Errorf("filter sent without ChangedSince: %s", got[1].URL.RawQuery)
+	}
+}
