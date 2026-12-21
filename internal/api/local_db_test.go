@@ -126,12 +126,14 @@ func TestServerLocalDBPostgresIsSecret(t *testing.T) {
 	if err != nil || cfg.LocalDB != dsn {
 		t.Fatalf("config: %v %q", err, cfg.LocalDB)
 	}
-	// The test endpoint fails (nothing listens) without echoing the password.
+	// PostgreSQL is valid storage but the Jellyfin adapter requires a SQLite
+	// file. The feature diagnostic must reject the wrong engine without
+	// echoing the encrypted URL or its password.
 	var res struct {
 		OK      bool   `json:"ok"`
 		Message string `json:"message"`
 	}
-	if code := c.do("POST", "/api/v1/servers/"+id+"/local-db/test", nil, &res); code != 200 || res.OK || strings.Contains(res.Message, "s3cretpw") {
+	if code := c.do("POST", "/api/v1/servers/"+id+"/local-db/test", nil, &res); code != 200 || res.OK || res.Message != "This provider's local reads require a SQLite database file." || strings.Contains(res.Message, "s3cretpw") {
 		t.Fatalf("test: %d %+v", code, res)
 	}
 	// Omitted keeps the secret; a path replaces it; empty clears.

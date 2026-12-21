@@ -24,10 +24,11 @@ const (
 
 func init() {
 	providers.Register(providers.Registration{
-		Kind:     providers.KindPlex,
-		Name:     "Plex",
-		New:      New,
-		Identify: Identify,
+		Kind:               providers.KindPlex,
+		Name:               "Plex",
+		New:                New,
+		Identify:           Identify,
+		LocalDBDiagnostics: localDBDiagnostics,
 		// /identity is Plex-specific; no other product answers it with a
 		// machineIdentifier, so the order relative to the others is free.
 		Priority: 5,

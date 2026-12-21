@@ -86,6 +86,34 @@ func (p *Provider) prDB() (*sql.DB, error) {
 	return db, nil
 }
 
+func localDBDiagnostics(ctx context.Context, path string, _ *sql.DB) []providers.LocalDBFeature {
+	history := providers.LocalDBFeature{Name: "history imports", State: "local", Message: "Playback Reporting history is ready for local reads."}
+	if !strings.EqualFold(filepath.Base(path), prDBName) {
+		path = filepath.Join(filepath.Dir(path), prDBName)
+	}
+	db, err := localdb.Open(path)
+	if err != nil {
+		history.State = "fallback"
+		history.Message = "Playback Reporting schema is unavailable; history imports will use the API."
+	} else {
+		defer db.Close()
+		if err := localdb.RequireTables(ctx, db, "PlaybackActivity"); err != nil {
+			history.State = "fallback"
+			history.Message = "Playback Reporting schema is unavailable; history imports will use the API."
+		} else if err := localdb.RequireColumns(ctx, db, "PlaybackActivity", "DateCreated", "UserId", "ItemId", "ItemType", "ItemName", "PlaybackMethod", "ClientName", "DeviceName", "PlayDuration"); err != nil {
+			history.State = "fallback"
+			history.Message = "Playback Reporting schema is unavailable; history imports will use the API."
+		}
+	}
+	return []providers.LocalDBFeature{
+		history,
+		{Name: "libraries and inventory", State: "api", Message: "Emby catalog reads stay on the API."},
+		{Name: "users and devices", State: "api", Message: "Emby account and device stores stay on the API."},
+		{Name: "recently added", State: "api", Message: "Recently added items stay on the API."},
+		{Name: "live sessions", State: "api", Message: "Live sessions exist only in server memory."},
+	}
+}
+
 // Close releases the local database handle, if one was opened.
 func (p *Provider) Close() error {
 	s := &p.local

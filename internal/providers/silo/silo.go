@@ -26,10 +26,11 @@ const (
 
 func init() {
 	providers.Register(providers.Registration{
-		Kind:     providers.KindSilo,
-		Name:     "Silo",
-		New:      New,
-		Identify: Identify,
+		Kind:               providers.KindSilo,
+		Name:               "Silo",
+		New:                New,
+		Identify:           Identify,
+		LocalDBDiagnostics: localDBDiagnostics,
 		// Silo's Jellyfin-compatible listener mimics Jellyfin, so Silo is
 		// probed before every other product.
 		Priority: 20,

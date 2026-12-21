@@ -812,3 +812,38 @@ func TestChangedSinceSupportAndFallback(t *testing.T) {
 		t.Fatalf("%+v %v", page, err)
 	}
 }
+
+func TestLocalDBDiagnosticsReportsPerFeatureReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		missing string
+		want    string
+	}{
+		{"ready", "", "local"},
+		{"sparse schema", "media_files.codec_video", "fallback"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := &fakePG{handler: func(q string, args []driver.NamedValue) fakeReply {
+				if r, ok := schemaReply(q, args, tc.missing); ok {
+					return r
+				}
+				return fakeReply{err: errors.New("unexpected diagnostic statement")}
+			}}
+			db := sql.OpenDB(f.connector())
+			defer db.Close()
+			features := localDBDiagnostics(context.Background(), "", db)
+			for _, feature := range features {
+				if feature.Name == "library inventory" {
+					if feature.State != tc.want {
+						t.Fatalf("inventory = %+v", feature)
+					}
+					if feature.State == "fallback" && feature.Message != "Required local schema is unavailable; this feature will use the API." {
+						t.Fatalf("unsafe fallback message: %q", feature.Message)
+					}
+					return
+				}
+			}
+			t.Fatal("missing inventory diagnostic")
+		})
+	}
+}

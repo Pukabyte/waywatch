@@ -66,6 +66,30 @@ func buildPlexDB(t *testing.T, schema string) string {
 	return path
 }
 
+func TestLocalDBDiagnosticsReportsFeatureFallback(t *testing.T) {
+	path := buildPlexDB(t, `
+CREATE TABLE library_sections (id INTEGER, name TEXT, section_type INTEGER);
+CREATE TABLE metadata_items (id INTEGER, library_section_id INTEGER, metadata_type INTEGER);
+CREATE TABLE accounts (id INTEGER, name TEXT);
+CREATE TABLE devices (id INTEGER, identifier TEXT, name TEXT);`)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	features := localDBDiagnostics(context.Background(), path, db)
+	states := map[string]string{}
+	for _, feature := range features {
+		states[feature.Name] = feature.State
+		if feature.State == "fallback" && feature.Message != "Required local schema is unavailable; this feature will use the API." {
+			t.Fatalf("unsafe fallback message: %q", feature.Message)
+		}
+	}
+	if states["libraries"] != "local" || states["devices"] != "fallback" || states["history"] != "api" {
+		t.Fatalf("states = %#v", states)
+	}
+}
+
 func localProvider(t *testing.T, path string) *Provider {
 	t.Helper()
 	_, srv := newFakePlex(t)
