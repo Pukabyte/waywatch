@@ -224,7 +224,8 @@ func TestHomeAssistantDocsMatchTheEndpoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc := string(b)
+	// Windows checkouts may convert the doc to CRLF.
+	doc := strings.ReplaceAll(string(b), "\r\n", "\n")
 
 	m := regexp.MustCompile("(?s)```json\n(.*?)```").FindStringSubmatch(doc)
 	if m == nil {
