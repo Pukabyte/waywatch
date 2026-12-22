@@ -140,7 +140,7 @@
 	<div class="space-y-5">
 		{#each navGroups as group (group.label)}
 			<div>
-				{#if !compact}<p class="mb-2 px-3 text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase">{group.label}</p>{/if}
+				{#if !compact}<p class="mb-2 px-3 text-xs font-medium text-subtle">{group.label}</p>{/if}
 				<ul class="flex flex-col gap-1" aria-label={group.label}>
 					{#each group.items as item (item.path)}
 						{@const active = isActive(item.path)}

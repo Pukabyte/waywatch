@@ -5,6 +5,24 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.18] - 2026-12-22
+
+### Added
+
+- Sorting on the lists across the app. Select a column header to sort by it, and again to reverse it; the main lists have a sort menu on phones. History sorts by start and watched time, and logs stay newest first. Users and people sort by name, plays, watch time and last activity, and library items by title, size, run time and date added, across all pages and not only the one shown. The API takes the same choices as `sort`.
+
+### Changed
+
+- Large libraries load much faster. With a million items the Libraries status and overview answer in about 2 ms (they took 3.5 s and 21 s), sorted item pages in 2 to 3 ms, never watched items in 0.2 s (44 s before) and cold content in 0.8 s (10 s before). See [performance.md](docs/performance.md#large-libraries).
+- Returning to a list shows its last content at once while it refreshes. This is kept in memory only and forgotten at sign-out.
+- The app's own scripts and styles are sent compressed.
+- Live Activity gives the full width to the streams. Recent events moved below them, the summary is one line, and the stream cards are quieter and line up.
+- The Users page is a table on wide screens, and section labels are no longer in capitals.
+
+### Upgrading
+
+- The first start builds new indexes for the library. That took 30 seconds with a million tracked items and added about 150 MiB to the database; most installations will not notice it. Let it finish before restarting the container.
+
 ## [0.1.0-beta.17] - 2026-12-22
 
 ### Fixed

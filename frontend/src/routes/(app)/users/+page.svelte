@@ -10,6 +10,10 @@
 	import { formatDate, formatHours, formatNumber, relativeTime } from '#lib/format.ts';
 	import type { PeopleUser, PeopleUserList, Label } from '#lib/people.ts';
 	import { groupByPerson, splitLabels } from '#lib/people.ts';
+	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '#lib/sort.ts';
+	import { USER_SORTS } from '#lib/people.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
+	import SortSelect from '#lib/components/SortSelect.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -29,11 +33,15 @@
 	const accountsView = $derived(page.url.searchParams.get('view') === 'accounts');
 	const grouped = $derived(page.url.searchParams.get('group') === 'person');
 
+	const sort = $derived(parseSort(page.url.searchParams.get('sort'), 'activity_desc', ['activity', 'plays', 'watched', 'name', 'first_seen']));
+	const setSort = (next: Sort) => setQuery({ sort: sortString(next), offset: 0 });
+	const onsort = (key: string, first: SortDir) => setSort(nextSort(sort, key, first));
+
 	// svelte-ignore state_referenced_locally
 	let search = $state(q);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
-	function setQuery(next: { q?: string; offset?: number; label_id?: string; linked?: string; group?: boolean }) {
+	function setQuery(next: { q?: string; offset?: number; label_id?: string; linked?: string; group?: boolean; sort?: string }) {
 		const nq = next.q ?? q;
 		const no = next.offset ?? offset;
 		void goto(
@@ -44,6 +52,7 @@
 					linked: next.linked ?? linked,
 					group: (next.group ?? grouped) ? 'person' : null,
 					view: 'accounts',
+					sort: next.sort ?? page.url.searchParams.get('sort'),
 					offset: no || null
 				}),
 			{ replace: true, reset: false }
@@ -63,14 +72,7 @@
 	const labelOptions = $derived(splitLabels(labels.data?.items ?? []));
 
 	function load() {
-		void users.run(
-			(signal) =>
-				api.get<PeopleUserList>('/api/v1/users', {
-					query: { server_id: scope.serverId, q, label_id: labelId, linked, limit: LIMIT, offset },
-					signal
-				}),
-			{ keep: true }
-		);
+		void users.get('/api/v1/users', { server_id: scope.serverId, q, label_id: labelId, linked, sort: sortString(sort), limit: LIMIT, offset });
 	}
 
 	$effect(() => {
@@ -78,6 +80,7 @@
 		void offset;
 		void labelId;
 		void linked;
+		void sort;
 		void scope.serverId;
 		untrack(load);
 	});
@@ -149,6 +152,7 @@
 			<option value="0">Not linked</option>
 		</select>
 	</div>
+	<SortSelect id="user-sort" {sort} onchange={setSort} options={USER_SORTS} />
 	<label class="flex items-center gap-2 text-sm text-muted">
 		<input type="checkbox" class="checkbox" checked={grouped} onchange={(e) => setQuery({ group: e.currentTarget.checked })} />
 		Group by person
@@ -177,12 +181,12 @@
 			<caption class="sr-only">Media server users</caption>
 			<thead>
 				<tr>
-					<th scope="col">Name</th>
+					<SortHeader key="name" {sort} {onsort}>Name</SortHeader>
 					<th scope="col">Server</th>
-					<th scope="col" class="text-right">Plays</th>
-					<th scope="col" class="text-right">Watch time</th>
-					<th scope="col">Last activity</th>
-					<th scope="col">First seen</th>
+					<SortHeader key="plays" {sort} {onsort} num>Plays</SortHeader>
+					<SortHeader key="watched" {sort} {onsort} num>Watch time</SortHeader>
+					<SortHeader key="activity" {sort} {onsort} first="desc">Last activity</SortHeader>
+					<SortHeader key="first_seen" {sort} {onsort} first="desc">First seen</SortHeader>
 				</tr>
 			</thead>
 			{#each groups as g (g.person?.id ?? 0)}

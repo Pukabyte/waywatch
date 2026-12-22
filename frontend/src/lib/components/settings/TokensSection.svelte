@@ -8,6 +8,8 @@
 	import type { ApiToken, Permission, PermissionInfo } from '../../types.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -95,6 +97,12 @@
 			revokeBusy = false;
 		}
 	}
+	const sort = new TableSort<ApiToken>({
+		name: (t) => t.name,
+		created: (t) => t.created_at,
+		expires: (t) => t.expires_at,
+		used: (t) => t.last_used_at
+	});
 </script>
 
 <Section
@@ -120,17 +128,17 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Name</th>
+						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
 						<th scope="col">Prefix</th>
 						<th scope="col">Scopes</th>
-						<th scope="col">Created</th>
-						<th scope="col">Expires</th>
-						<th scope="col">Last used</th>
+						<SortHeader key="created" sort={sort.current} onsort={sort.toggle} first="desc">Created</SortHeader>
+						<SortHeader key="expires" sort={sort.current} onsort={sort.toggle}>Expires</SortHeader>
+						<SortHeader key="used" sort={sort.current} onsort={sort.toggle} first="desc">Last used</SortHeader>
 						<th scope="col"><span class="sr-only">Actions</span></th>
 					</tr>
 				</thead>
 				<tbody>
-					{#each tokens.data ?? [] as t (t.id)}
+					{#each sort.apply(tokens.data ?? []) as t (t.id)}
 						{@const expired = t.expires_at !== null && t.expires_at < Date.now()}
 						<tr>
 							<td class="font-medium">{t.name}</td>

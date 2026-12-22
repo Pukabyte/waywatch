@@ -19,6 +19,9 @@
 		relativeTime
 	} from '#lib/format.ts';
 	import { isImportedSource } from '#lib/imports.ts';
+	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '#lib/sort.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
+	import SortSelect from '#lib/components/SortSelect.svelte';
 	import type { HistoryList } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -97,7 +100,7 @@
 	const list = new Async<HistoryList>();
 	function load() {
 		const query = { ...apiQuery(), limit: LIMIT, offset: f.offset };
-		void list.run((signal) => api.get<HistoryList>('/api/v1/history', { query, signal }), { keep: true });
+		void list.get('/api/v1/history', query);
 	}
 	$effect(() => {
 		void [f.provider, f.user_id, f.person_id, f.label_id, f.type, f.method, f.outcome, f.from, f.to, f.q, f.sort, f.offset, scope.serverId];
@@ -121,14 +124,13 @@
 	const activeFilters = $derived(FILTER_KEYS.filter((k) => k !== 'sort' && k !== 'user_name' && k !== 'person_name' && k !== 'label_name' && f[k]).length);
 	const providers = $derived([...new Set(directory.options.map((o) => o.provider))]);
 
-	function sortBy(col: 'started' | 'watched') {
-		if (col === 'started') update({ sort: f.sort === '' ? 'started_asc' : '' });
-		else update({ sort: f.sort === 'watched_desc' ? '' : 'watched_desc' });
+	const sort = $derived(parseSort(f.sort, 'started_desc', ['started', 'watched']));
+	/** Newest first is the default and stays out of the URL. */
+	function setSort(next: Sort) {
+		const v = sortString(next);
+		update({ sort: v === 'started_desc' ? '' : v });
 	}
-	const ariaSort = (col: 'started' | 'watched') =>
-		col === 'started'
-			? f.sort === '' ? 'descending' : f.sort === 'started_asc' ? 'ascending' : undefined
-			: f.sort === 'watched_desc' ? 'descending' : undefined;
+	const onsort = (key: string, first: SortDir) => setSort(nextSort(sort, key, first));
 
 	function openPlay(id: number) {
 		update({ play: id }, false);
@@ -272,21 +274,13 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col" aria-sort={ariaSort('started')}>
-							<button type="button" class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy('started')}>
-								Started <Icon name={f.sort === 'started_asc' ? 'arrow-up' : 'arrow-down'} size={12} class={f.sort === 'watched_desc' ? 'opacity-30' : ''} />
-							</button>
-						</th>
+						<SortHeader key="started" {sort} {onsort} first="desc">Started</SortHeader>
 						<th scope="col">Title</th>
 						<th scope="col">User</th>
 						<th scope="col">Server</th>
 						<th scope="col">Client</th>
 						<th scope="col">Method</th>
-						<th scope="col" class="text-right" aria-sort={ariaSort('watched')}>
-							<button type="button" class="inline-flex items-center gap-1 hover:text-fg" onclick={() => sortBy('watched')}>
-								Watched <Icon name="arrow-down" size={12} class={f.sort === 'watched_desc' ? '' : 'opacity-30'} />
-							</button>
-						</th>
+						<SortHeader key="watched" {sort} {onsort} num>Watched</SortHeader>
 						<th scope="col" class="text-right">Outcome</th>
 					</tr>
 				</thead>
@@ -322,6 +316,18 @@
 			</table>
 		</div>
 		<!-- Mobile cards -->
+		<SortSelect
+			id="h-sort"
+			{sort}
+			onchange={setSort}
+			class="px-pad pt-pad md:hidden"
+			options={[
+				['started_desc', 'Newest first'],
+				['started_asc', 'Oldest first'],
+				['watched_desc', 'Longest watched'],
+				['watched_asc', 'Shortest watched']
+			]}
+		/>
 		<ul class="divide-y divide-line md:hidden">
 			{#each list.data.items as h (h.id)}
 				{@const t = itemTitles(h)}

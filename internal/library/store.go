@@ -279,6 +279,12 @@ func upsertItem(ctx context.Context, tx *sql.Tx, serverID, gen int64, libID stri
 		if _, err := tx.ExecContext(ctx, `DELETE FROM library_item_tags WHERE item_id=?`, id); err != nil {
 			return err
 		}
+	case removedAt == nil:
+		// The usual case in every complete pass. Not touching removed_at keeps
+		// SQLite from rewriting the item's entry in every partial index.
+		if _, err := tx.ExecContext(ctx, `UPDATE library_items SET last_seen_at=?, seen_gen=?, missing_syncs=0 WHERE id=?`, now, gen, id); err != nil {
+			return err
+		}
 	default:
 		if _, err := tx.ExecContext(ctx, `UPDATE library_items SET last_seen_at=?, seen_gen=?, missing_syncs=0, removed_at=NULL WHERE id=?`, now, gen, id); err != nil {
 			return err

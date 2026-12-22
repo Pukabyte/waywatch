@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -72,7 +73,10 @@ func (s *Server) peopleDirectory(w http.ResponseWriter, r *http.Request) error {
 	}
 	limit := clampInt(r.URL.Query().Get("limit"), 50, 1, 500)
 	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
-	items, total, err := s.peopleStore().Directory(r.Context(), scope, strings.TrimSpace(r.URL.Query().Get("q")), label, limit, offset)
+	items, total, err := s.peopleStore().Directory(r.Context(), scope, strings.TrimSpace(r.URL.Query().Get("q")), label, r.URL.Query().Get("sort"), limit, offset)
+	if errors.Is(err, people.ErrSort) {
+		return badRequest(err.Error())
+	}
 	if err != nil {
 		return err
 	}

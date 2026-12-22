@@ -118,6 +118,15 @@ and the account's server scope. The exact definitions are in
 | Changes | Additions, removals and restorations | `libraries.view` |
 | Duplicates | Duplicate candidates within each server | `libraries.view` |
 
+Every table sorts by its column headers. The item list sorts by title, size,
+run time, or date added or removed on the server, so the order covers the
+whole library. Items without a known size or run time come last.
+
+The status, overview and storage figures come from totals that are kept as
+items change (`library_totals` and `library_months`), so they do not get
+slower as the library grows; see
+[performance.md](performance.md#large-libraries).
+
 ### Incomplete data
 
 Data is marked as incomplete, never guessed:
@@ -204,7 +213,7 @@ document. Reads are limited to the caller's servers.
 | `PATCH /sync/{id}`, `POST /sync/{id}/run` | `servers.manage`, and the server must be in the caller's scope |
 
 `/cold` and `/cold/export` take `days`, `type`, `library_id` and `server_id`; `/stats` takes `days` and the range. Play-derived routes take `from` and `to` (Unix ms), as the statistics routes
-do. Turning a sync on or off and starting one are recorded in the audit log.
+do. `/items`, `/watch` and `/cold` take `sort`, a column with `_asc` or `_desc`. Turning a sync on or off and starting one are recorded in the audit log.
 
 ## Storage and retention
 

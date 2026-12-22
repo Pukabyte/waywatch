@@ -13,7 +13,7 @@ import (
 // coldQuery reads the cold content parameters.
 func coldQuery(r *http.Request, limit int) library.ColdQuery {
 	q := r.URL.Query()
-	return library.ColdQuery{Days: clampInt(q.Get("days"), 90, 1, 3650), Type: q.Get("type"), LibraryID: q.Get("library_id"), Limit: limit}
+	return library.ColdQuery{Days: clampInt(q.Get("days"), 90, 1, 3650), Type: q.Get("type"), LibraryID: q.Get("library_id"), Sort: q.Get("sort"), Limit: limit}
 }
 
 func (s *Server) libraryCold(w http.ResponseWriter, r *http.Request) error {

@@ -185,6 +185,24 @@ func scanMediaUser(row interface{ Scan(...any) error }) (MediaUser, error) {
 	return u, err
 }
 
+// userOrder returns the ORDER BY columns of a user list sort. Alone, name is
+// ascending and the others descending.
+func userOrder(sort string) (string, error) {
+	name, dir, hasDir := strings.Cut(strings.Replace(sort, "first_seen", "first", 1), "_")
+	if !hasDir {
+		dir = "desc"
+		if name == "name" {
+			dir = "asc"
+		}
+	}
+	col, ok := map[string]string{"": "COALESCE(u.last_activity_at,0)", "activity": "COALESCE(u.last_activity_at,0)", "plays": "COALESCE(t.plays,0)",
+		"watched": "COALESCE(t.watched,0)", "name": "u.name COLLATE NOCASE", "first": "u.first_seen_at"}[name]
+	if !ok || (dir != "asc" && dir != "desc") {
+		return "", badRequest("sort must be activity, plays, watched, name or first_seen, optionally with _asc or _desc")
+	}
+	return col + " " + strings.ToUpper(dir) + ", u.name, u.id", nil
+}
+
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	p := principal(r)
 	where, args := scopeClause(p, "u.server_id")
@@ -229,10 +247,20 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
 	// The page of users is chosen first so the per-user play totals are
 	// computed for that page only, not for every user before sorting (with
-	// a million plays that took seconds; docs/performance.md).
-	const order = ` ORDER BY COALESCE(u.last_activity_at,0) DESC, u.name, u.id`
-	rows, err := s.DB.R.QueryContext(r.Context(), mediaUserColumns+` FROM (SELECT * FROM media_users u WHERE `+where+order+
-		` LIMIT ? OFFSET ?) u JOIN servers s ON s.id=u.server_id`+order, append(args, limit, offset)...)
+	// a million plays that took seconds; docs/performance.md). Sorting by
+	// plays or watched time needs every total, added up in one pass over the
+	// plays_ended_user index.
+	order, err := userOrder(r.URL.Query().Get("sort"))
+	if err != nil {
+		return err
+	}
+	from := `media_users u`
+	if strings.Contains(order, "t.") {
+		from += ` LEFT JOIN (SELECT media_user_id, COUNT(*) AS plays, SUM(watched_ms) AS watched FROM plays WHERE state='ended' GROUP BY media_user_id) t
+			ON t.media_user_id=u.id`
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), mediaUserColumns+` FROM (SELECT u.*, ROW_NUMBER() OVER (ORDER BY `+order+`) AS pos FROM `+from+
+		` WHERE `+where+` ORDER BY pos LIMIT ? OFFSET ?) u JOIN servers s ON s.id=u.server_id ORDER BY u.pos`, append(args, limit, offset)...)
 	if err != nil {
 		return err
 	}
@@ -428,7 +456,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
 	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT d.id,d.server_id,s.name,d.remote_id,d.name,d.client,d.app_version,COALESCE(u.name,''),
 		d.first_seen_at,d.last_seen_at,(SELECT COUNT(*) FROM plays p WHERE p.device_id=d.id AND p.state='ended')
 		FROM devices d JOIN servers s ON s.id=d.server_id LEFT JOIN media_users u ON u.id=d.last_user_id
-		WHERE `+where+` ORDER BY d.last_seen_at DESC LIMIT 1000`, args...)
+		WHERE `+where+` ORDER BY d.last_seen_at DESC LIMIT 5000`, args...)
 	if err != nil {
 		return err
 	}

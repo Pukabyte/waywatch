@@ -14,6 +14,8 @@
 	import { toast } from '../../toast.svelte.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
 	import Switch from '../notifications/Switch.svelte';
@@ -108,6 +110,12 @@
 			deleteBusy = false;
 		}
 	}
+	const sort = new TableSort<AutomatedRule>({
+		name: (r) => r.name,
+		condition: (r) => cond(r.condition)?.name ?? r.condition,
+		mode: (r) => ruleMode(r, catalog.settings).label,
+		enabled: (r) => r.enabled
+	});
 </script>
 
 <Section
@@ -141,19 +149,19 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Name</th>
-						<th scope="col">Condition</th>
-						<th scope="col">Mode</th>
+						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
+						<SortHeader key="condition" sort={sort.current} onsort={sort.toggle}>Condition</SortHeader>
+						<SortHeader key="mode" sort={sort.current} onsort={sort.toggle}>Mode</SortHeader>
 						<th scope="col">Actions</th>
 						<th scope="col">Servers</th>
-						<th scope="col">Enabled</th>
+						<SortHeader key="enabled" sort={sort.current} onsort={sort.toggle} first="desc">Enabled</SortHeader>
 						{#if manage.allowed}
 							<th scope="col"><span class="sr-only">Edit or delete</span></th>
 						{/if}
 					</tr>
 				</thead>
 				<tbody>
-					{#each rules as r (r.id)}
+					{#each sort.apply(rules) as r (r.id)}
 						{@const mode = ruleMode(r, catalog.settings)}
 						<tr class="align-top">
 							<td>

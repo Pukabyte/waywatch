@@ -14,6 +14,10 @@ account-level table. Waywatch can also:
 - **enable or disable** an account on its media server, where the server's API
   allows it.
 
+Select a column header to sort by name, plays, watch time or last activity,
+and again to reverse the order. The sort covers every page of the list and is
+kept in the page address.
+
 ## Linked people
 
 A person is a name (and optional notes) with any number of media server
@@ -204,7 +208,7 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 | `GET /api/v1/people` | `users.view` |
 | `POST /api/v1/people` (`name`, `notes`, `user_ids`) | `users.manage`, unscoped |
 | `GET /api/v1/people/suggestions` | `users.manage`, unscoped |
-| `GET /api/v1/people/directory` (`server_id`, `q`, `label_id`, `limit`, `offset`): one entry per person plus one per unlinked account | `users.view` |
+| `GET /api/v1/people/directory` (`server_id`, `q`, `label_id`, `sort`, `limit`, `offset`): one entry per person plus one per unlinked account | `users.view` |
 | `GET /api/v1/people/{id}/profile`: combined totals, servers, devices, clients, types, genres and recent plays | `users.view` |
 | `GET /api/v1/people/settings`, `PUT /api/v1/people/settings` (`auto_link`) | `users.view`; `users.manage`, unscoped |
 | `GET /api/v1/people/{id}` | `users.view` |
@@ -219,7 +223,9 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 | `PUT /api/v1/users/{id}/labels` (`label_ids`) | `users.manage`, unscoped |
 | `POST /api/v1/users/{id}/disable`, `POST /api/v1/users/{id}/enable` (`confirm: true`) | `users.manage`, server in scope |
 
-`GET /api/v1/users` also accepts `person_id`, `label_id` and `linked=0|1`, and
+`GET /api/v1/users` also accepts `person_id`, `label_id`, `linked=0|1` and
+`sort` (`activity`, `plays`, `watched`, `name` or `first_seen`, with `_asc` or
+`_desc`), and
 each user carries `person_id`, `person_name` and `labels`.
 `GET /api/v1/users/{id}` adds `person` (as the caller may see it) and
 `management` (`available`, and `reason` when it is not). Linking an account

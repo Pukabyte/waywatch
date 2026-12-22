@@ -14,9 +14,13 @@
 		ITEM_TYPE_LABELS,
 		itemLabel,
 		type ColdResult,
+		type LibraryStat,
 		type LibraryStatsResult
 	} from '../../library.ts';
+	import { nextSort, sortString, type Sort, type SortDir } from '../../sort.ts';
 	import Icon from '../Icon.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
 
@@ -24,6 +28,9 @@
 	let days = $state<(typeof DAYS)[number]>(90);
 	let type = $state('');
 	let libraryKey = $state(''); // "serverId:libraryId" or ''
+
+	let sort = $state<Sort>({ key: 'size', dir: 'desc' });
+	const onsort = (key: string, first: SortDir) => (sort = nextSort(sort, key, first));
 
 	const range = $derived(presetRange(days));
 	const cold = new Async<ColdResult>();
@@ -40,35 +47,23 @@
 	);
 
 	function loadCold() {
-		void cold.run(
-			(signal) =>
-				api.get<ColdResult>('/api/v1/library/cold', {
-					query: {
+		void cold.get('/api/v1/library/cold', {
 						days,
 						type,
 						library_id: selected?.libraryId ?? '',
 						server_id: selected?.serverId ?? scope.serverId,
+						sort: sortString(sort),
 						limit: 50
-					},
-					signal
-				}),
-			{ keep: true }
-		);
+					});
 	}
 	function loadStats() {
-		void stats.run(
-			(signal) =>
-				api.get<LibraryStatsResult>('/api/v1/library/stats', {
-					query: { days, from: range.from, to: range.to, server_id: scope.serverId },
-					signal
-				}),
-			{ keep: true }
-		);
+		void stats.get('/api/v1/library/stats', { days, from: range.from, to: range.to, server_id: scope.serverId });
 	}
 	$effect(() => {
 		void days;
 		void type;
 		void libraryKey;
+		void sort;
 		void scope.serverId;
 		untrack(loadCold);
 	});
@@ -81,6 +76,19 @@
 
 	const c = $derived(cold.data);
 	const note = $derived(coldNote(c));
+	const statSort = new TableSort<LibraryStat>(
+		{
+			name: (l) => `${l.server_name}: ${l.library_name || l.library_id}`,
+			items: (l) => l.items,
+			plays: (l) => l.plays,
+			watched: (l) => l.watched_ms,
+			completion: (l) => l.completion_pct,
+			never: (l) => l.never_watched,
+			cold: (l) => l.cold_items,
+			size: (l) => l.cold_size_bytes
+		},
+		'name_asc'
+	);
 </script>
 
 <div class="space-y-gutter">
@@ -124,7 +132,7 @@
 		<header class="px-pad pt-pad">
 			<h2 id="lib-cold-h" class="text-sm font-semibold">Not watched in {days} days</h2>
 			<p class="mt-0.5 text-xs text-subtle">
-				Present items added at least {days} days ago with no finished play in the last {days} days, largest first.
+				Present items added at least {days} days ago with no finished play in the last {days} days.
 				{#if c?.history_start}Waywatch's history starts {formatDate(c.history_start)}; earlier plays are unknown unless
 					imported, so "never watched" means "not since then".{/if}
 			</p>
@@ -146,14 +154,14 @@
 					<caption class="sr-only">Items not watched in {days} days</caption>
 					<thead>
 						<tr>
-							<th scope="col">Item</th>
+							<SortHeader key="title" {sort} {onsort}>Item</SortHeader>
 							<th scope="col">Type</th>
 							<th scope="col">Library</th>
-							<th scope="col">Added</th>
+							<SortHeader key="added" {sort} {onsort} first="asc">Added</SortHeader>
 							<th scope="col">Last played</th>
 							<th scope="col" class="text-right">Plays</th>
 							<th scope="col" class="text-right">Completion</th>
-							<th scope="col" class="text-right">Size</th>
+							<SortHeader key="size" {sort} {onsort} num>Size</SortHeader>
 						</tr>
 					</thead>
 					<tbody>
@@ -198,19 +206,19 @@
 					<caption class="sr-only">Watch statistics per library</caption>
 					<thead>
 						<tr>
-							<th scope="col">Library</th>
-							<th scope="col" class="text-right">Items</th>
-							<th scope="col" class="text-right">Plays</th>
-							<th scope="col" class="text-right">Watch time</th>
-							<th scope="col" class="text-right">Completion</th>
+							<SortHeader key="name" sort={statSort.current} onsort={statSort.toggle}>Library</SortHeader>
+							<SortHeader key="items" sort={statSort.current} onsort={statSort.toggle} num>Items</SortHeader>
+							<SortHeader key="plays" sort={statSort.current} onsort={statSort.toggle} num>Plays</SortHeader>
+							<SortHeader key="watched" sort={statSort.current} onsort={statSort.toggle} num>Watch time</SortHeader>
+							<SortHeader key="completion" sort={statSort.current} onsort={statSort.toggle} num>Completion</SortHeader>
 							<th scope="col">Most watched</th>
-							<th scope="col" class="text-right">Never watched</th>
-							<th scope="col" class="text-right">Cold</th>
-							<th scope="col" class="text-right">Reclaimable</th>
+							<SortHeader key="never" sort={statSort.current} onsort={statSort.toggle} num>Never watched</SortHeader>
+							<SortHeader key="cold" sort={statSort.current} onsort={statSort.toggle} num>Cold</SortHeader>
+							<SortHeader key="size" sort={statSort.current} onsort={statSort.toggle} num>Reclaimable</SortHeader>
 						</tr>
 					</thead>
 					<tbody>
-						{#each stats.data.libraries as l (l.server_id + ':' + l.library_id)}
+						{#each statSort.apply(stats.data.libraries) as l (l.server_id + ':' + l.library_id)}
 							<tr>
 								<th scope="row" class="font-medium text-fg">{l.server_name}: {l.library_name || l.library_id}</th>
 								<td class="num text-right">{formatNumber(l.items)}</td>

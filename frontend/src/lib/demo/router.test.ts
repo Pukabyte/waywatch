@@ -61,6 +61,11 @@ describe('demo router', () => {
 		expect(body<{ items: { accounts: unknown[] }[] }>('/api/v1/people').items[0]!.accounts.length).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/libraries').items.length).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/people/directory').items.length).toBeGreaterThan(0);
+		for (const path of ['/api/v1/users', '/api/v1/people/directory']) {
+			const plays = (sort: string) => body<{ items: { plays: number }[] }>(path, { sort, limit: 500 }).items.map((u) => u.plays);
+			expect(plays('plays_desc')).toEqual(plays('plays_desc').toSorted((a, b) => b - a));
+			expect(plays('plays_asc')).toEqual(plays('plays_desc').toSorted((a, b) => a - b));
+		}
 		const inbox = body<{ notifications: { read: boolean }[]; unread: number }>('/api/v1/notifications/inbox');
 		expect(inbox.unread).toBe(inbox.notifications.filter((n) => !n.read).length);
 		expect(body<{ servers: unknown[] }>('/api/v1/uptime', { days: 30 }).servers).toHaveLength(3);

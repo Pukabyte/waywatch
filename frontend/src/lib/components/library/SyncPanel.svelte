@@ -61,7 +61,7 @@
 		<h2 id="lib-sync-h" class="text-sm font-semibold">Library item tracking</h2>
 		<p class="mt-0.5 text-xs text-subtle">
 			Waywatch reads every item of each library in small pages
-			{#if status.interval_ms > 0}every {formatDuration(status.interval_ms)}{:else}only when started here (the scheduled sync is
+			{#if status.interval_ms > 0}every {formatDuration(status.interval_ms).replace(/ 00m$| 0h$/, '')}{:else}only when started here (the scheduled sync is
 				turned off){/if}. The first complete sync records what already exists and announces nothing. Nothing on your servers
 			is changed.
 		</p>

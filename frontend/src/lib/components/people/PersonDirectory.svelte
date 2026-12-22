@@ -10,8 +10,11 @@
 	import { scope } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { formatHours, formatNumber, plural, relativeTime } from '#lib/format.ts';
-	import { entryHref, entryPlatforms, splitLabels, type DirectoryEntry, type DirectoryList, type Label } from '#lib/people.ts';
+	import { entryHref, entryPlatforms, splitLabels, USER_SORTS, type DirectoryEntry, type DirectoryList, type Label } from '#lib/people.ts';
 	import ErrorState from '#lib/components/ErrorState.svelte';
+	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '#lib/sort.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
+	import SortSelect from '#lib/components/SortSelect.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -22,13 +25,22 @@
 	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
 	const labelId = $derived(page.url.searchParams.get('label_id') ?? '');
 
+	const sort = $derived(parseSort(page.url.searchParams.get('sort'), 'activity_desc', ['activity', 'plays', 'watched', 'name']));
+	const setSort = (next: Sort) => setQuery({ sort: sortString(next), offset: 0 });
+	const onsort = (key: string, first: SortDir) => setSort(nextSort(sort, key, first));
+
 	// svelte-ignore state_referenced_locally
 	let search = $state(q);
 	let timer: ReturnType<typeof setTimeout> | null = null;
 
-	function setQuery(next: { q?: string; offset?: number; label_id?: string }) {
+	function setQuery(next: { q?: string; offset?: number; label_id?: string; sort?: string }) {
 		void goto(
-			resolve('users') + qs({ q: next.q ?? q, label_id: next.label_id ?? labelId, offset: (next.offset ?? offset) || null }),
+			resolve('users') + qs({
+					q: next.q ?? q,
+					label_id: next.label_id ?? labelId,
+					sort: next.sort ?? page.url.searchParams.get('sort'),
+					offset: (next.offset ?? offset) || null
+				}),
 			{ replace: true, reset: false }
 		);
 	}
@@ -45,19 +57,13 @@
 	const labelOptions = $derived(splitLabels(labels.data?.items ?? []));
 
 	function load() {
-		void list.run(
-			(signal) =>
-				api.get<DirectoryList>('/api/v1/people/directory', {
-					query: { server_id: scope.serverId, q, label_id: labelId, limit: LIMIT, offset },
-					signal
-				}),
-			{ keep: true }
-		);
+		void list.get('/api/v1/people/directory', { server_id: scope.serverId, q, label_id: labelId, sort: sortString(sort), limit: LIMIT, offset });
 	}
 	$effect(() => {
 		void q;
 		void offset;
 		void labelId;
+		void sort;
 		void scope.serverId;
 		untrack(load);
 	});
@@ -85,6 +91,7 @@
 			{#each [...labelOptions.groups, ...labelOptions.labels] as l (l.id)}<option value={String(l.id)}>{l.name}</option>{/each}
 		</select>
 	</div>
+	<SortSelect id="dir-sort" {sort} onchange={setSort} options={USER_SORTS} />
 	<p class="num text-sm text-muted" aria-live="polite">
 		{#if list.data}{formatNumber(total)} {total === 1 ? 'person or account' : 'people and accounts'}{/if}
 	</p>
@@ -103,29 +110,61 @@
 		</Empty>
 	</div>
 {:else}
-	<ul class="card divide-y divide-line {list.loading ? 'opacity-70' : ''}">
+	{#snippet who(e: DirectoryEntry)}
+		{@const others = accountNames(e)}
+		<span class="flex flex-wrap items-center gap-2">
+			<span class="truncate font-medium text-fg">{e.name}</span>
+			{#if e.kind === 'person'}
+				<span class="badge text-muted" title="Linked accounts"><Icon name="link" size={12} /> {plural(e.accounts.length, 'account')}</span>
+			{/if}
+		</span>
+		{#if others}<span class="block truncate text-xs font-normal text-subtle">Also: {others}</span>{/if}
+	{/snippet}
+	{#snippet platforms(e: DirectoryEntry)}
+		<span class="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
+			{#each entryPlatforms(e) as pl (pl.server_name)}
+				<span class="inline-flex items-center gap-2"><span class="truncate">{pl.server_name}</span><ProviderBadge provider={pl.provider} /></span>
+			{/each}
+		</span>
+	{/snippet}
+
+	<div class="card hidden overflow-x-auto md:block {list.loading ? 'opacity-70' : ''}">
+		<table class="table">
+			<caption class="sr-only">People and accounts</caption>
+			<thead>
+				<tr>
+					<SortHeader key="name" {sort} {onsort}>Name</SortHeader>
+					<th scope="col">Servers</th>
+					<SortHeader key="plays" {sort} {onsort} num>Plays</SortHeader>
+					<SortHeader key="watched" {sort} {onsort} num>Watch time</SortHeader>
+					<SortHeader key="activity" {sort} {onsort} num>Last activity</SortHeader>
+				</tr>
+			</thead>
+			<tbody>
+				{#each items as e (e.kind + ':' + (e.person_id ?? e.accounts[0]?.id))}
+					<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (the name cell holds the keyboard-accessible link) -->
+					<tr class="row-link" onclick={() => goto(resolve(entryHref(e)))}>
+						<td class="max-w-md"><a class="block" href={resolve(entryHref(e))} onclick={(ev) => ev.stopPropagation()}>{@render who(e)}</a></td>
+						<td>{@render platforms(e)}</td>
+						<td class="num text-right">{formatNumber(e.plays)}</td>
+						<td class="num text-right">{formatHours(e.watched_ms)}</td>
+						<td class="num text-right whitespace-nowrap text-muted" title={e.last_activity_at ? new Date(e.last_activity_at).toLocaleString() : undefined}>
+							{relativeTime(e.last_activity_at, clock.now)}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
+
+	<ul class="card divide-y divide-line md:hidden {list.loading ? 'opacity-70' : ''}">
 		{#each items as e (e.kind + ':' + (e.person_id ?? e.accounts[0]?.id))}
-			{@const others = accountNames(e)}
 			<li>
-				<a href={resolve(entryHref(e))} class="grid items-center gap-x-4 gap-y-1 px-pad py-3 hover:bg-hover md:grid-cols-[minmax(0,2fr)_minmax(0,1.4fr)_6rem_6rem_8rem]">
-					<span class="min-w-0">
-						<span class="flex flex-wrap items-center gap-2">
-							<span class="truncate font-medium text-fg">{e.name}</span>
-							{#if e.kind === 'person'}
-								<span class="badge text-muted" title="Linked accounts"><Icon name="link" size={12} /> {plural(e.accounts.length, 'account')}</span>
-							{/if}
-						</span>
-						{#if others}<span class="block truncate text-xs text-subtle">Also: {others}</span>{/if}
-					</span>
-					<span class="flex flex-wrap items-center gap-1.5 text-xs text-muted">
-						{#each entryPlatforms(e) as pl (pl.server_name)}
-							<span class="inline-flex items-center gap-1.5 pr-3"><span class="truncate">{pl.server_name}</span><ProviderBadge provider={pl.provider} /></span>
-						{/each}
-					</span>
-					<span class="num text-sm text-muted md:text-right">{formatNumber(e.plays)} plays</span>
-					<span class="num text-sm text-muted md:text-right">{formatHours(e.watched_ms)}</span>
-					<span class="text-xs text-muted md:text-right" title={e.last_activity_at ? new Date(e.last_activity_at).toLocaleString() : undefined}>
-						{relativeTime(e.last_activity_at, clock.now)}
+				<a href={resolve(entryHref(e))} class="block space-y-1 px-pad py-3 hover:bg-hover">
+					{@render who(e)}
+					<span class="block text-xs">{@render platforms(e)}</span>
+					<span class="num block text-xs text-muted">
+						{plural(e.plays, 'play')} · {formatHours(e.watched_ms)} · active {relativeTime(e.last_activity_at, clock.now)}
 					</span>
 				</a>
 			</li>

@@ -314,7 +314,7 @@ There are two paging styles, depending on the endpoint:
   History filters: `server_id`, `user_id`, `person_id` (every account linked
   to a person), `label_id` (accounts with a label or group), `from` / `to` (start time, Unix
   ms), `provider`, `method`, `type`, `outcome`, `q` (text search, at most 100
-  characters), `include_active=1`; `sort=started_asc` or `watched_desc`
+  characters), `include_active=1`; `sort=started_asc`, `watched_desc` or `watched_asc`
   (default newest first). `limit` is 1–500 (default 50).
   `GET /api/v1/history/export?format=csv|json` takes the same filters.
 

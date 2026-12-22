@@ -9,6 +9,8 @@
 	import { formatDateTime, relativeTime } from '../../format.ts';
 	import { formatMetric, ROLE_LABELS, summarize, type AgentWithLatest, type Enrollment } from '../../infra.ts';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import EnrollDialog from './EnrollDialog.svelte';
@@ -57,6 +59,17 @@
 	function href(id: number) {
 		return resolve(`infrastructure/agents/${id}`);
 	}
+	const sort = new TableSort<AgentWithLatest>({
+		name: (a) => a.name,
+		status: (a) => a.status,
+		cpu: (a) => summarize(a.latest).cpu,
+		mem: (a) => summarize(a.latest).mem,
+		disk: (a) => summarize(a.latest).disk?.value,
+		gpu: (a) => summarize(a.latest).gpu?.value,
+		transcodes: (a) => summarize(a.latest).transcodes,
+		seen: (a) => a.last_seen_at,
+		version: (a) => a.version
+	});
 </script>
 
 <div class="mb-3 flex flex-wrap items-center gap-2">
@@ -106,20 +119,20 @@
 			<caption class="sr-only">Agents</caption>
 			<thead>
 				<tr>
-					<th scope="col">Agent</th>
-					<th scope="col">Status</th>
+					<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Agent</SortHeader>
+					<SortHeader key="status" sort={sort.current} onsort={sort.toggle}>Status</SortHeader>
 					<th scope="col">Roles</th>
-					<th scope="col" class="text-right">CPU</th>
-					<th scope="col" class="text-right">Memory</th>
-					<th scope="col" class="text-right">Fullest disk</th>
-					<th scope="col" class="text-right">GPU</th>
-					<th scope="col" class="text-right">Transcodes</th>
-					<th scope="col">Last seen</th>
-					<th scope="col">Version</th>
+					<SortHeader key="cpu" sort={sort.current} onsort={sort.toggle} num>CPU</SortHeader>
+					<SortHeader key="mem" sort={sort.current} onsort={sort.toggle} num>Memory</SortHeader>
+					<SortHeader key="disk" sort={sort.current} onsort={sort.toggle} num>Fullest disk</SortHeader>
+					<SortHeader key="gpu" sort={sort.current} onsort={sort.toggle} num>GPU</SortHeader>
+					<SortHeader key="transcodes" sort={sort.current} onsort={sort.toggle} num>Transcodes</SortHeader>
+					<SortHeader key="seen" sort={sort.current} onsort={sort.toggle} first="desc">Last seen</SortHeader>
+					<SortHeader key="version" sort={sort.current} onsort={sort.toggle}>Version</SortHeader>
 				</tr>
 			</thead>
 			<tbody>
-				{#each agents.data as a (a.id)}
+				{#each sort.apply(agents.data) as a (a.id)}
 					{@const s = summarize(a.latest)}
 					{@const fresh = a.status === 'online'}
 					<tr class="row-link" onclick={() => goto(href(a.id))}>

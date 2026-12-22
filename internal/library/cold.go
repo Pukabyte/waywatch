@@ -55,7 +55,8 @@ type ColdQuery struct {
 	Days      int    // no play for this many days, and added at least this long ago
 	Type      string // "" = every playable type; movie, episode, track, audiobook, video, other
 	LibraryID string
-	Limit     int // <= 0 lists every match
+	Sort      string // size (default, largest first), added or title, with an optional _asc or _desc
+	Limit     int    // <= 0 lists every match
 }
 
 // Cold lists present items that were added at least Days days ago and have
@@ -65,7 +66,7 @@ func (s *Service) Cold(ctx context.Context, f Filter, q ColdQuery) (*ColdResult,
 	if q.Days < 1 {
 		q.Days = 90
 	}
-	typeCond := " AND i.item_type<>'series'"
+	typeCond := ""
 	switch q.Type {
 	case "":
 	case "movie", "episode", "track", "audiobook", "video", "other":
@@ -73,25 +74,25 @@ func (s *Service) Cold(ctx context.Context, f Filter, q ColdQuery) (*ColdResult,
 	default:
 		return nil, badRequest("unknown type")
 	}
+	order, err := neverOrder(q.Sort)
+	if err != nil {
+		return nil, err
+	}
 	w, args := f.where("i.server_id")
-	w += " AND i.removed_at IS NULL" + typeCond
+	w += " AND i.removed_at IS NULL AND i.item_type<>'series'" + typeCond
 	if q.LibraryID != "" {
 		w += " AND i.library_remote_id=?"
 		args = append(args, q.LibraryID)
 	}
 	now := s.now()
 	cutoff := now.Add(-time.Duration(q.Days) * 24 * time.Hour).UnixMilli()
-	args = append(args, cutoff, cutoff)
-	body := ` FROM library_items i JOIN servers sv ON sv.id=i.server_id
-		LEFT JOIN libraries l ON l.server_id=i.server_id AND l.remote_id=i.library_remote_id
-		LEFT JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id AND p.state='ended'
-		WHERE ` + w + ` AND COALESCE(i.added_at, i.first_seen_at) < ?
-		GROUP BY i.id HAVING MAX(p.started_at) IS NULL OR MAX(p.started_at) < ?`
+	base, baseArgs := w, args
+	w += " AND COALESCE(i.added_at, i.first_seen_at) < ?"
+	args = append(append([]any{}, args...), cutoff)
 
 	res := &ColdResult{Items: []ColdItem{}, Days: q.Days}
 	cf := f
 	cf.From, cf.To = time.UnixMilli(0), now.Add(time.Hour)
-	var err error
 	if res.Coverage, err = s.coverage(ctx, cf); err != nil {
 		return nil, err
 	}
@@ -100,19 +101,33 @@ func (s *Service) Cold(ctx context.Context, f Filter, q ColdQuery) (*ColdResult,
 		Scan(&res.HistoryStart); err != nil {
 		return nil, err
 	}
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(never),0), COALESCE(SUM(size),0), COALESCE(SUM(size IS NULL),0) FROM
-		(SELECT i.size_bytes AS size, MAX(p.started_at) IS NULL AS never`+body+`)`, args...).
-		Scan(&res.Total, &res.NeverWatched, &res.SizeBytes, &res.WithoutSize); err != nil {
+	// Every item of that age, less those played since the cutoff; and, for the
+	// never watched ones, less those played at all.
+	var played, recent, recentSized, recentSize int64
+	all, err := s.olderThan(ctx, base, baseArgs, cutoff)
+	if err != nil {
 		return nil, err
 	}
-	sqlq := `SELECT ` + itemCols + `, COUNT(p.id), COALESCE(SUM(p.watched_ms),0), MAX(p.started_at), ` + completionExpr + body +
-		` ORDER BY i.size_bytes IS NULL, i.size_bytes DESC, COALESCE(i.added_at, i.first_seen_at), i.id`
-	qargs := args
-	if q.Limit > 0 {
-		sqlq += ` LIMIT ?`
-		qargs = append(append([]any{}, args...), q.Limit)
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(x.last>=?),0), COUNT(CASE WHEN x.last>=? THEN i.size_bytes END),
+		COALESCE(SUM(CASE WHEN x.last>=? THEN i.size_bytes END),0) FROM `+lastPlays+` x
+		CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `+w,
+		append([]any{cutoff, cutoff, cutoff}, args...)...).Scan(&played, &recent, &recentSized, &recentSize); err != nil {
+		return nil, err
 	}
-	rows, err := s.db.R.QueryContext(ctx, sqlq, qargs...)
+	res.Total, res.NeverWatched, res.SizeBytes = all.items-recent, all.items-played, all.size-recentSize
+	res.WithoutSize = res.Total - (all.sized - recentSized)
+
+	limit := q.Limit
+	if limit <= 0 {
+		limit = -1
+	}
+	// Each listed item's own plays are added up only once it is on the page.
+	// SQLite would otherwise read all of a server's plays to find the last one.
+	const own = ` FROM plays p INDEXED BY plays_item WHERE p.server_id=i.server_id AND p.item_remote_id=i.remote_id AND p.state='ended')`
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, (SELECT COUNT(*)`+own+`, (SELECT COALESCE(SUM(p.watched_ms),0)`+own+`,
+		(SELECT MAX(p.started_at)`+own+`, (SELECT `+completionExpr+own+pageOf(w+` AND NOT EXISTS (SELECT 1 FROM plays p INDEXED BY plays_item
+			WHERE p.server_id=i.server_id AND p.item_remote_id=i.remote_id AND p.state='ended' AND p.started_at>=?)`, order, "LIMIT ?"),
+		append(args, cutoff, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +150,11 @@ func (s *Service) Cold(ctx context.Context, f Filter, q ColdQuery) (*ColdResult,
 	}
 	return res, rows.Err()
 }
+
+// lastPlays is every item with a finished play and when it was last started,
+// read from the plays_ended_item index.
+const lastPlays = `(SELECT server_id, item_remote_id, MAX(started_at) AS last FROM plays
+	WHERE state='ended' AND item_remote_id<>'' GROUP BY server_id, item_remote_id)`
 
 // LibraryStat is the watch picture of one library on one server.
 type LibraryStat struct {
@@ -197,50 +217,107 @@ func (s *Service) LibraryStats(ctx context.Context, f Filter, days int) (*Librar
 		Scan(&res.HistoryStart); err != nil {
 		return nil, err
 	}
+	type key struct {
+		server int64
+		lib    string
+	}
+	byKey := map[key]*LibraryStat{}
+	each := func(q string, args []any, scan func(*sql.Rows) error) error {
+		rows, err := s.db.R.QueryContext(ctx, q, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := scan(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}
+	// Every library's size, from the kept totals.
+	tw, targs := f.where("t.server_id")
+	if err := each(`SELECT t.server_id, sv.name, t.library_remote_id, COALESCE(l.name,''), SUM(t.items), SUM(t.size_bytes), SUM(t.items-t.items_with_size)
+		FROM library_totals t JOIN servers sv ON sv.id=t.server_id
+		LEFT JOIN libraries l ON l.server_id=t.server_id AND l.remote_id=t.library_remote_id
+		WHERE `+tw+` AND t.item_type<>'series' GROUP BY t.server_id, t.library_remote_id ORDER BY sv.name, COALESCE(l.name,''), t.library_remote_id`,
+		targs, func(r *sql.Rows) error {
+			var ls LibraryStat
+			if err := r.Scan(&ls.ServerID, &ls.ServerName, &ls.LibraryID, &ls.LibraryName, &ls.Items, &ls.SizeBytes, &ls.WithoutSize); err != nil {
+				return err
+			}
+			ls.NeverWatched, ls.ColdItems, ls.ColdSizeBytes, ls.ColdNoSize = ls.Items, ls.Items, ls.SizeBytes, ls.WithoutSize
+			res.Libraries = append(res.Libraries, ls)
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	for i := range res.Libraries {
+		ls := &res.Libraries[i]
+		byKey[key{ls.ServerID, ls.LibraryID}] = ls
+	}
 	w, args := f.where("i.server_id")
-	// One row per item with its all-time last play, and its plays in range.
-	rows, err := s.db.R.QueryContext(ctx, `SELECT x.server_id, sv.name, x.lib, COALESCE(l.name,''),
-		COUNT(*), COALESCE(SUM(x.size),0), COALESCE(SUM(x.size IS NULL),0),
-		COALESCE(SUM(x.rplays),0), COALESCE(SUM(x.rms),0), COALESCE(SUM(x.rplays>0),0),
-		COALESCE(SUM(x.last IS NULL),0),
-		COALESCE(SUM(x.cold),0), COALESCE(SUM(CASE WHEN x.cold=1 THEN COALESCE(x.size,0) END),0), COALESCE(SUM(x.cold=1 AND x.size IS NULL),0),
-		CASE WHEN SUM(x.cn)>0 THEN SUM(x.csum)/SUM(x.cn) END
-		FROM (SELECT i.server_id, i.library_remote_id AS lib, i.size_bytes AS size,
-			MAX(p.started_at) AS last,
-			COALESCE(SUM(p.started_at>=? AND p.started_at<?),0) AS rplays,
-			COALESCE(SUM(CASE WHEN p.started_at>=? AND p.started_at<? THEN p.watched_ms END),0) AS rms,
-			(MAX(p.started_at) IS NULL OR MAX(p.started_at)<?) AND COALESCE(i.added_at,i.first_seen_at)<? AS cold,
-			COALESCE(SUM(CASE WHEN p.started_at>=? AND p.started_at<? AND p.media_duration_ms>0
-				THEN MIN(1.0, p.max_position_ms*1.0/p.media_duration_ms) END),0) AS csum,
-			COALESCE(SUM(p.started_at>=? AND p.started_at<? AND p.media_duration_ms>0),0) AS cn
-			FROM library_items i
-			LEFT JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id AND p.state='ended'
-			WHERE `+w+` AND i.removed_at IS NULL AND i.item_type<>'series' GROUP BY i.id) x
-		JOIN servers sv ON sv.id=x.server_id
-		LEFT JOIN libraries l ON l.server_id=x.server_id AND l.remote_id=x.lib
-		GROUP BY x.server_id, x.lib ORDER BY sv.name, COALESCE(l.name,''), x.lib`,
-		append([]any{from, to, from, to, cutoff, cutoff, from, to, from, to}, args...)...)
-	if err != nil {
+	w += " AND i.removed_at IS NULL AND i.item_type<>'series'"
+	// Cold items are all items, less the newer ones and those played since
+	// the cutoff.
+	if err := each(`SELECT i.server_id, i.library_remote_id, COUNT(*), COALESCE(SUM(i.size_bytes),0), SUM(i.size_bytes IS NULL) FROM library_items i
+		WHERE `+w+` AND COALESCE(i.added_at, i.first_seen_at)>=? GROUP BY 1, 2`, append(append([]any{}, args...), cutoff), func(r *sql.Rows) error {
+		var k key
+		var n, size, unsized int64
+		if err := r.Scan(&k.server, &k.lib, &n, &size, &unsized); err != nil {
+			return err
+		}
+		if ls := byKey[k]; ls != nil {
+			ls.ColdItems, ls.ColdSizeBytes, ls.ColdNoSize = ls.Items-n, ls.SizeBytes-size, ls.WithoutSize-unsized
+		}
+		return nil
+	}); err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var ls LibraryStat
-		var completion sql.NullFloat64
-		if err := rows.Scan(&ls.ServerID, &ls.ServerName, &ls.LibraryID, &ls.LibraryName, &ls.Items, &ls.SizeBytes, &ls.WithoutSize,
-			&ls.Plays, &ls.WatchedMS, &ls.WatchedItems, &ls.NeverWatched, &ls.ColdItems, &ls.ColdSizeBytes, &ls.ColdNoSize, &completion); err != nil {
-			return nil, err
-		}
-		if completion.Valid {
-			c := completion.Float64 * 100
-			ls.Completion = &c
-		}
-		res.Libraries = append(res.Libraries, ls)
-	}
-	if err := rows.Err(); err != nil {
+	const played = ` FROM ` + lastPlays + ` x CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `
+	if err := each(`SELECT i.server_id, i.library_remote_id, COUNT(*), COALESCE(SUM(x.last>=? AND COALESCE(i.added_at, i.first_seen_at)<?),0),
+		COALESCE(SUM(CASE WHEN x.last>=? AND COALESCE(i.added_at, i.first_seen_at)<? THEN i.size_bytes END),0),
+		COALESCE(SUM(x.last>=? AND COALESCE(i.added_at, i.first_seen_at)<? AND i.size_bytes IS NULL),0)`+played+w+` GROUP BY 1, 2`,
+		append([]any{cutoff, cutoff, cutoff, cutoff, cutoff, cutoff}, args...), func(r *sql.Rows) error {
+			var k key
+			var ever, warm, warmSize, warmUnsized int64
+			if err := r.Scan(&k.server, &k.lib, &ever, &warm, &warmSize, &warmUnsized); err != nil {
+				return err
+			}
+			if ls := byKey[k]; ls != nil {
+				ls.NeverWatched -= ever
+				ls.ColdItems -= warm
+				ls.ColdSizeBytes -= warmSize
+				ls.ColdNoSize -= warmUnsized
+			}
+			return nil
+		}); err != nil {
 		return nil, err
 	}
-	rows.Close()
+	// Plays in the range.
+	if err := each(`SELECT i.server_id, i.library_remote_id, SUM(x.n), COALESCE(SUM(x.ms),0), COUNT(*), CASE WHEN SUM(x.cn)>0 THEN SUM(x.csum)/SUM(x.cn) END
+		FROM (SELECT p.server_id, p.item_remote_id, COUNT(*) AS n, SUM(p.watched_ms) AS ms, SUM(p.media_duration_ms>0) AS cn,
+			SUM(CASE WHEN p.media_duration_ms>0 THEN MIN(1.0, p.max_position_ms*1.0/p.media_duration_ms) END) AS csum
+			FROM plays p WHERE `+lw+` AND p.state='ended' AND p.item_remote_id<>'' AND p.started_at>=? AND p.started_at<? GROUP BY 1, 2) x
+		CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `+w+` GROUP BY 1, 2`,
+		append(append(append([]any{}, largs...), from, to), args...), func(r *sql.Rows) error {
+			var k key
+			var n, ms, items int64
+			var completion sql.NullFloat64
+			if err := r.Scan(&k.server, &k.lib, &n, &ms, &items, &completion); err != nil {
+				return err
+			}
+			if ls := byKey[k]; ls != nil {
+				ls.Plays, ls.WatchedMS, ls.WatchedItems = n, ms, items
+				if completion.Valid {
+					c := completion.Float64 * 100
+					ls.Completion = &c
+				}
+			}
+			return nil
+		}); err != nil {
+		return nil, err
+	}
 
 	// The most played item of each library in the range (ties: most watch
 	// time, then title).
@@ -248,16 +325,12 @@ func (s *Service) LibraryStats(ctx context.Context, f Filter, days int) (*Librar
 		SELECT i.server_id AS server_id, i.library_remote_id AS lib, i.remote_id AS remote_id, i.title AS title, COUNT(*) AS n,
 			ROW_NUMBER() OVER (PARTITION BY i.server_id, i.library_remote_id ORDER BY COUNT(*) DESC, SUM(p.watched_ms) DESC, i.title, i.id) AS rn
 		FROM library_items i JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id
-		WHERE `+w+` AND i.removed_at IS NULL AND i.item_type<>'series' AND p.state='ended' AND p.started_at>=? AND p.started_at<?
+		WHERE `+w+` AND p.state='ended' AND p.started_at>=? AND p.started_at<?
 		GROUP BY i.id) WHERE rn=1`, append(args, from, to)...)
 	if err != nil {
 		return nil, err
 	}
 	defer top.Close()
-	type key struct {
-		server int64
-		lib    string
-	}
 	tops := map[key]*TopItem{}
 	for top.Next() {
 		var k key

@@ -17,6 +17,8 @@
 	} from '../../library.ts';
 	import type { ECOption } from '../../echarts.ts';
 	import ChartCard from '../ChartCard.svelte';
+	import { nextSort, sortString, type Sort, type SortDir } from '../../sort.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
 	import { hbarOption } from '../analytics/options.ts';
@@ -27,6 +29,14 @@
 	let type = $state('');
 	let minAge = $state(30);
 
+	const DEFAULT_SORT: Record<WatchKind, Sort> = {
+		most: { key: 'plays', dir: 'desc' },
+		least: { key: 'plays', dir: 'asc' },
+		never: { key: 'size', dir: 'desc' }
+	};
+	let sort = $state<Sort>(DEFAULT_SORT.most);
+	const onsort = (key: string, first: SortDir) => (sort = nextSort(sort, key, first));
+
 	const range = $derived(presetRange(days));
 	const watch = new Async<WatchResult>();
 	const genres = new Async<PopularResult>();
@@ -36,24 +46,14 @@
 		return { from: range.from, to: range.to, server_id: scope.serverId };
 	}
 	function loadWatch() {
-		void watch.run(
-			(signal) =>
-				api.get<WatchResult>('/api/v1/library/watch', {
-					query: { ...base(), kind, type, min_age_days: minAge, limit: 25 },
-					signal
-				}),
-			{ keep: true }
-		);
+		void watch.get('/api/v1/library/watch', { ...base(), kind, type, min_age_days: minAge, sort: sortString(sort), limit: 25 });
 	}
 	function loadPopular() {
 		for (const [a, k] of [
 			[genres, 'genre'],
 			[actors, 'actor']
 		] as const) {
-			void a.run(
-				(signal) => api.get<PopularResult>('/api/v1/library/popular', { query: { ...base(), kind: k, limit: 12 }, signal }),
-				{ keep: true }
-			);
+			void a.get('/api/v1/library/popular', { ...base(), kind: k, limit: 12 });
 		}
 	}
 	$effect(() => {
@@ -62,6 +62,7 @@
 		void kind;
 		void type;
 		void minAge;
+		void sort;
 		untrack(loadWatch);
 	});
 	$effect(() => {
@@ -100,7 +101,7 @@
 		</div>
 		<label class="flex flex-col gap-1 text-xs text-muted">
 			List
-			<select class="select" bind:value={kind}>
+			<select class="select" bind:value={kind} onchange={() => (sort = DEFAULT_SORT[kind])}>
 				<option value="most">Most watched</option>
 				<option value="least">Least watched</option>
 				<option value="never">Never watched</option>
@@ -137,10 +138,10 @@
 				{#if kind === 'most'}
 					Present items with the most finished plays in the last {days} days.
 				{:else if kind === 'least'}
-					Present items with at least one finished play in the last {days} days, fewest plays first.
+					Present items with at least one finished play in the last {days} days.
 				{:else}
 					Present items with no finished play in Waywatch's history{#if w?.history_start}
-						(which starts {formatDate(w.history_start)}){/if}, added at least {minAge} days ago, largest first. Plays
+						(which starts {formatDate(w.history_start)}){/if}, added at least {minAge} days ago. Plays
 					before Waywatch was installed are unknown unless imported.
 				{/if}
 			</p>
@@ -162,16 +163,16 @@
 					<caption class="sr-only">{KIND_LABEL[kind]}</caption>
 					<thead>
 						<tr>
-							<th scope="col">Item</th>
+							<SortHeader key="title" {sort} {onsort}>Item</SortHeader>
 							<th scope="col">Type</th>
 							<th scope="col">Server</th>
 							{#if kind === 'never'}
-								<th scope="col">Added</th>
-								<th scope="col" class="text-right">Size</th>
+								<SortHeader key="added" {sort} {onsort} first="asc">Added</SortHeader>
+								<SortHeader key="size" {sort} {onsort} num>Size</SortHeader>
 							{:else}
-								<th scope="col" class="text-right">Plays</th>
-								<th scope="col" class="text-right">Watch time</th>
-								<th scope="col" class="text-right">Completion</th>
+								<SortHeader key="plays" {sort} {onsort} num>Plays</SortHeader>
+								<SortHeader key="watched" {sort} {onsort} num>Watch time</SortHeader>
+								<SortHeader key="completion" {sort} {onsort} num>Completion</SortHeader>
 							{/if}
 						</tr>
 					</thead>

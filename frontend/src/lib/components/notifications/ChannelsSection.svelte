@@ -6,6 +6,8 @@
 	import { toast } from '../../toast.svelte.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -82,6 +84,7 @@
 			deleteBusy = false;
 		}
 	}
+	const sort = new TableSort<Channel>({ name: (c) => c.name, type: (c) => c.kind, enabled: (c) => c.enabled });
 </script>
 
 <Section title="Channels" description="Destinations such as Discord, email or in-app. Secret settings are stored encrypted and never shown again.">
@@ -108,9 +111,9 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Name</th>
-						<th scope="col">Type</th>
-						<th scope="col">Enabled</th>
+						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
+						<SortHeader key="type" sort={sort.current} onsort={sort.toggle}>Type</SortHeader>
+						<SortHeader key="enabled" sort={sort.current} onsort={sort.toggle} first="desc">Enabled</SortHeader>
 						<th scope="col">Quiet hours</th>
 						<th scope="col">Saved secrets</th>
 						<th scope="col">Used by</th>
@@ -120,7 +123,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each channels as ch (ch.id)}
+					{#each sort.apply(channels) as ch (ch.id)}
 						{@const used = usedBy(ch.id)}
 						<tr>
 							<td class="font-medium">{ch.name}</td>

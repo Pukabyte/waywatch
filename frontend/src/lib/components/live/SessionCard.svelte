@@ -56,6 +56,23 @@
 	const outRes = $derived(resolutionLabel(out.width, out.height));
 	const tc = $derived(s.transcode);
 	const reasons = $derived(tc?.reasons ?? []);
+	// What the server is doing beyond the playback method itself.
+	const delivery = $derived(
+		[
+			tc?.video_decision && tc.video_decision === tc.audio_decision
+				? `Video and audio ${humanize(tc.video_decision).toLowerCase()}`
+				: [
+						tc?.video_decision ? `Video ${humanize(tc.video_decision).toLowerCase()}` : '',
+						tc?.audio_decision ? `Audio ${humanize(tc.audio_decision).toLowerCase()}` : ''
+					],
+			tc?.hw_accel ? tc.hw_accel.toUpperCase() : '',
+			src.subtitle_codec || out.subtitle_codec
+				? `${codecLabel(out.subtitle_codec || src.subtitle_codec)} subtitles${s.subtitle_burn_in ? ' burned in' : ''}`
+				: ''
+		]
+			.flat()
+			.filter(Boolean)
+	);
 	const isAudio = $derived(s.item.type === 'track' || s.item.type === 'audiobook');
 
 	function streamLine(x: StreamInfo, res: string): string {
@@ -76,13 +93,15 @@
 >
 	<div class="relative isolate flex gap-4 overflow-hidden p-pad">
 		{#if !isAudio && imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
-			<img
-				src={imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
-				alt=""
-				aria-hidden="true"
-				class="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover opacity-30 blur-2xl saturate-150"
-			/>
-			<div class="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-b from-transparent via-surface/40 to-surface"></div>
+			<!-- Faded out by a mask, so no edge shows where the artwork's tint ends. -->
+			<div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]">
+				<img
+					src={imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
+					alt=""
+					aria-hidden="true"
+					class="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover opacity-30 blur-2xl saturate-150"
+				/>
+			</div>
 		{/if}
 		<Poster
 			serverId={s.server_id}
@@ -170,17 +189,7 @@
 	<div class="mt-3 space-y-1.5 px-pad text-xs">
 		<div class="flex flex-wrap items-center gap-1.5">
 			<MethodBadge method={s.method} />
-			{#if tc?.video_decision}<span class="badge text-muted">Video {humanize(tc.video_decision).toLowerCase()}</span>{/if}
-			{#if tc?.audio_decision}<span class="badge text-muted">Audio {humanize(tc.audio_decision).toLowerCase()}</span>{/if}
-			{#if tc?.hw_accel}<span class="badge text-info"><Icon name="cpu" size={11} />HW {tc.hw_accel.toUpperCase()}</span>{/if}
-			{#if typeof tc?.speed === 'number'}
-				<span class="badge {tc.speed < 1 ? 'text-warn' : 'text-muted'}">{tc.speed.toFixed(1)}× speed</span>
-			{/if}
-			{#if src.subtitle_codec || out.subtitle_codec}
-				<span class="badge text-muted">
-					<Icon name="subtitles" size={11} />{codecLabel(out.subtitle_codec || src.subtitle_codec)}{s.subtitle_burn_in ? ' burned in' : ''}
-				</span>
-			{/if}
+			{#if delivery.length}<span class="text-muted">{delivery.join(' · ')}</span>{/if}
 		</div>
 		{#if !isAudio && (streamLine(src, srcRes) || streamLine(out, outRes))}
 			<p class="flex flex-wrap items-center gap-1.5 text-muted">
@@ -202,6 +211,9 @@
 				{/if}
 			</p>
 		{/if}
+		{#if typeof tc?.speed === 'number'}
+			<p><span class="text-subtle">Speed</span> <span class="num {tc.speed < 1 ? 'font-medium text-warn' : 'text-fg'}">{tc.speed.toFixed(1)}×</span></p>
+		{/if}
 		{#if reasons.length}
 			<p class="text-muted"><span class="text-subtle">Transcode reasons</span> {reasons.map(humanize).join(', ')}</p>
 		{/if}
@@ -221,7 +233,7 @@
 		</button>
 		{#if s.play_id}
 			<a class="btn btn-ghost btn-sm" href={resolve('history') + `?play=${s.play_id}`}>
-				<Icon name="history" size={14} /> History entry
+				<Icon name="history" size={14} /> History
 			</a>
 		{/if}
 		<span class="flex-1"></span>

@@ -10,6 +10,8 @@
 	import { causeTitle, hoursText, shareLine, type TranscodeInsights } from '../../transcodeInsights.ts';
 	import ChartCard from '../ChartCard.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
 	import StatTile from '../StatTile.svelte';
@@ -53,6 +55,10 @@
 		report.data
 			? { columns: ['Day', 'Finished plays', 'Transcodes', 'Transcode hours'], rows: report.data.series.map((s) => [s.day, s.plays, s.transcode_plays, s.transcode_hours.toFixed(1)]) }
 			: null
+	);
+	const sort = new TableSort<TranscodeInsights['reasons'][number]>(
+		{ label: (x) => x.label, plays: (x) => x.plays, hours: (x) => x.hours },
+		'plays_desc'
 	);
 </script>
 
@@ -127,9 +133,9 @@
 					{:else}
 						<div class="overflow-x-auto">
 							<table class="table">
-								<thead><tr><th scope="col">Reason</th><th scope="col" class="text-right">Plays</th><th scope="col" class="text-right">Hours</th></tr></thead>
+								<thead><tr><SortHeader key="label" sort={sort.current} onsort={sort.toggle}>Reason</SortHeader><SortHeader key="plays" sort={sort.current} onsort={sort.toggle} num>Plays</SortHeader><SortHeader key="hours" sort={sort.current} onsort={sort.toggle} num>Hours</SortHeader></tr></thead>
 								<tbody>
-									{#each d.reasons as x (x.code)}
+									{#each sort.apply(d.reasons) as x (x.code)}
 										<tr><td>{x.label}<span class="block text-xs text-subtle">{x.code}</span></td><td class="num text-right">{formatNumber(x.plays)}</td><td class="num text-right">{hoursText(x.hours)}</td></tr>
 									{/each}
 								</tbody>

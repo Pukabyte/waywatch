@@ -3,6 +3,7 @@
 // 404 "No such API endpoint." that pages already treat as "not available".
 
 import type { Query } from '../api.ts';
+import { parseSort, sortRows } from '../sort.ts';
 import type {
 	BreakdownItem,
 	Dimension,
@@ -73,6 +74,18 @@ function filterHistory(d: DemoData, q: Query): HistoryRow[] {
 			r.started_at < to &&
 			(!needle || `${r.title} ${r.series_title} ${r.user_name} ${r.device_name}`.toLowerCase().includes(needle))
 	);
+}
+
+// The user and people lists' sorts, most recently active first by default.
+function sortUsers<T extends { name: string; plays: number; watched_ms: number; last_activity_at: number | null }>(xs: T[], sort: unknown): T[] {
+	const { key, dir } = parseSort(str(sort), 'activity_desc');
+	const by: Record<string, (x: T) => string | number | null> = {
+		activity: (x) => x.last_activity_at,
+		plays: (x) => x.plays,
+		watched: (x) => x.watched_ms,
+		name: (x) => x.name
+	};
+	return sortRows(xs, by[key] ?? by.activity, dir);
 }
 
 function summarise(rows: HistoryRow[], from: number, to: number): StatsSummary {
@@ -491,6 +504,7 @@ const GET: [RegExp, Handler][] = [
 			const sort = str(q.sort);
 			if (sort === 'started_asc') rows = [...rows].reverse();
 			else if (sort === 'watched_desc') rows = [...rows].sort((a, b) => b.watched_ms - a.watched_ms);
+			else if (sort === 'watched_asc') rows = [...rows].sort((a, b) => a.watched_ms - b.watched_ms);
 			const limit = Math.min(200, Math.max(1, num(q.limit, 50)));
 			const offset = Math.max(0, num(q.offset, 0));
 			return ok({ total: rows.length, limit, offset, items: rows.slice(offset, offset + limit) });
@@ -563,11 +577,10 @@ const GET: [RegExp, Handler][] = [
 						(!server || u.server_id === server) &&
 						(!needle || u.name.toLowerCase().includes(needle)) &&
 						(!unlinkedOnly || u.person_id === null)
-				)
-				.sort((a, b) => b.watched_ms - a.watched_ms);
+				);
 			const limit = num(q.limit, 50);
 			const offset = num(q.offset, 0);
-			return ok({ total: xs.length, items: xs.slice(offset, offset + limit) });
+			return ok({ total: xs.length, items: sortUsers(xs, q.sort).slice(offset, offset + limit) });
 		}
 	],
 	[
@@ -611,10 +624,9 @@ const GET: [RegExp, Handler][] = [
 						last_activity_at: u.last_activity_at
 					}))
 			].filter((e) => e.accounts.length > 0 && (!needle || e.name.toLowerCase().includes(needle)));
-			entries.sort((a, b) => b.watched_ms - a.watched_ms);
 			const limit = num(q.limit, 50);
 			const offset = num(q.offset, 0);
-			return ok({ total: entries.length, items: entries.slice(offset, offset + limit) });
+			return ok({ total: entries.length, items: sortUsers(entries, q.sort).slice(offset, offset + limit) });
 		}
 	],
 	[/^\/api\/v1\/people\/suggestions$/, () => ok({ items: [], limit: 50 })],

@@ -7,18 +7,18 @@
 	import { scope } from '../../directory.svelte.ts';
 	import { chartColors } from '../../charts.ts';
 	import { formatBytes, formatDate, formatHours, formatNumber } from '../../format.ts';
-	import { bucketLabel, ITEM_TYPE_LABELS, itemLabel, type Bucket, type Overview } from '../../library.ts';
+	import { bucketLabel, ITEM_TYPE_LABELS, itemLabel, type Bucket, type LibraryTotal, type Overview, type TypeTotal } from '../../library.ts';
 	import type { ECOption } from '../../echarts.ts';
 	import ChartCard from '../ChartCard.svelte';
 	import StatTile from '../StatTile.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import { hbarOption, lineOption } from '../analytics/options.ts';
 
 	const ov = new Async<Overview>();
 	function load() {
-		void ov.run((signal) => api.get<Overview>('/api/v1/library/overview', { query: { server_id: scope.serverId }, signal }), {
-			keep: true
-		});
+		void ov.get('/api/v1/library/overview', { server_id: scope.serverId });
 	}
 	$effect(() => {
 		void scope.serverId;
@@ -64,6 +64,14 @@
 			rows: b.map((x) => [bucketLabel(x.label, kind), formatNumber(x.items), formatBytes(x.size_bytes)])
 		};
 	}
+	const typeSort = new TableSort<TypeTotal>(
+		{ type: (t) => ITEM_TYPE_LABELS[t.type] ?? t.type, items: (t) => t.items, size: (t) => t.size_bytes, sized: (t) => t.items_with_size },
+		'items_desc'
+	);
+	const libSort = new TableSort<LibraryTotal>(
+		{ name: (l) => l.library_name || l.library_id, server: (l) => l.server_name, items: (l) => l.items, size: (l) => l.size_bytes },
+		'size_desc'
+	);
 </script>
 
 {#if ov.error}
@@ -90,14 +98,14 @@
 						<caption class="sr-only">Items and storage by type</caption>
 						<thead>
 							<tr>
-								<th scope="col">Type</th>
-								<th scope="col" class="text-right">Items</th>
-								<th scope="col" class="text-right">Size</th>
-								<th scope="col" class="text-right">Size reported for</th>
+								<SortHeader key="type" sort={typeSort.current} onsort={typeSort.toggle}>Type</SortHeader>
+								<SortHeader key="items" sort={typeSort.current} onsort={typeSort.toggle} num>Items</SortHeader>
+								<SortHeader key="size" sort={typeSort.current} onsort={typeSort.toggle} num>Size</SortHeader>
+								<SortHeader key="sized" sort={typeSort.current} onsort={typeSort.toggle} num>Size reported for</SortHeader>
 							</tr>
 						</thead>
 						<tbody>
-							{#each o.types as t (t.type)}
+							{#each typeSort.apply(o.types) as t (t.type)}
 								<tr>
 									<th scope="row" class="font-medium text-fg">{ITEM_TYPE_LABELS[t.type] ?? t.type}</th>
 									<td class="num text-right">{formatNumber(t.items)}</td>
@@ -147,14 +155,14 @@
 						<caption class="sr-only">Storage by library</caption>
 						<thead>
 							<tr>
-								<th scope="col">Library</th>
-								<th scope="col">Server</th>
-								<th scope="col" class="text-right">Items</th>
-								<th scope="col" class="text-right">Size</th>
+								<SortHeader key="name" sort={libSort.current} onsort={libSort.toggle}>Library</SortHeader>
+								<SortHeader key="server" sort={libSort.current} onsort={libSort.toggle}>Server</SortHeader>
+								<SortHeader key="items" sort={libSort.current} onsort={libSort.toggle} num>Items</SortHeader>
+								<SortHeader key="size" sort={libSort.current} onsort={libSort.toggle} num>Size</SortHeader>
 							</tr>
 						</thead>
 						<tbody>
-							{#each o.libraries as l (l.server_id + ':' + l.library_id)}
+							{#each libSort.apply(o.libraries) as l (l.server_id + ':' + l.library_id)}
 								<tr>
 									<th scope="row" class="font-medium text-fg">{l.library_name || l.library_id || 'Unknown library'}</th>
 									<td class="text-muted">{l.server_name}</td>

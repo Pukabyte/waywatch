@@ -7,6 +7,8 @@
 	import { toast } from '../../toast.svelte.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -71,6 +73,7 @@
 			deleteBusy = false;
 		}
 	}
+	const sort = new TableSort<Rule>({ name: (r) => r.name, trigger: (r) => notifyData.triggerName(r.trigger), enabled: (r) => r.enabled });
 </script>
 
 <Section title="Rules" description="Each rule sends one kind of event to one or more channels.">
@@ -101,9 +104,9 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Name</th>
-						<th scope="col">Trigger</th>
-						<th scope="col">Enabled</th>
+						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
+						<SortHeader key="trigger" sort={sort.current} onsort={sort.toggle}>Trigger</SortHeader>
+						<SortHeader key="enabled" sort={sort.current} onsort={sort.toggle} first="desc">Enabled</SortHeader>
 						<th scope="col">Channels</th>
 						<th scope="col">Servers</th>
 						<th scope="col">Options</th>
@@ -113,7 +116,7 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each rules as r (r.id)}
+					{#each sort.apply(rules) as r (r.id)}
 						<tr>
 							<td class="font-medium">{r.name}</td>
 							<td class="whitespace-nowrap text-muted">{notifyData.triggerName(r.trigger)}</td>

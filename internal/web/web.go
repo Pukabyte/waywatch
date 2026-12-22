@@ -6,6 +6,7 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -16,7 +17,9 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
+	"sync"
 )
 
 //go:embed all:dist
@@ -91,6 +94,62 @@ type handler struct {
 	files    http.Handler
 	fallback []byte
 	csp      string
+	gz       sync.Map // path -> []byte, nil when compressing does not help
+}
+
+// serveGzip answers with a compressed copy of a text asset when the client
+// accepts one. Files are embedded and never change while running, so each is
+// compressed once, on first use. It reports false when the plain file must
+// be served instead.
+func (h *handler) serveGzip(w http.ResponseWriter, r *http.Request, p string) bool {
+	switch path.Ext(p) {
+	case ".js", ".mjs", ".css", ".svg", ".json", ".webmanifest":
+	default:
+		return false
+	}
+	w.Header().Add("Vary", "Accept-Encoding")
+	if r.Header.Get("Range") != "" || !acceptsGzip(r.Header.Get("Accept-Encoding")) {
+		return false
+	}
+	v, ok := h.gz.Load(p)
+	if !ok {
+		raw, err := fs.ReadFile(h.fs, p)
+		if err != nil {
+			return false
+		}
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		_, _ = zw.Write(raw)
+		_ = zw.Close()
+		b := buf.Bytes()
+		if len(b) >= len(raw) {
+			b = nil
+		}
+		v, _ = h.gz.LoadOrStore(p, b)
+	}
+	b := v.([]byte)
+	if b == nil {
+		return false
+	}
+	w.Header().Set("Content-Type", mime.TypeByExtension(path.Ext(p)))
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	if r.Method != http.MethodHead {
+		_, _ = w.Write(b)
+	}
+	return true
+}
+
+func acceptsGzip(header string) bool {
+	for _, part := range strings.Split(header, ",") {
+		name, params, _ := strings.Cut(strings.TrimSpace(part), ";")
+		if strings.EqualFold(strings.TrimSpace(name), "gzip") {
+			q := strings.TrimPrefix(strings.ReplaceAll(params, " ", ""), "q=")
+			f, err := strconv.ParseFloat(q, 64)
+			return err != nil || f > 0
+		}
+	}
+	return false
 }
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -109,6 +168,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Service-Worker-Allowed", "/")
 			default:
 				w.Header().Set("Cache-Control", "no-cache")
+			}
+			if h.serveGzip(w, r, p) {
+				return
 			}
 			h.files.ServeHTTP(w, r)
 			return

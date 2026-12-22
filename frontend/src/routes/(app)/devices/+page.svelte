@@ -6,6 +6,10 @@
 	import { clock } from '#lib/clock.svelte.ts';
 	import { formatDate, formatNumber, relativeTime } from '#lib/format.ts';
 	import type { Device } from '#lib/types.ts';
+	import { TableSort } from '#lib/sort.svelte.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
+	import SortSelect from '#lib/components/SortSelect.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -16,10 +20,7 @@
 	let search = $state('');
 
 	function load() {
-		void devices.run(
-			(signal) => api.get<{ items: Device[] }>('/api/v1/devices', { query: { server_id: scope.serverId }, signal }),
-			{ keep: true }
-		);
+		void devices.get('/api/v1/devices', { server_id: scope.serverId });
 	}
 
 	$effect(() => {
@@ -27,9 +28,20 @@
 		untrack(load);
 	});
 
-	const all = $derived(
-		[...(devices.data?.items ?? [])].sort((a, b) => (b.last_seen_at ?? 0) - (a.last_seen_at ?? 0))
+	const LIMIT = 50;
+	const sort = new TableSort<Device>(
+		{
+			name: (d) => d.name,
+			client: (d) => d.client,
+			server: (d) => d.server_name,
+			user: (d) => d.last_user_name,
+			seen: (d) => d.last_seen_at,
+			first: (d) => d.first_seen_at,
+			plays: (d) => d.plays
+		},
+		'seen_desc'
 	);
+	const all = $derived(devices.data?.items ?? []);
 	const filtered = $derived.by(() => {
 		const q = search.trim().toLowerCase();
 		if (!q) return all;
@@ -37,10 +49,19 @@
 			[d.name, d.client, d.app_version, d.last_user_name, d.server_name].some((v) => v?.toLowerCase().includes(q))
 		);
 	});
+	let offset = $state(0);
+	const sorted = $derived(sort.apply(filtered));
+	const rows = $derived(sorted.slice(offset, offset + LIMIT));
+	$effect(() => {
+		void search;
+		void sort.current;
+		void scope.serverId;
+		offset = 0;
+	});
 	const providerOf = (id: number) => directory.options.find((o) => o.id === id)?.provider;
 </script>
 
-<PageHeader title="Devices" description="Client devices seen on your media servers, most recent first." />
+<PageHeader title="Devices" description="Client devices seen on your media servers." />
 
 <div class="mb-4 flex flex-wrap items-center gap-3">
 	<div class="relative w-full max-w-sm">
@@ -55,6 +76,18 @@
 			autocomplete="off"
 		/>
 	</div>
+	<SortSelect
+		id="device-sort"
+		sort={sort.current}
+		onchange={(s) => (sort.current = s)}
+		options={[
+			['seen_desc', 'Last seen, newest'],
+			['seen_asc', 'Last seen, oldest'],
+			['plays_desc', 'Most plays'],
+			['plays_asc', 'Fewest plays'],
+			['name_asc', 'Name, A to Z']
+		]}
+	/>
 	<p class="num text-sm text-muted" aria-live="polite">
 		{#if devices.data}
 			{formatNumber(filtered.length)}{search.trim() ? ` of ${formatNumber(all.length)}` : ''} {all.length === 1 ? 'device' : 'devices'}
@@ -82,17 +115,17 @@
 			<caption class="sr-only">Devices</caption>
 			<thead>
 				<tr>
-					<th scope="col">Device</th>
-					<th scope="col">Client</th>
-					<th scope="col">Server</th>
-					<th scope="col">Last user</th>
-					<th scope="col">Last seen</th>
-					<th scope="col">First seen</th>
-					<th scope="col" class="text-right">Plays</th>
+					<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Device</SortHeader>
+					<SortHeader key="client" sort={sort.current} onsort={sort.toggle}>Client</SortHeader>
+					<SortHeader key="server" sort={sort.current} onsort={sort.toggle}>Server</SortHeader>
+					<SortHeader key="user" sort={sort.current} onsort={sort.toggle}>Last user</SortHeader>
+					<SortHeader key="seen" sort={sort.current} onsort={sort.toggle} first="desc">Last seen</SortHeader>
+					<SortHeader key="first" sort={sort.current} onsort={sort.toggle} first="desc">First seen</SortHeader>
+					<SortHeader key="plays" sort={sort.current} onsort={sort.toggle} num>Plays</SortHeader>
 				</tr>
 			</thead>
 			<tbody>
-				{#each filtered as d (d.id)}
+				{#each rows as d (d.id)}
 					{@const prov = providerOf(d.server_id)}
 					<tr>
 						<th scope="row" class="font-medium text-fg">{d.name || 'Unnamed device'}</th>
@@ -118,7 +151,7 @@
 	</div>
 
 	<ul class="space-y-2 md:hidden">
-		{#each filtered as d (d.id)}
+		{#each rows as d (d.id)}
 			<li class="card card-pad">
 				<p class="font-medium text-fg">{d.name || 'Unnamed device'}</p>
 				<p class="text-xs text-muted">
@@ -130,4 +163,7 @@
 			</li>
 		{/each}
 	</ul>
+	{#if sorted.length > LIMIT}
+		<div class="mt-4"><Pagination total={sorted.length} limit={LIMIT} {offset} onchange={(o) => (offset = o)} /></div>
+	{/if}
 {/if}

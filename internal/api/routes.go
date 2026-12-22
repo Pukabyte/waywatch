@@ -70,7 +70,7 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/stats/top", "Statistics", "Most played media (kind=movie|show|episode|track)", false, P(auth.PermStatsView), s.statsTop},
 		{"GET", "/api/v1/stats/concurrency", "Statistics", "Peak simultaneous plays per bucket (bucket=hour|day)", false, P(auth.PermStatsView), s.statsConcurrency},
 
-		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, person_id, label_id, linked=0|1, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
+		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, person_id, label_id, linked=0|1, sort=activity|plays|watched|name|first_seen with _asc or _desc, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
 		{"GET", "/api/v1/users/{id}", "Users", "User profile: totals, devices, clients, recent plays, labels, linked person (combined totals) and server-side management availability", false, P(auth.PermUsersView), s.getUser},
 		{"GET", "/api/v1/libraries", "Libraries", "Libraries and item counts (server_id)", false, P(auth.PermLibrariesView), s.listLibraries},
 		{"GET", "/api/v1/devices", "Devices", "Client devices seen in playback (server_id)", false, P(auth.PermUsersView), s.listDevices},

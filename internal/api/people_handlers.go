@@ -31,7 +31,7 @@ func (s *Server) peopleRoutes() []route {
 		{"GET", "/api/v1/people/suggestions", "Users", "Accounts with the same name on different servers, as link suggestions to confirm (unscoped accounts only)", false, manage, s.personSuggestions},
 		{"GET", "/api/v1/people/settings", "Users", "Whether accounts with the same name on different servers are linked automatically", false, view, s.getPeopleSettings},
 		{"PUT", "/api/v1/people/settings", "Users", "Turn automatic linking on or off (body: auto_link; unscoped accounts only). Turning it on links matching accounts now", false, manage, s.updatePeopleSettings},
-		{"GET", "/api/v1/people/directory", "Users", "The users list: one entry per person (with its accounts) plus one per unlinked account (server_id, q, label_id, limit, offset)", false, view, s.peopleDirectory},
+		{"GET", "/api/v1/people/directory", "Users", "The users list: one entry per person (with its accounts) plus one per unlinked account (server_id, q, label_id, sort=activity|plays|watched|name with _asc or _desc, limit, offset)", false, view, s.peopleDirectory},
 		{"GET", "/api/v1/people/{id}/profile", "Users", "A person's combined activity: totals, per-server breakdown, devices, clients, types, genres and recent plays (accounts in the caller's server scope only)", false, view, s.personProfile},
 		{"GET", "/api/v1/people/{id}", "Users", "One person with its accounts and combined totals", false, view, s.getPerson},
 		{"PATCH", "/api/v1/people/{id}", "Users", "Rename a person or change its notes (unscoped accounts only)", false, manage, s.updatePerson},

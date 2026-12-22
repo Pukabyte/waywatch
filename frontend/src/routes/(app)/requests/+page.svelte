@@ -13,10 +13,13 @@
 		requestsQuery,
 		requestTitle,
 		watchState,
+		type RequestEntry,
 		type RequestFilter,
 		type RequestsResponse
 	} from '#lib/requests.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { TableSort } from '#lib/sort.svelte.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -27,9 +30,7 @@
 	const data = new Async<RequestsResponse>();
 
 	function load() {
-		void data.run((signal) => api.get<RequestsResponse>('/api/v1/requests', { query: requestsQuery(filter, days), signal }), {
-			keep: true
-		});
+		void data.get('/api/v1/requests', requestsQuery(filter, days));
 	}
 
 	$effect(() => {
@@ -41,6 +42,16 @@
 	const d = $derived(data.data);
 	const failed = $derived((d?.sources ?? []).filter((s) => !s.ok));
 	const tone = { ok: 'text-ok', warn: 'text-warn', muted: 'text-muted' } as const;
+	const sort = new TableSort<RequestEntry>(
+		{
+			title: (r) => r.title,
+			who: (r) => r.requester_name,
+			requested: (r) => r.requested_at,
+			added: (r) => r.available_since,
+			watched: (r) => r.plays
+		},
+		'requested_desc'
+	);
 </script>
 
 <PageHeader
@@ -97,16 +108,16 @@
 			<caption class="sr-only">Requests</caption>
 			<thead>
 				<tr>
-					<th scope="col">Request</th>
-					<th scope="col">Requested by</th>
-					<th scope="col">Requested</th>
-					<th scope="col">In library</th>
-					<th scope="col">Watched</th>
+					<SortHeader key="title" sort={sort.current} onsort={sort.toggle}>Request</SortHeader>
+					<SortHeader key="who" sort={sort.current} onsort={sort.toggle}>Requested by</SortHeader>
+					<SortHeader key="requested" sort={sort.current} onsort={sort.toggle} first="desc">Requested</SortHeader>
+					<SortHeader key="added" sort={sort.current} onsort={sort.toggle} first="desc">In library</SortHeader>
+					<SortHeader key="watched" sort={sort.current} onsort={sort.toggle} first="desc">Watched</SortHeader>
 					<th scope="col">Matched by</th>
 				</tr>
 			</thead>
 			<tbody>
-				{#each d.requests as r (r.integration_id + ':' + r.id)}
+				{#each sort.apply(d.requests) as r (r.integration_id + ':' + r.id)}
 					{@const ws = watchState(r)}
 					{@const hint = requesterHint(r)}
 					<tr>

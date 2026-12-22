@@ -1,7 +1,10 @@
 package people
 
 import (
+	"cmp"
 	"context"
+	"errors"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -190,11 +193,68 @@ type DirectoryEntry struct {
 	LastActivityAt *int64    `json:"last_activity_at"`
 }
 
-// Directory lists one entry per person plus one per unlinked account, newest
-// activity first. q matches the person's name or any of its account names.
+// ErrSort marks an unknown directory sort.
+var ErrSort = errors.New("sort must be activity, plays, watched or name, optionally with _asc or _desc")
+
+// directoryOrder returns the comparison of a directory sort. Alone, name is
+// ascending and the others descending. Ties are broken by name, and people
+// who were never active come last either way.
+func directoryOrder(sortBy string) (func(a, b DirectoryEntry) int, error) {
+	name, dir, hasDir := strings.Cut(sortBy, "_")
+	desc := name != "name"
+	if hasDir {
+		if dir != "asc" && dir != "desc" {
+			return nil, ErrSort
+		}
+		desc = dir == "desc"
+	}
+	byName := func(a, b DirectoryEntry) int { return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) }
+	var by func(a, b DirectoryEntry) int
+	switch name {
+	case "", "activity":
+		return func(a, b DirectoryEntry) int {
+			x, y := a.LastActivityAt, b.LastActivityAt
+			switch {
+			case x == nil && y == nil:
+				return byName(a, b)
+			case x == nil:
+				return 1
+			case y == nil:
+				return -1
+			}
+			c := cmp.Compare(*x, *y)
+			if desc {
+				c = -c
+			}
+			return cmp.Or(c, byName(a, b))
+		}, nil
+	case "plays":
+		by = func(a, b DirectoryEntry) int { return cmp.Compare(a.Plays, b.Plays) }
+	case "watched":
+		by = func(a, b DirectoryEntry) int { return cmp.Compare(a.WatchedMS, b.WatchedMS) }
+	case "name":
+		by = byName
+	default:
+		return nil, ErrSort
+	}
+	return func(a, b DirectoryEntry) int {
+		c := by(a, b)
+		if desc {
+			c = -c
+		}
+		return cmp.Or(c, byName(a, b))
+	}, nil
+}
+
+// Directory lists one entry per person plus one per unlinked account, ordered
+// by sortBy (see directoryOrder; empty is newest activity first). q matches the person's name or any of its account names.
 // labelID, when non-zero, keeps entries with at least one account carrying
 // that label. Returns the page and the total.
-func (s *Store) Directory(ctx context.Context, scope []int64, q string, labelID int64, limit, offset int) ([]DirectoryEntry, int, error) {
+func (s *Store) Directory(ctx context.Context, scope []int64, q string, labelID int64, sortBy string, limit, offset int) ([]DirectoryEntry, int, error) {
+	order, err := directoryOrder(sortBy)
+	if err != nil {
+		return nil, 0, err
+	}
 	list, err := s.List(ctx, scope)
 	if err != nil {
 		return nil, 0, err
@@ -261,19 +321,7 @@ func (s *Store) Directory(ctx context.Context, scope []int64, q string, labelID 
 			return false
 		})
 	}
-	sort.SliceStable(entries, func(i, j int) bool {
-		var a, b int64
-		if entries[i].LastActivityAt != nil {
-			a = *entries[i].LastActivityAt
-		}
-		if entries[j].LastActivityAt != nil {
-			b = *entries[j].LastActivityAt
-		}
-		if a != b {
-			return a > b
-		}
-		return strings.ToLower(entries[i].Name) < strings.ToLower(entries[j].Name)
-	})
+	slices.SortStableFunc(entries, order)
 	total := len(entries)
 	if offset > total {
 		offset = total

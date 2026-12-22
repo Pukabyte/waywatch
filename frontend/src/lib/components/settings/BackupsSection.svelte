@@ -7,6 +7,8 @@
 	import type { Backup, BackupList } from '../../types.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -58,6 +60,7 @@
 			delBusy = false;
 		}
 	}
+	const sort = new TableSort<Backup>({ name: (b) => b.name, created: (b) => b.created_at, size: (b) => b.size_bytes }, 'created_desc');
 </script>
 
 <Section title="Backups" description="Database snapshots, checked for integrity before they are listed.">
@@ -87,14 +90,14 @@
 					<table class="table">
 						<thead>
 							<tr>
-								<th scope="col">File</th>
-								<th scope="col">Created</th>
-								<th scope="col" class="text-right">Size</th>
+								<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>File</SortHeader>
+								<SortHeader key="created" sort={sort.current} onsort={sort.toggle} first="desc">Created</SortHeader>
+								<SortHeader key="size" sort={sort.current} onsort={sort.toggle} num>Size</SortHeader>
 								<th scope="col"><span class="sr-only">Actions</span></th>
 							</tr>
 						</thead>
 						<tbody>
-							{#each list.data?.items ?? [] as b (b.name)}
+							{#each sort.apply(list.data?.items ?? []) as b (b.name)}
 								<tr>
 									<td class="font-mono text-xs break-all">{b.name}</td>
 									<td class="whitespace-nowrap">

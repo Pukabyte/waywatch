@@ -8,6 +8,8 @@
 	import type { Account, Role } from '../../types.ts';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -88,6 +90,14 @@
 	}
 
 	const selectedRole = $derived(roles.data?.find((r) => r.id === roleId) ?? null);
+	const sort = new TableSort<Account>({
+		name: (a) => a.username,
+		role: (a) => a.role,
+		totp: (a) => a.totp_enabled,
+		status: (a) => !a.disabled,
+		created: (a) => a.created_at,
+		login: (a) => a.last_login_at
+	});
 </script>
 
 <Section title="Accounts" description="People who can sign in to Waywatch, and what their role allows.">
@@ -108,17 +118,17 @@
 			<table class="table">
 				<thead>
 					<tr>
-						<th scope="col">Username</th>
-						<th scope="col">Role</th>
+						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Username</SortHeader>
+						<SortHeader key="role" sort={sort.current} onsort={sort.toggle}>Role</SortHeader>
 						<th scope="col">Servers</th>
-						<th scope="col">Two-factor</th>
-						<th scope="col">Status</th>
-						<th scope="col">Created</th>
-						<th scope="col">Last sign-in</th>
+						<SortHeader key="totp" sort={sort.current} onsort={sort.toggle}>Two-factor</SortHeader>
+						<SortHeader key="status" sort={sort.current} onsort={sort.toggle}>Status</SortHeader>
+						<SortHeader key="created" sort={sort.current} onsort={sort.toggle} first="desc">Created</SortHeader>
+						<SortHeader key="login" sort={sort.current} onsort={sort.toggle} first="desc">Last sign-in</SortHeader>
 					</tr>
 				</thead>
 				<tbody>
-					{#each accounts.data ?? [] as a (a.id)}
+					{#each sort.apply(accounts.data ?? []) as a (a.id)}
 						<tr>
 							<td class="font-medium">{a.username}</td>
 							<td class="capitalize">{a.role}</td>

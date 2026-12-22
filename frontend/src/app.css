@@ -335,7 +335,7 @@
 		background: color-mix(in srgb, currentColor 7%, transparent);
 	}
 	.eyebrow {
-		@apply text-[0.6875rem] font-semibold tracking-wider text-subtle uppercase;
+		@apply text-xs font-medium text-subtle;
 	}
 	.num {
 		font-variant-numeric: tabular-nums;
@@ -355,7 +355,28 @@
 		@apply border-b border-line px-3 align-middle;
 		padding-block: var(--ww-row);
 	}
-	.table tbody tr:last-child td {
+	.sort-btn {
+		@apply -mx-1.5 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 font-medium text-subtle transition-colors hover:text-fg;
+	}
+	.sort-btn[data-active] {
+		@apply font-semibold text-fg;
+	}
+	/* Faint on every sortable column, so sorting is visible before hovering. */
+	.sort-btn .sort-arrow {
+		opacity: 0.5;
+		transition: opacity 120ms ease-out;
+	}
+	.sort-btn[data-active] .sort-arrow {
+		@apply text-accent;
+		opacity: 1;
+	}
+	.sort-btn:is(:hover, :focus-visible):not([data-active]) .sort-arrow {
+		opacity: 1;
+	}
+	.table tbody th {
+		@apply text-sm text-fg;
+	}
+	.table tbody tr:last-child :is(td, th) {
 		border-bottom: 0;
 	}
 	.table tbody tr.row-link {

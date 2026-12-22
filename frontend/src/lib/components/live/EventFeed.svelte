@@ -5,7 +5,13 @@
 	import { formatDuration, relativeTime } from '../../format.ts';
 	import Icon, { type IconName } from '../Icon.svelte';
 
-	let { serverId = null, limit = 12 }: { serverId?: number | null; limit?: number } = $props();
+	interface Props {
+		serverId?: number | null;
+		limit?: number;
+		/** Full-width layout: as many columns as fit, only as tall as its events. */
+		wide?: boolean;
+	}
+	let { serverId = null, limit = 12, wide = false }: Props = $props();
 
 	const items = $derived(
 		live.feed.filter((e) => !serverId || e.play.server_id === serverId).slice(0, limit)
@@ -18,12 +24,12 @@
 	};
 </script>
 
-<!-- A fixed height, so new events never push the page around. -->
-<div class="h-96 overflow-y-auto" role="region" aria-label="Event list" tabindex="-1">
+<!-- Beside other content the height is fixed, so new events never push the page around. -->
+<div class="{wide ? 'max-h-80' : 'h-96'} overflow-y-auto" role="region" aria-label="Event list" tabindex="-1">
 	{#if items.length === 0}
 		<p class="py-4 text-center text-sm text-subtle">Playback events appear here as they happen.</p>
 	{:else}
-		<ol class="divide-y divide-line">
+		<ol class={wide ? 'grid gap-x-8 py-1.5 md:grid-cols-[repeat(auto-fill,minmax(20rem,1fr))]' : 'divide-y divide-line'}>
 			{#each items as e (e.id)}
 				{@const m = meta[e.topic]}
 				<li class="flex items-start gap-2.5 py-2.5 text-sm">

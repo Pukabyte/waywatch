@@ -640,6 +640,58 @@ An earlier version that indexed every imported play directly took 7.0 s
 for the same import; the search queue removed most of that. A live play ending marks one
 day and queues nothing new (its text is already queued or indexed).
 
+## Large libraries
+
+`BenchmarkLibrary` (`internal/library`) runs what each tab of the Libraries
+page asks for. Measured with 1,000,000 tracked items and 100,000 plays,
+before and after migration 0026, single runs:
+
+| Request | Before | After |
+|---|---:|---:|
+| Status | 3.5 s | 1.4 ms |
+| Overview, 24 months | 20.8 s | 2.2 ms |
+| Items by date added, title or size | about 5 s | 1.5 to 3 ms |
+| Items by size, one server | 1.45 s | 1.5 ms |
+| Items, page 1,000 | 6.1 s | 45 ms |
+| Item search | 4.7 s | 0.65 s |
+| Most watched | 0.67 s | 0.2 to 0.26 s |
+| Never watched | 44.3 s | 0.16 s |
+| Cold content | 10.2 s | 0.76 s |
+| Per-library table | 11.2 s | 0.61 s |
+| Popular genres | 0.77 s | 0.15 s |
+| Transcoding | 1.25 s | 0.30 s |
+| Recommendations | 0.81 s | 0.27 s |
+| Duplicates | 8.4 s | 2.3 s |
+
+What changed:
+
+- **Kept totals.** Triggers keep item counts, sizes and run times per server,
+  library and format (`library_totals`) and additions and removals per month
+  (`library_months`), so summaries do not read the items.
+- **One index per sort.** The ids of a page are read in order from an index
+  over present items, and only those rows are then loaded.
+- **Subtraction.** "Not watched" figures are the kept totals minus the items
+  that were played, which are far fewer.
+
+The cost, on the same data (one run, database `synchronous=NORMAL`):
+
+| | Before | After |
+|---|---:|---:|
+| Migration 0026 | | 30 s, once |
+| Database size | 346 MiB | 493 MiB |
+| Item seen again, unchanged | 72 µs | 59 µs |
+| Item changed | 63 µs | 347 µs |
+| New item | 85 µs | 282 µs |
+
+A page of 100 new items therefore takes about 20 ms more to save, against the
+0.5 s pause between pages. Item search still reads every matching title, and
+duplicates every movie and episode, so those two keep growing with the
+library.
+
+```sh
+WAYWATCH_BENCH_ITEMS=1000000 go test ./internal/library -run '^$' -bench Library -benchtime 3x
+```
+
 ## Load tests
 
 Both runs used the binary built with `go build -trimpath -ldflags "-s -w"`

@@ -263,3 +263,14 @@ export function entryPlatforms(e: DirectoryEntry): { provider: ProviderKind; ser
 export function genreCoverage(genrePlays: number, plays: number): number | null {
 	return plays > 0 ? Math.round((genrePlays / plays) * 100) : null;
 }
+
+/** Sort choices of the users lists on phones, which have no column headers. */
+export const USER_SORTS = [
+	['activity_desc', 'Recently active'],
+	['activity_asc', 'Least recently active'],
+	['plays_desc', 'Most plays'],
+	['plays_asc', 'Fewest plays'],
+	['watched_desc', 'Most watch time'],
+	['watched_asc', 'Least watch time'],
+	['name_asc', 'Name, A to Z']
+] as const;

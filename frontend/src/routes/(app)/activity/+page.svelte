@@ -76,23 +76,19 @@
 {#if live.forbidden || !can('activity.view')}
 	<ErrorState error={forbidden} what="live activity" />
 {:else}
-	<section class="card mb-5 overflow-hidden" aria-label="Playback snapshot" aria-live="polite">
-		<div class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-			<div class="px-pad py-3">
-				<p class="eyebrow">Live now</p>
-				<p class="mt-1"><span class="num text-2xl font-semibold tracking-tight text-fg">{formatNumber(all.length)}</span> <span class="text-sm text-muted">{all.length === 1 ? 'stream' : 'streams'}</span></p>
-			</div>
-			<div class="px-pad py-3">
-				<p class="eyebrow">Playback method</p>
-				<p class="mt-1 text-sm text-muted"><span class="num font-semibold text-fg">{counts.dp}</span> direct play <span class="text-subtle">·</span> <span class="num font-semibold text-fg">{counts.ds}</span> direct stream <span class="text-subtle">·</span> <span class="num font-semibold text-fg">{counts.tc}</span> transcode</p>
-			</div>
-			<div class="px-pad py-3">
-				<p class="eyebrow">Estimated bandwidth</p>
-				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{formatBitrate(bandwidth)}</p>
-			</div>
-		</div>
+	<section class="mb-5 text-sm text-muted" aria-label="Playback snapshot" aria-live="polite">
+		<p class="flex flex-wrap items-baseline gap-x-6 gap-y-1">
+			<span><span class="num text-xl font-semibold tracking-tight text-fg">{formatNumber(all.length)}</span> {all.length === 1 ? 'stream' : 'streams'}</span>
+			<span><span class="num text-xl font-semibold tracking-tight text-fg">{formatBitrate(bandwidth)}</span> estimated</span>
+			{#if all.length}
+				<span>
+					<span class="num font-semibold text-fg">{counts.dp}</span> direct play, <span class="num font-semibold text-fg">{counts.ds}</span> direct stream,
+					<span class="num font-semibold text-fg">{counts.tc}</span> transcode
+				</span>
+			{/if}
+		</p>
 		{#if sessions.length !== all.length}
-			<p class="border-t border-line bg-raised/35 px-pad py-2 text-xs text-subtle">Showing {sessions.length} streams matching the current filters.</p>
+			<p class="mt-1 text-xs text-subtle">Showing {sessions.length} streams matching the current filters.</p>
 		{/if}
 	</section>
 
@@ -109,8 +105,9 @@
 		</ul>
 	{/if}
 
-	<div class="grid grid-cols-1 gap-gutter xl:grid-cols-[minmax(0,1fr)_20rem]">
-		<section aria-label="Sessions">
+	<div class="space-y-8">
+		<section aria-labelledby="sess-h">
+			<h2 id="sess-h" class="sr-only">Sessions</h2>
 			{#if !live.loaded}
 				<div class="grid gap-gutter md:grid-cols-2">
 					{#each [0, 1] as i (i)}<div class="skeleton h-64 rounded-card"></div>{/each}
@@ -128,7 +125,8 @@
 					</Empty>
 				</div>
 			{:else}
-				<div class="grid items-start gap-gutter md:grid-cols-2 2xl:grid-cols-3">
+				<!-- Cards in a row share a height, unless one is showing its details. -->
+				<div class="grid gap-gutter has-[button[aria-expanded=true]]:items-start md:grid-cols-[repeat(auto-fill,minmax(21rem,1fr))]">
 					{#each sessions as s (`${s.server_id}:${s.id}`)}
 						<SessionCard
 							session={s}
@@ -144,13 +142,10 @@
 			{/if}
 		</section>
 
-		<aside class="card self-start overflow-hidden" aria-labelledby="feed-h">
-			<div class="border-b border-line bg-raised/35 px-pad py-3">
-				<h2 id="feed-h" class="text-sm font-semibold tracking-tight">Recent events</h2>
-				<p class="mt-0.5 text-xs text-subtle">The latest playback changes across this scope.</p>
-			</div>
-			<div class="px-pad">
-				<EventFeed serverId={scope.serverId} limit={20} />
+		<aside aria-labelledby="feed-h">
+			<h2 id="feed-h" class="mb-2 text-sm font-semibold tracking-tight">Recent events</h2>
+			<div class="card px-pad">
+				<EventFeed serverId={scope.serverId} limit={24} wide />
 			</div>
 		</aside>
 	</div>

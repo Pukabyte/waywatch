@@ -2043,6 +2043,10 @@
           "type": "string"
         },
         {
+          "name": "sort",
+          "type": "string"
+        },
+        {
           "name": "limit",
           "type": "integer"
         }
@@ -2085,6 +2089,10 @@
         },
         {
           "name": "library_id",
+          "type": "string"
+        },
+        {
+          "name": "sort",
           "type": "string"
         }
       ],
@@ -2438,6 +2446,10 @@
         {
           "name": "min_age_days",
           "type": "integer"
+        },
+        {
+          "name": "sort",
+          "type": "string"
         },
         {
           "name": "limit",
@@ -2840,6 +2852,10 @@
         },
         {
           "name": "q",
+          "type": "string"
+        },
+        {
+          "name": "sort",
           "type": "string"
         }
       ],
@@ -4073,6 +4089,10 @@
         {
           "name": "offset",
           "type": "integer"
+        },
+        {
+          "name": "sort",
+          "type": "string"
         }
       ],
       "responses": {

@@ -8,6 +8,8 @@
 	import { CONFIDENCE, FINDING_SEVERITY, RANGES, rangeFor, TONE_TEXT, type RangeKey } from '../../ops.ts';
 	import type { Confidence, DiagOverview } from '../../ops-types.ts';
 	import Empty from '../Empty.svelte';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
 	import StatTile from '../StatTile.svelte';
@@ -38,6 +40,13 @@
 	onMount(load);
 
 	const CONF_ORDER: Confidence[] = ['confirmed', 'likely', 'suspected'];
+	const sort = new TableSort<DiagOverview['availability'][number]>({
+		name: (a) => a.server_name,
+		polls: (a) => a.checks,
+		failed: (a) => a.failed,
+		incidents: (a) => a.incidents,
+		interrupted: (a) => a.interrupted_plays
+	});
 </script>
 
 {#if !allowed}
@@ -123,15 +132,15 @@
 							<table class="table">
 								<thead>
 									<tr>
-										<th scope="col">Server</th>
-										<th scope="col" class="text-right">Polls</th>
-										<th scope="col" class="text-right">Failed</th>
-										<th scope="col" class="text-right">Incidents</th>
-										<th scope="col" class="text-right">Plays interrupted</th>
+										<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Server</SortHeader>
+										<SortHeader key="polls" sort={sort.current} onsort={sort.toggle} num>Polls</SortHeader>
+										<SortHeader key="failed" sort={sort.current} onsort={sort.toggle} num>Failed</SortHeader>
+										<SortHeader key="incidents" sort={sort.current} onsort={sort.toggle} num>Incidents</SortHeader>
+										<SortHeader key="interrupted" sort={sort.current} onsort={sort.toggle} num>Plays interrupted</SortHeader>
 									</tr>
 								</thead>
 								<tbody>
-									{#each ov.availability as a (a.server_id)}
+									{#each sort.apply(ov.availability) as a (a.server_id)}
 										<tr>
 											<td>{a.server_name}</td>
 											<td class="num text-right">{formatNumber(a.checks)}</td>

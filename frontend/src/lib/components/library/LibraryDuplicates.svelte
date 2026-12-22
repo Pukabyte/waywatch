@@ -11,10 +11,7 @@
 
 	const dup = new Async<DuplicateResult>();
 	function load() {
-		void dup.run(
-			(signal) => api.get<DuplicateResult>('/api/v1/library/duplicates', { query: { server_id: scope.serverId }, signal }),
-			{ keep: true }
-		);
+		void dup.get('/api/v1/library/duplicates', { server_id: scope.serverId });
 	}
 	$effect(() => {
 		void scope.serverId;

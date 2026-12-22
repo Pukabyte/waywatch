@@ -331,6 +331,9 @@ func searchPage(r *http.Request, db interface {
 		desc = false
 	case "watched_desc":
 		key = func(m match) int64 { return m.watched }
+	case "watched_asc":
+		key = func(m match) int64 { return m.watched }
+		desc = false
 	}
 	slices.SortFunc(all, func(a, b match) int {
 		c := cmp.Compare(key(a), key(b))
@@ -363,6 +366,8 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
 		order = "p.started_at ASC, p.id ASC"
 	case "watched_desc":
 		order = "p.watched_ms DESC, p.id DESC"
+	case "watched_asc":
+		order = "p.watched_ms ASC, p.id ASC"
 	}
 	var total int64
 	pageQ, pageArgs := `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+

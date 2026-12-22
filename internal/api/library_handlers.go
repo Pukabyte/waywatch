@@ -20,11 +20,11 @@ func (s *Server) libraryRoutes() []route {
 	return []route{
 		{"GET", "/api/v1/library/status", "Library", "Library item sync status per server (server_id)", false, lib, s.libraryStatus},
 		{"GET", "/api/v1/library/overview", "Library", "Totals, storage, format distributions, growth and recently added (server_id, months)", false, lib, s.libraryOverview},
-		{"GET", "/api/v1/library/items", "Library", "Tracked items (server_id, library_id, type, q, removed, sort=added|title|size|removed, limit, offset)", false, lib, s.libraryItems},
+		{"GET", "/api/v1/library/items", "Library", "Tracked items (server_id, library_id, type, q, removed, sort=added|title|size|runtime|removed with _asc or _desc, limit, offset)", false, lib, s.libraryItems},
 		{"GET", "/api/v1/library/changes", "Library", "Additions, removals and restorations, newest first (server_id, kind, before, limit)", false, lib, s.libraryChanges},
 		{"GET", "/api/v1/library/duplicates", "Library", "Duplicate candidates within each server (server_id, limit)", false, lib, s.libraryDuplicates},
-		{"GET", "/api/v1/library/watch", "Library", "Most, least or never watched items (kind, type, min_age_days, from, to, server_id, limit)", false, plays, s.libraryWatch},
-		{"GET", "/api/v1/library/cold", "Library", "Present items with no play for N days, with reclaimable storage (days, type, library_id, server_id, limit)", false, plays, s.libraryCold},
+		{"GET", "/api/v1/library/watch", "Library", "Most, least or never watched items (kind, type, min_age_days, from, to, server_id, sort=plays|watched|last_played|completion|title, or size|added|title for never, with _asc or _desc; limit)", false, plays, s.libraryWatch},
+		{"GET", "/api/v1/library/cold", "Library", "Present items with no play for N days, with reclaimable storage (days, type, library_id, server_id, sort=size|added|title with _asc or _desc, limit)", false, plays, s.libraryCold},
 		{"GET", "/api/v1/library/cold/export", "Library", "Cold content as CSV (days, type, library_id, server_id)", false, plays, s.libraryColdExport},
 		{"GET", "/api/v1/library/stats", "Library", "Per library: plays, watch time, completion, most watched item, never watched and cold content (days, from, to, server_id)", false, plays, s.libraryStats},
 		{"GET", "/api/v1/library/popular", "Library", "Genres or actors by plays (kind=genre|actor, from, to, server_id, limit)", false, plays, s.libraryPopular},
@@ -179,7 +179,7 @@ func (s *Server) libraryWatch(w http.ResponseWriter, r *http.Request) error {
 	}
 	q := r.URL.Query()
 	res, err := svc.Watch(r.Context(), f, library.WatchQuery{Kind: q.Get("kind"), Type: q.Get("type"),
-		MinAgeDays: clampInt(q.Get("min_age_days"), 30, 0, 3650), Limit: clampInt(q.Get("limit"), 25, 1, 100)})
+		MinAgeDays: clampInt(q.Get("min_age_days"), 30, 0, 3650), Sort: q.Get("sort"), Limit: clampInt(q.Get("limit"), 25, 1, 100)})
 	if err != nil {
 		return libraryErr(err)
 	}

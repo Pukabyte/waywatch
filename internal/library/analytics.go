@@ -30,9 +30,12 @@ func (s *Service) coverage(ctx context.Context, f Filter) (Coverage, error) {
 	w, args := f.where("p.server_id")
 	from, to := f.playRange()
 	var c Coverage
-	err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(i.id) FROM plays p
-		LEFT JOIN library_items i ON i.server_id=p.server_id AND i.remote_id=p.item_remote_id
-		WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND `+w, append([]any{from, to}, args...)...).Scan(&c.Plays, &c.Matched)
+	// Grouped first, so each played item is looked up once, not once per play.
+	err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(x.n),0), COALESCE(SUM(CASE WHEN i.id IS NOT NULL THEN x.n END),0) FROM
+		(SELECT p.server_id, p.item_remote_id, COUNT(*) AS n FROM plays p WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND `+w+`
+			GROUP BY p.server_id, p.item_remote_id) x
+		LEFT JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id`, append([]any{from, to}, args...)...).
+		Scan(&c.Plays, &c.Matched)
 	return c, err
 }
 
@@ -70,7 +73,41 @@ type WatchQuery struct {
 	Kind       string // most, least, never
 	Type       string // "" = movies, episodes and other playable items; "series" groups episodes
 	MinAgeDays int    // never: only items added at least this long ago
-	Limit      int
+	// Sort is, for most and least: plays, watched, last_played, completion or
+	// title; for never: size, added or title. An _asc or _desc suffix sets the
+	// direction. Empty keeps the list's own order.
+	Sort  string
+	Limit int
+}
+
+// watchOrder returns the ORDER BY columns of a most or least watched list.
+func watchOrder(q WatchQuery) (string, error) {
+	name, dir, hasDir := strings.Cut(strings.Replace(q.Sort, "last_played", "last", 1), "_")
+	if name == "" {
+		name, dir, hasDir = "plays", "desc", true
+		if q.Kind == "least" {
+			dir = "asc"
+		}
+	}
+	col, ok := map[string]string{"plays": "COUNT(*)", "watched": "SUM(p.watched_ms)", "last": "MAX(p.started_at)", "completion": completionExpr,
+		"title": "CASE WHEN i.parent_title<>'' THEN i.parent_title ELSE i.title END COLLATE NOCASE"}[name]
+	if !hasDir {
+		dir = "desc"
+		if name == "title" {
+			dir = "asc"
+		}
+	}
+	if !ok || (dir != "asc" && dir != "desc") {
+		return "", badRequest("unknown sort")
+	}
+	d := strings.ToUpper(dir)
+	switch name {
+	case "plays":
+		return col + " " + d + ", SUM(p.watched_ms) " + d, nil
+	case "title":
+		return col + " " + d + ", i.season_number " + d + ", i.episode_number " + d, nil
+	}
+	return col + " " + d + " NULLS LAST, COUNT(*) DESC", nil
 }
 
 // Watch lists the most watched (most plays in the range), least watched
@@ -83,7 +120,7 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 	if q.MinAgeDays < 0 {
 		q.MinAgeDays = 0
 	}
-	typeCond := " AND i.item_type<>'series'"
+	typeCond := ""
 	switch q.Type {
 	case "":
 	case "series", "movie", "episode", "track", "audiobook", "video", "other":
@@ -93,6 +130,10 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 	}
 	series := q.Type == "series"
 	w, args := f.where("i.server_id")
+	if !series {
+		// Also with another type: it is what makes the partial indexes usable.
+		w += " AND i.item_type<>'series'"
+	}
 	w += " AND i.removed_at IS NULL" + typeCond
 	from, to := f.playRange()
 	res := &WatchResult{Kind: q.Kind, Items: []WatchItem{}, MinAgeDays: q.MinAgeDays}
@@ -109,9 +150,9 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 	var rows *sql.Rows
 	switch q.Kind {
 	case "most", "least":
-		order := "COUNT(*) DESC, SUM(p.watched_ms) DESC"
-		if q.Kind == "least" {
-			order = "COUNT(*) ASC, SUM(p.watched_ms) ASC"
+		order, oerr := watchOrder(q)
+		if oerr != nil {
+			return nil, oerr
 		}
 		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.watched_ms),0), MAX(p.started_at), `+completionExpr+
 			itemJoins+` `+plays+` WHERE `+w+` AND p.state='ended' AND p.started_at>=? AND p.started_at<?
@@ -123,28 +164,42 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 			return nil, err
 		}
 		cutoff := s.now().Add(-time.Duration(q.MinAgeDays) * 24 * time.Hour).UnixMilli()
-		never := w + ` AND COALESCE(i.added_at, i.first_seen_at) < ? AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.server_id=i.server_id
-			AND p.item_remote_id=i.remote_id AND p.state='ended')`
-		if series {
-			never = w + ` AND COALESCE(i.added_at, i.first_seen_at) < ? AND NOT EXISTS (SELECT 1 FROM library_items e JOIN plays p
-				ON p.server_id=e.server_id AND p.item_remote_id=e.remote_id AND p.state='ended'
-				WHERE e.server_id=i.server_id AND e.parent_remote_id=i.remote_id AND e.item_type='episode')`
+		order, oerr := neverOrder(q.Sort)
+		if oerr != nil {
+			return nil, oerr
 		}
-		nargs := append(append([]any{}, args...), cutoff)
-		if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(i.size_bytes),0) FROM library_items i WHERE `+never, nargs...).
-			Scan(&res.Total, &res.SizeBytes); err != nil {
-			return nil, err
-		}
+		base, baseArgs := w, args
+		w += ` AND COALESCE(i.added_at, i.first_seen_at) < ?`
+		args = append(append([]any{}, args...), cutoff)
 		if series {
+			never := w + ` AND (i.server_id, i.remote_id) NOT IN (SELECT e.server_id, e.parent_remote_id FROM ` + playedItems + ` x
+				JOIN library_items e ON e.server_id=x.server_id AND e.remote_id=x.item_remote_id AND e.item_type='episode')`
 			// A series row has no file; its size is that of its present episodes.
-			if err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(e.size_bytes),0) FROM library_items i JOIN library_items e
-				ON e.server_id=i.server_id AND e.parent_remote_id=i.remote_id AND e.item_type='episode' AND e.removed_at IS NULL
-				WHERE `+never, nargs...).Scan(&res.SizeBytes); err != nil {
+			if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM((SELECT SUM(e.size_bytes) FROM library_items e
+				WHERE e.server_id=i.server_id AND e.parent_remote_id=i.remote_id AND e.item_type='episode' AND e.removed_at IS NULL)),0)
+				FROM library_items i WHERE `+never, args...).Scan(&res.Total, &res.SizeBytes); err != nil {
 				return nil, err
 			}
+			rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+itemJoins+` WHERE `+never+order+` LIMIT ?`, append(args, q.Limit)...)
+			break
 		}
-		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+itemJoins+` WHERE `+never+
-			` ORDER BY i.size_bytes IS NULL, i.size_bytes DESC, COALESCE(i.added_at, i.first_seen_at), i.id LIMIT ?`, append(nargs, q.Limit)...)
+		// Every item of that age, less the played ones, so only the played
+		// items are read.
+		var played, playedSize int64
+		all, err := s.olderThan(ctx, base, baseArgs, cutoff)
+		if err != nil {
+			return nil, err
+		}
+		res.Total, res.SizeBytes = all.items, all.size
+		if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(i.size_bytes),0) FROM `+playedItems+` x
+			CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `+w, args...).
+			Scan(&played, &playedSize); err != nil {
+			return nil, err
+		}
+		res.Total -= played
+		res.SizeBytes -= playedSize
+		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+pageOf(w+` AND NOT EXISTS (SELECT 1 FROM plays p INDEXED BY plays_item
+			WHERE p.server_id=i.server_id AND p.item_remote_id=i.remote_id AND p.state='ended')`, order, "LIMIT ?"), append(args, q.Limit)...)
 	default:
 		return nil, badRequest("kind must be most, least or never")
 	}
@@ -160,6 +215,40 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 		res.Items = append(res.Items, wi)
 	}
 	return res, rows.Err()
+}
+
+// playedItems is every item with a finished play, once, read from the
+// plays_ended_item index.
+const playedItems = `(SELECT DISTINCT server_id, item_remote_id FROM plays WHERE state='ended' AND item_remote_id<>'')`
+
+// itemSum is a number of items and their storage; sized is how many of them
+// report a size.
+type itemSum struct{ items, sized, size int64 }
+
+// olderThan adds up the present playable items matching where that were added
+// before cutoff: the kept totals (library_totals) less the newer items, which
+// are few in a large library.
+func (s *Service) olderThan(ctx context.Context, where string, args []any, cutoff int64) (itemSum, error) {
+	var all, newer itemSum
+	kept := strings.Replace(where, " AND i.removed_at IS NULL", "", 1)
+	if err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(i.items),0), COALESCE(SUM(i.items_with_size),0), COALESCE(SUM(i.size_bytes),0)
+		FROM library_totals i WHERE `+kept, args...).Scan(&all.items, &all.sized, &all.size); err != nil {
+		return all, err
+	}
+	err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(i.size_bytes), COALESCE(SUM(i.size_bytes),0) FROM library_items i WHERE `+where+
+		` AND COALESCE(i.added_at, i.first_seen_at)>=?`, append(append([]any{}, args...), cutoff)...).Scan(&newer.items, &newer.sized, &newer.size)
+	return itemSum{all.items - newer.items, all.sized - newer.sized, all.size - newer.size}, err
+}
+
+// neverOrder is orderBy limited to the columns of lists of unplayed items.
+func neverOrder(sort string) (string, error) {
+	switch name, _, _ := strings.Cut(sort, "_"); name {
+	case "":
+		return orderBy("size")
+	case "size", "added", "title":
+		return orderBy(sort)
+	}
+	return "", badRequest("unknown sort")
 }
 
 func scanWatch(rows *sql.Rows) (WatchItem, error) {
@@ -553,19 +642,22 @@ func (s *Service) Duplicates(ctx context.Context, f Filter, limit int) (*Duplica
 	}
 	w, args := f.where("server_id")
 	w += " AND removed_at IS NULL"
-	queries := []struct{ match, key, cond string }{
-		{"imdb", "imdb_id", "item_type='movie' AND imdb_id<>''"},
-		{"tmdb", "tmdb_id", "item_type='movie' AND tmdb_id<>''"},
-		{"tvdb", "tvdb_id", "item_type='movie' AND tvdb_id<>''"},
-		{"title_year", "lower(trim(title))||' ('||year||')'", "item_type='movie' AND year IS NOT NULL AND title<>''"},
-		{"episode", "parent_remote_id||' S'||season_number||'E'||episode_number",
+	// Each is read from one index (migration 0026); episodes are grouped by
+	// its columns, in its order, so a million of them are never sorted.
+	const movies, episodes = "library_items_movies", "library_items_parent"
+	queries := []struct{ match, index, key, group, cond string }{
+		{"imdb", movies, "imdb_id", "2", "item_type='movie' AND imdb_id<>''"},
+		{"tmdb", movies, "tmdb_id", "2", "item_type='movie' AND tmdb_id<>''"},
+		{"tvdb", movies, "tvdb_id", "2", "item_type='movie' AND tvdb_id<>''"},
+		{"title_year", movies, "lower(trim(title))||' ('||year||')'", "2", "item_type='movie' AND year IS NOT NULL AND title<>''"},
+		{"episode", episodes, "''", "parent_remote_id, season_number, episode_number",
 			"item_type='episode' AND parent_remote_id<>'' AND season_number IS NOT NULL AND episode_number IS NOT NULL"},
 	}
 	res := &DuplicateResult{Groups: []DuplicateGroup{}}
 	seen := map[string]bool{}
 	for _, q := range queries {
-		rows, err := s.db.R.QueryContext(ctx, `SELECT server_id, `+q.key+`, group_concat(id) FROM library_items WHERE `+w+` AND `+q.cond+
-			` GROUP BY server_id, `+q.key+` HAVING COUNT(*)>1 ORDER BY server_id, 2 LIMIT ?`, append(args, limit+1)...)
+		rows, err := s.db.R.QueryContext(ctx, `SELECT server_id, `+q.key+`, group_concat(id) FROM library_items INDEXED BY `+q.index+
+			` WHERE `+w+` AND `+q.cond+` GROUP BY server_id, `+q.group+` HAVING COUNT(*)>1 ORDER BY server_id, `+q.group+` LIMIT ?`, append(args, limit+1)...)
 		if err != nil {
 			return nil, err
 		}
@@ -608,9 +700,6 @@ func (s *Service) Duplicates(ctx context.Context, f Filter, limit int) (*Duplica
 				return res, nil
 			}
 			dg := DuplicateGroup{ServerID: g.server, Match: q.match, Key: g.key, Items: []Item{}}
-			if q.match == "episode" {
-				dg.Key = ""
-			}
 			for _, id := range g.ids {
 				it, err := scanItem(s.db.R.QueryRowContext(ctx, `SELECT `+itemCols+itemJoins+` WHERE i.id=?`, id))
 				if err != nil {

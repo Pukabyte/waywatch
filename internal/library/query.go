@@ -1,12 +1,11 @@
 package library
 
 import (
+	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -135,8 +134,8 @@ func (s *Service) Status(ctx context.Context, f Filter) ([]ServerStatus, error) 
 			ss.Libraries = append(ss.Libraries, lp)
 		}
 		rows.Close()
-		if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COUNT(size_bytes) FROM library_items
-			WHERE server_id=? AND removed_at IS NULL AND item_type<>'series'`, sv.ID).Scan(&ss.Items, &ss.ItemsWithSize); err != nil {
+		if err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(items),0), COALESCE(SUM(items_with_size),0) FROM library_totals
+			WHERE server_id=? AND item_type<>'series'`, sv.ID).Scan(&ss.Items, &ss.ItemsWithSize); err != nil {
 			return nil, err
 		}
 		out = append(out, ss)
@@ -211,77 +210,16 @@ func (s *Service) Overview(ctx context.Context, f Filter, months int) (*Overview
 	if months <= 0 || months > 120 {
 		months = 24
 	}
-	w, args := f.where("i.server_id")
-	present := w + " AND i.removed_at IS NULL"
 	o := &Overview{Types: []TypeTotal{}, Libraries: []LibraryTotal{}}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT item_type, COUNT(*), COUNT(size_bytes), COALESCE(SUM(size_bytes),0), COALESCE(SUM(runtime_ms),0)
-		FROM library_items i WHERE `+present+` GROUP BY item_type ORDER BY 2 DESC`, args...)
-	if err != nil {
+	if err := s.totals(ctx, f, o); err != nil {
 		return nil, err
 	}
-	for rows.Next() {
-		var t TypeTotal
-		if err := rows.Scan(&t.Type, &t.Items, &t.ItemsWithSize, &t.SizeBytes, &t.RuntimeMS); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		if t.Type == string(providers.ItemSeries) {
-			o.Series = t.Items
-			continue
-		}
-		o.Types = append(o.Types, t)
-		o.Items += t.Items
-		o.ItemsWithSize += t.ItemsWithSize
-		o.SizeBytes += t.SizeBytes
-	}
-	rows.Close()
-
-	rows, err = s.db.R.QueryContext(ctx, `SELECT i.server_id, sv.name, i.library_remote_id, COALESCE(l.name, ''), COUNT(*), COUNT(i.size_bytes),
-		COALESCE(SUM(i.size_bytes),0) FROM library_items i JOIN servers sv ON sv.id=i.server_id
-		LEFT JOIN libraries l ON l.server_id=i.server_id AND l.remote_id=i.library_remote_id
-		WHERE `+present+` AND i.item_type<>'series' GROUP BY i.server_id, i.library_remote_id ORDER BY 7 DESC, 5 DESC`, args...)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var l LibraryTotal
-		if err := rows.Scan(&l.ServerID, &l.ServerName, &l.LibraryID, &l.LibraryName, &l.Items, &l.ItemsWithSize, &l.SizeBytes); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		o.Libraries = append(o.Libraries, l)
-	}
-	rows.Close()
-
-	video := present + " AND i.item_type IN ('movie','episode','video')"
-	for _, d := range []struct {
-		col  string
-		dest *[]Bucket
-	}{{"resolution", &o.Resolution}, {"video_codec", &o.VideoCodec}, {"hdr", &o.HDR}, {"container", &o.Container}} {
-		cond := video
-		if d.col == "container" {
-			cond = present + " AND i.item_type<>'series'"
-		}
-		b, err := s.buckets(ctx, `SELECT i.`+d.col+`, COUNT(*), COALESCE(SUM(i.size_bytes),0) FROM library_items i WHERE `+cond+
-			` GROUP BY 1 ORDER BY 2 DESC LIMIT 25`, args)
-		if err != nil {
-			return nil, err
-		}
-		*d.dest = b
-	}
-	// Audio codecs are a list per item: an item counts once for each codec.
-	raw, err := s.buckets(ctx, `SELECT i.audio_codecs, COUNT(*), COALESCE(SUM(i.size_bytes),0) FROM library_items i WHERE `+present+
-		` AND i.item_type<>'series' GROUP BY 1`, args)
-	if err != nil {
-		return nil, err
-	}
-	o.AudioCodec = splitBuckets(raw)
-
-	if o.Growth, err = s.growth(ctx, present, args, months); err != nil {
+	var err error
+	if o.Growth, err = s.growth(ctx, f, months); err != nil {
 		return nil, err
 	}
 	lw, largs := f.where("l.server_id")
-	rows, err = s.db.R.QueryContext(ctx, `SELECT ls.day, SUM(ls.item_count) FROM library_snapshots ls JOIN libraries l ON l.id=ls.library_id
+	rows, err := s.db.R.QueryContext(ctx, `SELECT ls.day, SUM(ls.item_count) FROM library_snapshots ls JOIN libraries l ON l.id=ls.library_id
 		WHERE `+lw+` AND ls.day >= ? GROUP BY ls.day ORDER BY ls.day`, append(largs, s.now().UTC().AddDate(0, -months, 0).Format("2006-01-02"))...)
 	if err != nil {
 		return nil, err
@@ -303,73 +241,130 @@ func (s *Service) Overview(ctx context.Context, f Filter, months int) (*Overview
 	return o, nil
 }
 
-func (s *Service) buckets(ctx context.Context, q string, args []any) ([]Bucket, error) {
-	rows, err := s.db.R.QueryContext(ctx, q, args...)
+// totals fills the counts, storage and format distributions of o from
+// library_totals, which triggers keep exact (migration 0026), so it does not
+// read the items.
+func (s *Service) totals(ctx context.Context, f Filter, o *Overview) error {
+	w, args := f.where("t.server_id")
+	rows, err := s.db.R.QueryContext(ctx, `SELECT t.server_id, sv.name, t.library_remote_id, COALESCE(l.name,''), t.item_type, t.resolution,
+		t.video_codec, t.hdr, t.container, t.audio_codecs, t.items, t.items_with_size, t.size_bytes, t.runtime_ms
+		FROM library_totals t JOIN servers sv ON sv.id=t.server_id
+		LEFT JOIN libraries l ON l.server_id=t.server_id AND l.remote_id=t.library_remote_id WHERE `+w, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-	out := []Bucket{}
-	for rows.Next() {
-		var b Bucket
-		if err := rows.Scan(&b.Label, &b.Items, &b.SizeBytes); err != nil {
-			return nil, err
-		}
-		out = append(out, b)
+	type libKey struct {
+		server int64
+		id     string
 	}
-	return out, rows.Err()
+	types, libs := map[string]*TypeTotal{}, map[libKey]*LibraryTotal{}
+	resolution, codec, hdr, container, audio := map[string]*Bucket{}, map[string]*Bucket{}, map[string]*Bucket{}, map[string]*Bucket{}, map[string]*Bucket{}
+	for rows.Next() {
+		var l LibraryTotal
+		var t TypeTotal
+		var vRes, vCodec, vHDR, vContainer, vAudio string
+		if err := rows.Scan(&l.ServerID, &l.ServerName, &l.LibraryID, &l.LibraryName, &t.Type, &vRes, &vCodec, &vHDR, &vContainer, &vAudio,
+			&t.Items, &t.ItemsWithSize, &t.SizeBytes, &t.RuntimeMS); err != nil {
+			return err
+		}
+		if t.Type == string(providers.ItemSeries) {
+			o.Series += t.Items
+			continue
+		}
+		o.Items += t.Items
+		o.ItemsWithSize += t.ItemsWithSize
+		o.SizeBytes += t.SizeBytes
+		tt := types[t.Type]
+		if tt == nil {
+			tt = &TypeTotal{Type: t.Type}
+			types[t.Type] = tt
+		}
+		tt.Items += t.Items
+		tt.ItemsWithSize += t.ItemsWithSize
+		tt.SizeBytes += t.SizeBytes
+		tt.RuntimeMS += t.RuntimeMS
+		k := libKey{l.ServerID, l.LibraryID}
+		lt := libs[k]
+		if lt == nil {
+			lt = &l
+			libs[k] = lt
+		}
+		lt.Items += t.Items
+		lt.ItemsWithSize += t.ItemsWithSize
+		lt.SizeBytes += t.SizeBytes
+		if t.Type == "movie" || t.Type == "episode" || t.Type == "video" {
+			addBucket(resolution, vRes, t.Items, t.SizeBytes)
+			addBucket(codec, vCodec, t.Items, t.SizeBytes)
+			addBucket(hdr, vHDR, t.Items, t.SizeBytes)
+		}
+		addBucket(container, vContainer, t.Items, t.SizeBytes)
+		// Audio codecs are a list per item: an item counts once for each codec.
+		for _, c := range strings.Split(vAudio, ",") {
+			addBucket(audio, c, t.Items, t.SizeBytes)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, t := range types {
+		o.Types = append(o.Types, *t)
+	}
+	slices.SortFunc(o.Types, func(a, b TypeTotal) int {
+		return cmp.Or(cmp.Compare(b.Items, a.Items), cmp.Compare(a.Type, b.Type))
+	})
+	for _, l := range libs {
+		o.Libraries = append(o.Libraries, *l)
+	}
+	slices.SortFunc(o.Libraries, func(a, b LibraryTotal) int {
+		return cmp.Or(cmp.Compare(b.SizeBytes, a.SizeBytes), cmp.Compare(b.Items, a.Items),
+			cmp.Compare(a.ServerID, b.ServerID), cmp.Compare(a.LibraryID, b.LibraryID))
+	})
+	o.Resolution, o.VideoCodec, o.HDR = topBuckets(resolution), topBuckets(codec), topBuckets(hdr)
+	o.Container, o.AudioCodec = topBuckets(container), topBuckets(audio)
+	return nil
 }
 
-func splitBuckets(in []Bucket) []Bucket {
-	m := map[string]*Bucket{}
-	for _, b := range in {
-		labels := strings.Split(b.Label, ",")
-		for _, l := range labels {
-			x := m[l]
-			if x == nil {
-				x = &Bucket{Label: l}
-				m[l] = x
-			}
-			x.Items += b.Items
-			x.SizeBytes += b.SizeBytes
-		}
+func addBucket(m map[string]*Bucket, label string, items, size int64) {
+	b := m[label]
+	if b == nil {
+		b = &Bucket{Label: label}
+		m[label] = b
 	}
+	b.Items += items
+	b.SizeBytes += size
+}
+
+// topBuckets returns the 25 largest buckets, most items first.
+func topBuckets(m map[string]*Bucket) []Bucket {
 	out := make([]Bucket, 0, len(m))
 	for _, b := range m {
 		out = append(out, *b)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Items != out[j].Items {
-			return out[i].Items > out[j].Items
-		}
-		return out[i].Label < out[j].Label
+	slices.SortFunc(out, func(a, b Bucket) int {
+		return cmp.Or(cmp.Compare(b.Items, a.Items), cmp.Compare(a.Label, b.Label))
 	})
-	if len(out) > 25 {
-		out = out[:25]
-	}
-	return out
+	return out[:min(len(out), 25)]
 }
 
 // growth counts, for each of the last months, the tracked items present at
 // the end of the month: added (by the server's date, else first seen) before
 // it and not removed by then. Items removed before Waywatch started tracking
 // are unknown, so the line is a lower bound for the past.
-func (s *Service) growth(ctx context.Context, present string, args []any, months int) ([]GrowthPoint, error) {
-	base := strings.Replace(present, " AND i.removed_at IS NULL", "", 1) + " AND i.item_type<>'series'"
+func (s *Service) growth(ctx context.Context, f Filter, months int) ([]GrowthPoint, error) {
+	w, args := f.where("server_id")
 	now := s.now().UTC()
 	start := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -(months - 1), 0)
 	added := map[string]int64{}
 	removed := map[string]int64{}
 	var before int64
-	rows, err := s.db.R.QueryContext(ctx, `SELECT strftime('%Y-%m', COALESCE(i.added_at, i.first_seen_at)/1000, 'unixepoch'),
-		strftime('%Y-%m', i.removed_at/1000, 'unixepoch'), COUNT(*) FROM library_items i WHERE `+base+` GROUP BY 1, 2`, args...)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT added, removed, SUM(items) FROM library_months WHERE `+w+` GROUP BY 1, 2`, args...)
 	if err != nil {
 		return nil, err
 	}
 	startKey := start.Format("2006-01")
 	for rows.Next() {
-		var a string
-		var r sql.NullString
+		var a, r string
 		var n int64
 		if err := rows.Scan(&a, &r, &n); err != nil {
 			rows.Close()
@@ -380,11 +375,11 @@ func (s *Service) growth(ctx context.Context, present string, args []any, months
 		} else {
 			added[a] += n
 		}
-		if r.Valid {
-			if r.String < startKey {
+		if r != "" {
+			if r < startKey {
 				before -= n
 			} else {
-				removed[r.String] += n
+				removed[r] += n
 			}
 		}
 	}
@@ -458,59 +453,126 @@ type ItemQuery struct {
 	Type      string // item type; "" = every type except series
 	Q         string // title search
 	Removed   bool   // list removed items instead of present ones
-	Sort      string // added (default), title, size
-	Limit     int
-	Offset    int
+	// Sort is added (default), title, size, runtime or removed, optionally
+	// with _asc or _desc. Alone, title is ascending and the others descending.
+	Sort   string
+	Limit  int
+	Offset int
 }
 
 var itemTypes = []string{"movie", "episode", "track", "audiobook", "video", "other", "series"}
 
+// itemOrders are the sortable columns. Each matches an index of migration
+// 0026 in both directions, so a page is read in order instead of sorting the
+// library. Unknown sizes and run times come last either way.
+var itemOrders = map[string]struct {
+	cols []string
+	asc  bool // direction without a suffix
+}{
+	"added":   {cols: []string{"COALESCE(i.added_at, i.first_seen_at)", "i.id"}},
+	"size":    {cols: []string{"i.size_bytes", "i.id"}},
+	"runtime": {cols: []string{"i.runtime_ms", "i.id"}},
+	"removed": {cols: []string{"i.removed_at", "i.id"}},
+	"title":   {cols: []string{"i.parent_title COLLATE NOCASE", "i.season_number", "i.episode_number", "i.title COLLATE NOCASE", "i.id"}, asc: true},
+}
+
+// orderBy returns the ORDER BY clause of a sort name.
+func orderBy(sort string) (string, error) {
+	name, dir, hasDir := strings.Cut(sort, "_")
+	if name == "" {
+		name = "added"
+	}
+	o, ok := itemOrders[name]
+	if !ok || (hasDir && dir != "asc" && dir != "desc") {
+		return "", badRequest("unknown sort")
+	}
+	asc := o.asc
+	if hasDir {
+		asc = dir == "asc"
+	}
+	parts := make([]string, len(o.cols))
+	for i, c := range o.cols {
+		parts[i] = c + " DESC"
+		if asc {
+			parts[i] = c + " ASC"
+			if i == 0 && (name == "size" || name == "runtime") {
+				parts[i] += " NULLS LAST"
+			}
+		}
+	}
+	return " ORDER BY " + strings.Join(parts, ", "), nil
+}
+
+// pageOf returns the FROM clause (and order) of one page of items matching
+// where. The page's ids are chosen first, walking the index of the sorted
+// column and stopping when the page is full; only those items are then read
+// and joined with their names. The unary + keeps SQLite from choosing the
+// server or added index instead, which would mean sorting every match (it
+// does not change the value).
+func pageOf(where, order, limit string) string {
+	where = strings.NewReplacer("i.server_id=", "+i.server_id=", "i.server_id IN", "+i.server_id IN", "COALESCE(", "+COALESCE(").Replace(where)
+	return ` FROM (SELECT i.id AS page_id FROM library_items i WHERE ` + where + order + ` ` + limit + `) x
+		CROSS JOIN library_items i ON i.id=x.page_id JOIN servers sv ON sv.id=i.server_id
+		LEFT JOIN libraries l ON l.server_id=i.server_id AND l.remote_id=i.library_remote_id` + order
+}
+
 // Items lists tracked items and the total matching.
 func (s *Service) Items(ctx context.Context, f Filter, q ItemQuery) ([]Item, int64, error) {
-	w, args := f.where("i.server_id")
-	if q.Removed {
-		w += " AND i.removed_at IS NOT NULL"
-	} else {
-		w += " AND i.removed_at IS NULL"
+	order, err := orderBy(q.Sort)
+	if err != nil {
+		return nil, 0, err
 	}
-	switch {
-	case q.Type == "":
+	if q.Type != "" && !slices.Contains(itemTypes, q.Type) {
+		return nil, 0, badRequest("unknown type")
+	}
+	if q.Limit <= 0 {
+		q.Limit = 50
+	}
+	w, args := f.where("i.server_id")
+	if q.Type != string(providers.ItemSeries) {
+		// Also with another type: it is what makes the partial indexes usable.
 		w += " AND i.item_type<>'series'"
-	case slices.Contains(itemTypes, q.Type):
+	}
+	if q.Type != "" {
 		w += " AND i.item_type=?"
 		args = append(args, q.Type)
-	default:
-		return nil, 0, badRequest("unknown type")
 	}
 	if q.LibraryID != "" {
 		w += " AND i.library_remote_id=?"
 		args = append(args, q.LibraryID)
 	}
-	if v := strings.TrimSpace(q.Q); v != "" {
+	v := strings.TrimSpace(q.Q)
+	from := " FROM library_items i"
+	var total int64
+	if !q.Removed && v == "" {
+		if err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(i.items),0) FROM library_totals i WHERE `+w, args...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
+	}
+	if q.Removed {
+		w += " AND i.removed_at IS NOT NULL"
+	} else {
+		w += " AND i.removed_at IS NULL"
+	}
+	if v != "" {
 		w += ` AND (i.title LIKE ? ESCAPE '\' OR i.parent_title LIKE ? ESCAPE '\')`
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
 		args = append(args, like, like)
 	}
-	order := " ORDER BY COALESCE(i.added_at, i.first_seen_at) DESC, i.id DESC"
-	switch q.Sort {
-	case "", "added":
-	case "title":
-		order = " ORDER BY i.parent_title COLLATE NOCASE, i.season_number, i.episode_number, i.title COLLATE NOCASE, i.id"
-	case "size":
-		order = " ORDER BY i.size_bytes IS NULL, i.size_bytes DESC, i.id"
-	case "removed":
-		order = " ORDER BY i.removed_at DESC, i.id DESC"
-	default:
-		return nil, 0, badRequest("unknown sort")
+	if q.Removed || v != "" {
+		count := from
+		if !q.Removed && q.Type != string(providers.ItemSeries) {
+			// Holds both titles, so the search does not read the items themselves.
+			count += " INDEXED BY library_items_by_title"
+		}
+		if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*)`+count+` WHERE `+w, args...).Scan(&total); err != nil {
+			return nil, 0, err
+		}
 	}
-	if q.Limit <= 0 {
-		q.Limit = 50
+	if total == 0 || int64(q.Offset) >= total {
+		return []Item{}, total, nil
 	}
-	var total int64
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM library_items i WHERE `+w, args...).Scan(&total); err != nil {
-		return nil, 0, err
-	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+itemJoins+` WHERE `+w+order+` LIMIT ? OFFSET ?`, append(args, q.Limit, q.Offset)...)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+pageOf(w, order, "LIMIT ? OFFSET ?"), append(args, q.Limit, q.Offset)...)
 	if err != nil {
 		return nil, 0, err
 	}

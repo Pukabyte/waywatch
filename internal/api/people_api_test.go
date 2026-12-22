@@ -416,3 +416,61 @@ func TestPeopleAutoLinkSettingAndProfile(t *testing.T) {
 		t.Fatalf("profile: %d %+v", code, pr)
 	}
 }
+
+func TestListSortParameters(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	s1 := e.addServer(a, "One")
+	e.mediaUser(s1, "busy", false, 5)
+	e.mediaUser(s1, "Adam", false, 1)
+	e.mediaUser(s1, "quiet", false, 0)
+
+	for path, want := range map[string]string{
+		"/api/v1/users?sort=plays_desc":            "busy,Adam,quiet",
+		"/api/v1/users?sort=plays_asc":             "quiet,Adam,busy",
+		"/api/v1/users?sort=name":                  "Adam,busy,quiet",
+		"/api/v1/users?sort=name_desc":             "quiet,busy,Adam",
+		"/api/v1/people/directory?sort=plays_desc": "busy,Adam,quiet",
+		"/api/v1/people/directory?sort=plays_asc":  "quiet,Adam,busy",
+		"/api/v1/people/directory?sort=name_asc":   "Adam,busy,quiet",
+	} {
+		var out struct{ Items []struct{ Name string } }
+		if code := a.do("GET", path, nil, &out); code != 200 {
+			t.Fatalf("%s: %d", path, code)
+		}
+		var names []string
+		for _, it := range out.Items {
+			names = append(names, it.Name)
+		}
+		if got := strings.Join(names, ","); got != want {
+			t.Errorf("%s: %s, want %s", path, got, want)
+		}
+	}
+	// The second page continues the first one's order.
+	var page struct{ Items []struct{ Name string } }
+	a.do("GET", "/api/v1/users?sort=plays_desc&limit=1&offset=1", nil, &page)
+	if len(page.Items) != 1 || page.Items[0].Name != "Adam" {
+		t.Errorf("second page: %+v", page.Items)
+	}
+	for _, path := range []string{"/api/v1/users?sort=password", "/api/v1/users?sort=plays_up", "/api/v1/people/directory?sort=x"} {
+		if code := a.do("GET", path, nil, nil); code != 400 {
+			t.Errorf("%s: %d, want 400", path, code)
+		}
+	}
+
+	for sort, asc := range map[string]bool{"watched_asc": true, "watched_desc": false} {
+		var h struct {
+			Items []struct {
+				Watched int64 `json:"watched_ms"`
+			}
+		}
+		if code := a.do("GET", "/api/v1/history?sort="+sort, nil, &h); code != 200 || len(h.Items) != 6 {
+			t.Fatalf("history %s: %d, %d rows", sort, code, len(h.Items))
+		}
+		for i := 1; i < len(h.Items); i++ {
+			if d := h.Items[i].Watched - h.Items[i-1].Watched; asc && d < 0 || !asc && d > 0 {
+				t.Errorf("history %s is out of order at %d", sort, i)
+			}
+		}
+	}
+}

@@ -21,6 +21,8 @@
 	import type { Library, ProviderKind } from '#lib/types.ts';
 	import { directory } from '#lib/directory.svelte.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import { TableSort } from '#lib/sort.svelte.ts';
+	import SortHeader from '#lib/components/SortHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
@@ -47,16 +49,10 @@
 	const status = new Async<StatusResponse>();
 
 	function load() {
-		void libs.run(
-			(signal) => api.get<{ items: Library[] }>('/api/v1/libraries', { query: { server_id: scope.serverId }, signal }),
-			{ keep: true }
-		);
+		void libs.get('/api/v1/libraries', { server_id: scope.serverId });
 	}
 	function loadStatus() {
-		void status.run(
-			(signal) => api.get<StatusResponse>('/api/v1/library/status', { query: { server_id: scope.serverId }, signal }),
-			{ keep: true }
-		);
+		void status.get('/api/v1/library/status', { server_id: scope.serverId });
 	}
 
 	$effect(() => {
@@ -114,6 +110,10 @@
 		return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
 	});
 	const total = $derived(libs.data?.items.length ?? 0);
+	const sort = new TableSort<Library>(
+		{ name: (l) => l.name, type: (l) => KIND_LABEL[l.kind] ?? l.kind, items: (l) => l.item_count, updated: (l) => l.updated_at },
+		'name_asc'
+	);
 </script>
 
 <PageHeader
@@ -218,14 +218,14 @@
 						<caption class="sr-only">Libraries on {g.name}</caption>
 						<thead>
 							<tr>
-								<th scope="col">Name</th>
-								<th scope="col">Type</th>
-								<th scope="col" class="text-right">Items</th>
-								<th scope="col">Updated</th>
+								<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
+								<SortHeader key="type" sort={sort.current} onsort={sort.toggle}>Type</SortHeader>
+								<SortHeader key="items" sort={sort.current} onsort={sort.toggle} num>Items</SortHeader>
+								<SortHeader key="updated" sort={sort.current} onsort={sort.toggle} first="desc">Updated</SortHeader>
 							</tr>
 						</thead>
 						<tbody>
-							{#each g.items as l (l.id)}
+							{#each sort.apply(g.items) as l (l.id)}
 								<tr>
 									<th scope="row" class="font-medium text-fg">
 										<span class="flex items-center gap-2">

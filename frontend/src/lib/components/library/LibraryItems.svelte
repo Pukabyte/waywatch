@@ -6,6 +6,8 @@
 	import { scope } from '../../directory.svelte.ts';
 	import { formatBytes, formatDate, formatDuration, formatNumber } from '../../format.ts';
 	import { bucketLabel, ITEM_TYPE_LABELS, itemLabel, type Item } from '../../library.ts';
+	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '../../sort.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Pagination from '../Pagination.svelte';
 
@@ -13,28 +15,26 @@
 	let q = $state('');
 	let applied = $state('');
 	let type = $state('');
-	let sort = $state<'added' | 'title' | 'size'>('added');
+	let sort = $state<Sort>({ key: 'added', dir: 'desc' });
+	function setSort(next: Sort) {
+		sort = next;
+		offset = 0;
+	}
+	const onsort = (key: string, first: SortDir) => setSort(nextSort(sort, key, first));
 	let removed = $state(false);
 	let offset = $state(0);
 
 	const list = new Async<{ items: Item[]; total: number }>();
 	function load() {
-		void list.run(
-			(signal) =>
-				api.get<{ items: Item[]; total: number }>('/api/v1/library/items', {
-					query: {
+		void list.get('/api/v1/library/items', {
 						server_id: scope.serverId,
 						q: applied,
 						type,
-						sort: removed && sort === 'added' ? 'removed' : sort,
+						sort: sortString(removed && sort.key === 'added' ? { key: 'removed', dir: sort.dir } : sort),
 						removed: removed ? 'true' : undefined,
 						limit: LIMIT,
 						offset
-					},
-					signal
-				}),
-			{ keep: true }
-		);
+					});
 	}
 	$effect(() => {
 		void scope.serverId;
@@ -76,10 +76,15 @@
 			</label>
 			<label class="flex flex-col gap-1 text-xs text-muted">
 				Sort
-				<select class="select" bind:value={sort} onchange={() => (offset = 0)}>
-					<option value="added">{removed ? 'Recently removed' : 'Recently added'}</option>
-					<option value="title">Title</option>
-					<option value="size">Largest</option>
+				<select class="select" value={sortString(sort)} onchange={(e) => setSort(parseSort(e.currentTarget.value, 'added_desc'))}>
+					<option value="added_desc">{removed ? 'Recently removed' : 'Recently added'}</option>
+					<option value="added_asc">{removed ? 'First removed' : 'Oldest added'}</option>
+					<option value="title_asc">Title, A to Z</option>
+					<option value="title_desc">Title, Z to A</option>
+					<option value="size_desc">Largest</option>
+					<option value="size_asc">Smallest</option>
+					<option value="runtime_desc">Longest</option>
+					<option value="runtime_asc">Shortest</option>
 				</select>
 			</label>
 			<label class="flex items-center gap-2 pb-2 text-sm text-muted">
@@ -96,17 +101,17 @@
 	{:else if list.data.items.length === 0}
 		<p class="p-pad text-sm text-muted">No items match.</p>
 	{:else}
-		<div class="overflow-x-auto p-pad pt-3">
+		<div class="overflow-x-auto p-pad pt-3 {list.loading ? 'opacity-70' : ''}">
 			<table class="table">
 				<caption class="sr-only">Tracked items</caption>
 				<thead>
 					<tr>
-						<th scope="col">Item</th>
+						<SortHeader key="title" {sort} {onsort}>Item</SortHeader>
 						<th scope="col">Library</th>
 						<th scope="col">Format</th>
-						<th scope="col" class="text-right">Run time</th>
-						<th scope="col" class="text-right">Size</th>
-						<th scope="col">{removed ? 'Removed' : 'Added'}</th>
+						<SortHeader key="runtime" {sort} {onsort} num>Run time</SortHeader>
+						<SortHeader key="size" {sort} {onsort} num>Size</SortHeader>
+						<SortHeader key="added" {sort} {onsort} first="desc">{removed ? 'Removed' : 'Added'}</SortHeader>
 					</tr>
 				</thead>
 				<tbody>

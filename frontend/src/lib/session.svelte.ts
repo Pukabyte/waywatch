@@ -1,6 +1,7 @@
 // Authenticated principal, CSRF token and permission checks. The backend
 // enforces every permission; the UI only hides what the caller cannot do.
 
+import { forgetAll } from './async.svelte.ts';
 import { goto } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { api, ApiError, setCsrfToken, setUnauthorizedHandler } from './api.ts';
@@ -38,6 +39,7 @@ export function applyMe(me: MeResponse): void {
 }
 
 export function clearSession(): void {
+	forgetAll();
 	session.principal = null;
 	session.mfaPending = false;
 	setCsrfToken('');

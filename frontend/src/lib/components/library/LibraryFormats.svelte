@@ -14,9 +14,12 @@
 		REASON_LABELS,
 		transcodeShare,
 		type FormatStat,
+		type ItemTranscode,
 		type RecommendationResult,
 		type TranscodeResult
 	} from '../../library.ts';
+	import { TableSort } from '../../sort.svelte.ts';
+	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
 
@@ -28,13 +31,8 @@
 	const rec = new Async<RecommendationResult>();
 	function load() {
 		const q = { from: range.from, to: range.to, server_id: scope.serverId };
-		void tc.run((signal) => api.get<TranscodeResult>('/api/v1/library/transcoding', { query: { ...q, limit: 25 }, signal }), {
-			keep: true
-		});
-		void rec.run(
-			(signal) => api.get<RecommendationResult>('/api/v1/library/recommendations', { query: { ...q, limit: 25 }, signal }),
-			{ keep: true }
-		);
+		void tc.get('/api/v1/library/transcoding', { ...q, limit: 25 });
+		void rec.get('/api/v1/library/recommendations', { ...q, limit: 25 });
 	}
 	$effect(() => {
 		void range.from;
@@ -58,6 +56,15 @@
 	function known(f: FormatStat): string {
 		return f.unknown > 0 ? ` (${formatNumber(f.unknown)} with unknown method)` : '';
 	}
+	// One sort for the four format tables, so they stay comparable.
+	const fmtSort = new TableSort<FormatStat>(
+		{ label: (f) => f.label, plays: (f) => f.plays, transcodes: (f) => f.transcodes, share: (f) => transcodeShare(f.plays, f.transcodes) },
+		'plays_desc'
+	);
+	const itemSort = new TableSort<ItemTranscode>(
+		{ name: (i) => itemLabel(i), plays: (i) => i.plays, transcodes: (i) => i.transcodes },
+		'transcodes_desc'
+	);
 </script>
 
 <div class="space-y-gutter">
@@ -87,14 +94,14 @@
 								<caption class="sr-only">Transcoding by {f.title.toLowerCase()} of the stored file</caption>
 								<thead>
 									<tr>
-										<th scope="col">{f.title}</th>
-										<th scope="col" class="text-right">Plays</th>
-										<th scope="col" class="text-right">Transcoded</th>
-										<th scope="col" class="text-right">Share</th>
+										<SortHeader key="label" sort={fmtSort.current} onsort={fmtSort.toggle}>{f.title}</SortHeader>
+										<SortHeader key="plays" sort={fmtSort.current} onsort={fmtSort.toggle} num>Plays</SortHeader>
+										<SortHeader key="transcodes" sort={fmtSort.current} onsort={fmtSort.toggle} num>Transcoded</SortHeader>
+										<SortHeader key="share" sort={fmtSort.current} onsort={fmtSort.toggle} num>Share</SortHeader>
 									</tr>
 								</thead>
 								<tbody>
-									{#each t[f.key] as row (row.label)}
+									{#each fmtSort.apply(t[f.key]) as row (row.label)}
 										<tr>
 											<th scope="row" class="font-medium text-fg">{bucketLabel(row.label, f.kind)}</th>
 											<td class="num text-right" title={known(row) || undefined}>{formatNumber(row.plays)}</td>
@@ -123,14 +130,14 @@
 						<caption class="sr-only">Most transcoded items</caption>
 						<thead>
 							<tr>
-								<th scope="col">Item</th>
+								<SortHeader key="name" sort={itemSort.current} onsort={itemSort.toggle}>Item</SortHeader>
 								<th scope="col">Format</th>
-								<th scope="col" class="text-right">Plays</th>
-								<th scope="col" class="text-right">Transcoded</th>
+								<SortHeader key="plays" sort={itemSort.current} onsort={itemSort.toggle} num>Plays</SortHeader>
+								<SortHeader key="transcodes" sort={itemSort.current} onsort={itemSort.toggle} num>Transcoded</SortHeader>
 							</tr>
 						</thead>
 						<tbody>
-							{#each t.items as it (it.id)}
+							{#each itemSort.apply(t.items) as it (it.id)}
 								<tr>
 									<th scope="row" class="font-medium text-fg">{itemLabel(it)}</th>
 									<td class="text-muted">
