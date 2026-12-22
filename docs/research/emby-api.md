@@ -816,7 +816,23 @@ Tables and columns used, all from section 13:
 
 The same fixed SELECT and the same row mapping as the API path are used, so `ItemId` values are the ids the API returns (they are written from `NowPlayingItem.Id`). User names still come from `GET /Users/Query`.
 
-Not read locally, and why (all UNVERIFIED against a real Emby database): library items, libraries, recently added, users and devices. Emby's `library.db` is undocumented here; it was not confirmed that the API item id equals `MediaItems.Id`, how genres, people, provider ids and media streams are stored, or where a library's collection type lives (it is in configuration, not the database). Users and devices are held in other stores whose layout was not confirmed. These reads stay on the API rather than risk returning ids or data that differ from it.
+Catalog inventory also supports a schema-checked `library.db` reader. Library
+configuration still comes from `GET /Library/VirtualFolders/Query`: virtual
+library ids are not filesystem ancestors. Configured locations are resolved to
+folder rows before inventory membership is checked through `AncestorIds2`.
+`MediaItems.Id` supplies API item ids; media streams, provider ids, genre links
+and people associations are mapped from their native tables. The reader is
+read-only and uses source-specific keyset cursors, avoiding deep API offsets.
+
+A new listing may fall back to the API when the database is unavailable or its
+schema is unsupported. Existing API cursors remain API cursors. A resumed local
+listing never switches to API offsets, because that can skip items and cause
+incorrect removals at the end of a pass. Local page errors keep the saved
+checkpoint for retry. Users, devices and recently added remain API-backed.
+
+The native schema is not a public stability guarantee. Compatibility is checked
+at runtime; observed mappings and validation scope are recorded in
+`docs/research/emby-local-catalog.md`.
 
 ---
 
@@ -900,7 +916,8 @@ shape, omitted nulls and partial policy bodies. Still not verified:
 Adapter state: `SupportsChangedSince()` is **false**. The filter is implemented
 (`MinDateLastSaved`, ISO-8601 UTC, for example `2026-12-21T10:00:00.0000000Z`)
 but switched off by `embyChangedSince` in `internal/providers/emby/library_items.go`
-until the semantics are confirmed. There is no local item reader for Emby.
+until the semantics are confirmed. The local catalog reader also keeps
+changed-since support disabled; full passes remain necessary for removals.
 
 Evidence:
 - `GET /Items` has `MinDateLastSaved` and `MinDateLastSavedForUser`, both

@@ -18,9 +18,10 @@ feature will use the server API until its schema is compatible.
 - **Plex:** libraries, inventory, recently added and users can read locally.
   Devices also read locally when the `devices.product` column exists. Plex
   history stays API-based.
-- **Emby:** only Playback Reporting history imports read locally. Catalogs,
-  recently added, users and devices stay API-based because their native stores
-  are not a stable public schema.
+- **Emby:** library inventory can read `library.db` locally when its catalog
+  schema is supported (currently Emby 4.11 movie/TV catalogs). Playback Reporting history imports read the sibling
+  `playback_reporting.db`. Library configuration, recently added, users and
+  devices stay API-based. Both database files are opened read-only.
 - **Silo:** libraries, inventory, recently added, users and finished-play
   history can read locally. Devices stay API-based.
 
@@ -112,3 +113,21 @@ The path or URL is an administrator-only setting (the same permission as editing
 server). Only grant that permission to people you trust to choose which
 files inside the container Waywatch opens. Mount only the directory the media
 server's database lives in, read-only.
+
+## Emby catalog continuation
+
+New inventory passes can use the local catalog. Existing API cursors stay on
+the API until that listing finishes; they are never reinterpreted as database
+positions. Local cursors are source-specific. If a local read cannot resume,
+the page fails without advancing its checkpoint rather than switching to an
+incompatible API position. A first-page failure can use the API safely.
+
+Emby library configuration still comes from the API because collection type
+is stored outside `library.db`. Mount the entire data directory, including
+WAL/SHM sidecars. Local catalog reads do not enable changed-since scans.
+
+For Emby alternate versions with ambiguous presentation keys, selected item
+metadata is enriched through a bounded API id lookup so multi-source sizes
+retain API semantics. Normal inventory pages are database reads. Unsupported
+HDR mappings fail safely; a new listing may fall back to the API, while a
+resumed local listing preserves its checkpoint for retry.

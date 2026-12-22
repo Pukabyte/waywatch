@@ -272,7 +272,7 @@ func (p *Provider) virtualFolder(ctx context.Context, id string) (virtualFolder,
 	return virtualFolder{}, &providers.Error{Kind: providers.ErrNotFound, Op: "GET /Library/VirtualFolders/Query", Err: errors.New("library not found")}
 }
 func localCatalogRoots(ctx context.Context, db *sql.DB, locations []string) ([]int64, error) {
-	if len(locations) == 0 {
+	if len(locations) == 0 || len(locations)>128 {
 		return nil, fmt.Errorf("%w: no library locations", localdb.ErrUnavailable)
 	}
 	roots := make([]int64, 0, len(locations))
