@@ -83,25 +83,36 @@ func TestLocalCatalogLiveBenchmark(t *testing.T) {
 		if err != nil {
 			t.Fatal("local database unavailable")
 		}
+		scope, err := decodeLocalCatalogCursor(tvFirst.Next)
+		if err != nil {
+			t.Fatal("episode cursor unavailable")
+		}
 		var episode int64
-		if err := db.QueryRowContext(ctx, "SELECT COALESCE(MIN(Id),0) FROM MediaItems WHERE Type=8").Scan(&episode); err != nil {
+		marks := strings.TrimSuffix(strings.Repeat("?,", len(scope.roots)), ",")
+		args := make([]any, len(scope.roots))
+		for i, root := range scope.roots {
+			args[i] = root
+		}
+		if err := db.QueryRowContext(ctx, "SELECT COALESCE(MIN(m.Id),0) FROM MediaItems m JOIN AncestorIds2 a ON a.ItemId=m.Id WHERE m.Type=8 AND a.AncestorId IN ("+marks+")", args...).Scan(&episode); err != nil {
 			t.Fatal("episode sample unavailable")
 		}
 		if episode != 0 {
-			scope, err := decodeLocalCatalogCursor(tvFirst.Next)
-			if err != nil {
-				t.Fatal("episode cursor unavailable")
-			}
 			scope.id = episode - 1
-			page, err := p.localCatalogItems(ctx, providers.LibraryItemsRequest{LibraryID: tvLibrary, Cursor: scope.encode(), Limit: 100})
-			if err != nil || len(page.Items) == 0 {
-				t.Fatalf("prepare episode continuation: %v", err)
+			// Establish the in-scope episode page first; timing starts on the
+			// following keyset page, just like the movie and TV samples.
+			seed, err := p.localCatalogItems(ctx, providers.LibraryItemsRequest{LibraryID: tvLibrary, Cursor: scope.encode(), Limit: 100})
+			if err != nil || seed.Next == "" {
+				t.Fatalf("prepare episode seed: %v", err)
+			}
+			page, err := p.localCatalogItems(ctx, providers.LibraryItemsRequest{LibraryID: tvLibrary, Cursor: seed.Next, Limit: 100})
+			if err != nil || len(page.Items) != 100 {
+				t.Fatalf("prepare episode continuation: %v (%d items)", err, len(page.Items))
 			}
 			ids := make([]string, len(page.Items))
 			for i, item := range page.Items {
 				ids[i] = item.ID
 			}
-			samples = append(samples, sample{kind: "tvshows_episode", library: tvLibrary, cursor: scope.encode(), ids: ids})
+			samples = append(samples, sample{kind: "tvshows_episode", library: tvLibrary, cursor: seed.Next, ids: ids})
 		}
 	}
 	if len(samples) == 0 {
