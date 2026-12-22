@@ -2,12 +2,22 @@ package emby
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 const embyFolders = `{"Items":[
  {"Name":"Movies","CollectionType":"movies","ItemId":"3001","Id":"3001"},
@@ -126,5 +136,142 @@ func TestLibraryItemsChangedSince(t *testing.T) {
 	}
 	if f.lastReq("GET", "/Items").URL.Query().Has("MinDateLastSaved") {
 		t.Fatal("filter sent without ChangedSince")
+	}
+}
+
+func TestLibraryItemsRetriesTimeoutWithSmallerCursorPage(t *testing.T) {
+	f := newFake(t)
+	f.handle("GET", "/Items", func(w http.ResponseWriter, r *http.Request) {
+		count := 50
+		if r.URL.Query().Get("StartIndex") == "150" {
+			count = 3
+		}
+		items := make([]libItem, count)
+		for i := range items {
+			items[i] = libItem{ID: strconv.Itoa(i + 1), Name: "item", Type: "Movie"}
+		}
+		_ = json.NewEncoder(w).Encode(libItemQuery{Items: items})
+	})
+	p := f.provider(t, testKey)
+
+	var (
+		mu      sync.Mutex
+		queries []url.Values
+		calls   int
+	)
+	p.catalogClient.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		mu.Lock()
+		calls++
+		queries = append(queries, r.URL.Query())
+		call := calls
+		mu.Unlock()
+		if call == 1 {
+			return nil, &url.Error{Op: "Get", URL: r.URL.String(), Err: context.DeadlineExceeded}
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+
+	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{
+		LibraryID: "3001", Cursor: "v=1&o=100&t=Movie", Limit: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 50 || page.Next == "" {
+		t.Fatalf("first page = %+v", page)
+	}
+	if len(queries) != 2 || queries[0].Get("StartIndex") != "100" || queries[1].Get("StartIndex") != "100" || queries[0].Get("Limit") != "100" || queries[1].Get("Limit") != "50" {
+		t.Fatalf("retry queries = %v", queries)
+	}
+	next, err := decodeEmbyCursor(page.Next)
+	if err != nil || next.offset != 150 || next.types != "Movie" || next.pageSize != 50 {
+		t.Fatalf("next cursor %q decoded %+v err %v", page.Next, next, err)
+	}
+
+	page, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: page.Next, Limit: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Items) != 3 || page.Next != "" {
+		t.Fatalf("short final page = %+v", page)
+	}
+	if q := f.lastReq("GET", "/Items").URL.Query(); q.Get("StartIndex") != "150" || q.Get("Limit") != "50" {
+		t.Fatalf("continued query = %v", q)
+	}
+}
+
+func TestLibraryItemsDoesNotRetryUnauthorizedOrCanceledContext(t *testing.T) {
+	f := newFake(t)
+	f.handle("GET", "/Items", func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no", http.StatusUnauthorized)
+	})
+	p := f.provider(t, testKey)
+	req := providers.LibraryItemsRequest{LibraryID: "3001", Cursor: "v=1&o=0&t=Movie", Limit: 100}
+	if _, err := p.LibraryItems(context.Background(), req); providers.KindOf(err) != providers.ErrUnauthorized {
+		t.Fatalf("unauthorized error = %v", err)
+	}
+	f.mu.Lock()
+	requests := len(f.reqs)
+	f.mu.Unlock()
+	if requests != 1 {
+		t.Fatalf("unauthorized requests = %d, want 1", requests)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := p.LibraryItems(ctx, req); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled error = %v", err)
+	}
+	f.mu.Lock()
+	requests = len(f.reqs)
+	f.mu.Unlock()
+	if requests != 1 {
+		t.Fatalf("canceled context made a request: %d", requests)
+	}
+}
+
+func TestDecodeEmbyCursorPageSizeCompatibility(t *testing.T) {
+	legacy, err := decodeEmbyCursor("v=1&o=7&t=Movie")
+	if err != nil || legacy.pageSize != 0 {
+		t.Fatalf("legacy cursor = %+v %v", legacy, err)
+	}
+	for _, raw := range []string{"v=1&o=7&t=Movie&n=0", "v=1&o=7&t=Movie&n=201", "v=1&o=7&t=Movie&n=no"} {
+		if _, err := decodeEmbyCursor(raw); err == nil {
+			t.Fatalf("accepted invalid cursor %q", raw)
+		}
+	}
+}
+
+func TestCatalogHTTPClientUsesPageBudgetWithoutChangingMainClient(t *testing.T) {
+	baseTransport := http.DefaultTransport.(*http.Transport).Clone()
+	baseTransport.ResponseHeaderTimeout = 20 * time.Second
+	base := &http.Client{Timeout: 30 * time.Second, Transport: baseTransport}
+	got := catalogHTTPClient(base)
+	if base.Timeout != 30*time.Second || baseTransport.ResponseHeaderTimeout != 20*time.Second {
+		t.Fatalf("base client changed: timeout %v header %v", base.Timeout, baseTransport.ResponseHeaderTimeout)
+	}
+	if got == base || got.Timeout != 60*time.Second {
+		t.Fatalf("catalog client = %#v", got)
+	}
+	transport, ok := got.Transport.(*http.Transport)
+	if !ok || transport == baseTransport || transport.ResponseHeaderTimeout != 60*time.Second {
+		t.Fatalf("catalog transport = %#v", got.Transport)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	first, firstCancel := embyAttemptContext(ctx, 2)
+	defer firstCancel()
+	retryParent, retryParentCancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer retryParentCancel()
+	second, secondCancel := embyAttemptContext(retryParent, 1)
+	defer secondCancel()
+	firstDeadline, _ := first.Deadline()
+	secondDeadline, _ := second.Deadline()
+	if firstBudget := time.Until(firstDeadline); firstBudget < 39*time.Second || firstBudget > 40*time.Second {
+		t.Fatalf("first attempt budget = %v, want about 40s", firstBudget)
+	}
+	if secondBudget := time.Until(secondDeadline); secondBudget < 19*time.Second || secondBudget > 20*time.Second {
+		t.Fatalf("second attempt budget = %v, want caller remainder", secondBudget)
 	}
 }

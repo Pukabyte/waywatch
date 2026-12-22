@@ -114,8 +114,11 @@ func localDBDiagnostics(ctx context.Context, path string, _ *sql.DB) []providers
 	}
 }
 
-// Close releases the local database handle, if one was opened.
+// Close releases the local database handle and catalog HTTP idle connections.
 func (p *Provider) Close() error {
+	if p.catalogClient != nil && p.catalogClient.HTTP != nil {
+		p.catalogClient.HTTP.CloseIdleConnections()
+	}
 	s := &p.local
 	s.mu.Lock()
 	defer s.mu.Unlock()
