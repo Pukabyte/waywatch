@@ -17,18 +17,12 @@ import (
 
 // Local database reads (providers.Config.LocalDB).
 //
-// Only the Playback Reporting history is read locally. Its schema is
-// documented (docs/research/emby-api.md section 13) and the row ids it
-// stores are the same item ids the API returns, so the result is identical to
-// the API path.
-//
-// Library, user, device and recently-added reads stay on the API. Emby's own
-// library.db is undocumented: whether the API item id is MediaItems.Id, how
-// genres, people and provider ids are stored, and where library collection
-// types live (they are in configuration, not the database) could not be
-// verified, and a wrong guess would silently return different ids or data.
-// Users and devices live in separately formatted stores for the same reason.
-// See "Local database reads" in docs/research/emby-api.md.
+// Playback Reporting history uses the plugin's documented schema. Optional
+// movie/TV inventory reads use the schema-checked native library.db reader in
+// local_catalog.go. Library configuration, users, devices and recently-added
+// data stay on the API. Catalog and plugin handles are separate so configuring
+// either sibling file does not disable the other feature.
+// See docs/research/emby-local-catalog.md for observed mappings and limits.
 
 // localRetry is the shortest time between attempts to open a database that
 // failed to open.
@@ -87,6 +81,18 @@ func (p *Provider) prDB() (*sql.DB, error) {
 }
 
 func localDBDiagnostics(ctx context.Context, path string, _ *sql.DB) []providers.LocalDBFeature {
+	libraryPath := path
+	if !strings.EqualFold(filepath.Base(libraryPath), embyLibraryDB) {
+		libraryPath = filepath.Join(filepath.Dir(libraryPath), embyLibraryDB)
+	}
+	catalog := providers.LocalDBFeature{Name: "library inventory", State: "fallback", Message: "Emby catalog schema is unavailable; inventory will use the API."}
+	if catalogDB, err := localdb.Open(libraryPath); err == nil {
+		defer catalogDB.Close()
+		if validateLocalCatalog(ctx, catalogDB) == nil {
+			catalog.State = "local"
+			catalog.Message = "Movie/TV inventory schema is ready; Emby version compatibility is checked when reading."
+		}
+	}
 	history := providers.LocalDBFeature{Name: "history imports", State: "local", Message: "Playback Reporting history is ready for local reads."}
 	if !strings.EqualFold(filepath.Base(path), prDBName) {
 		path = filepath.Join(filepath.Dir(path), prDBName)
@@ -107,7 +113,8 @@ func localDBDiagnostics(ctx context.Context, path string, _ *sql.DB) []providers
 	}
 	return []providers.LocalDBFeature{
 		history,
-		{Name: "libraries and inventory", State: "api", Message: "Emby catalog reads stay on the API."},
+		catalog,
+		{Name: "library configuration", State: "api", Message: "Collection types and locations are read from the API."},
 		{Name: "users and devices", State: "api", Message: "Emby account and device stores stay on the API."},
 		{Name: "recently added", State: "api", Message: "Recently added items stay on the API."},
 		{Name: "live sessions", State: "api", Message: "Live sessions exist only in server memory."},
@@ -119,15 +126,18 @@ func (p *Provider) Close() error {
 	if p.catalogClient != nil && p.catalogClient.HTTP != nil {
 		p.catalogClient.HTTP.CloseIdleConnections()
 	}
-	s := &p.local
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.db == nil {
-		return nil
+	var first error
+	for _, s := range []*localSource{&p.local, &p.catalog} {
+		s.mu.Lock()
+		if s.db != nil {
+			if err := s.db.Close(); err != nil && first == nil {
+				first = err
+			}
+			s.db = nil
+		}
+		s.mu.Unlock()
 	}
-	err := s.db.Close()
-	s.db = nil
-	return err
+	return first
 }
 
 func (p *Provider) logger() *slog.Logger { return slog.Default() }

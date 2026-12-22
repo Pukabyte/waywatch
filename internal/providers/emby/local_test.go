@@ -44,8 +44,8 @@ func TestLocalDBDiagnosticsUsesPlaybackReportingSibling(t *testing.T) {
 	if features[0].Name != "history imports" || features[0].State != "local" {
 		t.Fatalf("history diagnostic = %+v", features[0])
 	}
-	if features[1].State != "api" || features[len(features)-1].State != "api" {
-		t.Fatalf("unexpected API-only diagnostics: %+v", features)
+	if features[1].State != "fallback" || features[len(features)-1].State != "api" {
+		t.Fatalf("unexpected diagnostics: %+v", features)
 	}
 
 	if err := os.Remove(filepath.Join(dir, prDBName)); err != nil {
@@ -54,6 +54,27 @@ func TestLocalDBDiagnosticsUsesPlaybackReportingSibling(t *testing.T) {
 	features = localDBDiagnostics(context.Background(), filepath.Join(dir, "library.db"), main)
 	if features[0].State != "fallback" || features[0].Message != "Playback Reporting schema is unavailable; history imports will use the API." {
 		t.Fatalf("missing plugin diagnostic = %+v", features[0])
+	}
+}
+
+func TestLocalDBDiagnosticsReportsValidatedCatalog(t *testing.T) {
+	dir := t.TempDir()
+	makePRDB(t, dir, prSchema)
+	library, err := sql.Open("sqlite", filepath.Join(dir, embyLibraryDB))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer library.Close()
+	if _, err := library.Exec(localCatalogSchema); err != nil {
+		t.Fatal(err)
+	}
+
+	features := localDBDiagnostics(context.Background(), filepath.Join(dir, embyLibraryDB), library)
+	if features[1].Name != "library inventory" || features[1].State != "local" || features[1].Message != "Movie/TV inventory schema is ready; Emby version compatibility is checked when reading." {
+		t.Fatalf("catalog diagnostic = %+v", features[1])
+	}
+	if features[2].Name != "library configuration" || features[2].State != "api" {
+		t.Fatalf("configuration diagnostic = %+v", features[2])
 	}
 }
 
