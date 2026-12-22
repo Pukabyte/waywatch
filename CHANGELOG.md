@@ -5,6 +5,17 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.20] - 2026-12-22
+
+### Added
+
+- Emby 4.11 movie and TV libraries can be read from Emby's own database when a server has a local database file set, instead of thousands of API requests. The file is only ever read. Thanks to Pukabyte.
+- If that database stops being readable during a sync, Waywatch keeps its place and tries again for an hour before listing the library through the API. See [local-database.md](docs/local-database.md#emby-catalog-continuation).
+
+### Upgrading
+
+- Emby 4.11 servers that already have a local database file set start using it for libraries on the next sync. This has been compared with a real server on a small sample only, so check the item count and storage on the Libraries page afterwards. To go back to the API, clear the file path on the server.
+
 ## [0.1.0-beta.19] - 2026-12-22
 
 ### Changed

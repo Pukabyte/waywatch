@@ -2,7 +2,7 @@
 # Usage: docker compose up -d, then open http://<host>:8181 and follow setup.
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.19
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.20
     build: .
     container_name: waywatch
     restart: unless-stopped
