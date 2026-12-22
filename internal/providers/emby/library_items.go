@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
-	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 // Per-item library listing (providers.LibraryItemLister).
@@ -65,6 +64,8 @@ var embyID = regexp.MustCompile(`^[0-9A-Za-z-]{1,128}$`)
 type libItem struct {
 	// Native enum values unknown to this reader require canonical API metadata.
 	localNeedsAPI bool
+	// The server does not list this database row, so neither does the reader.
+	localOmit bool
 
 	ID                string            `json:"Id"`
 	Name              string            `json:"Name"`
@@ -156,22 +157,25 @@ func decodeEmbyCursor(s string) (embyCursor, error) {
 
 // LibraryItems implements providers.LibraryItemLister.
 func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
-	// A v=2 cursor is explicitly local. Never change an interrupted API pass
-	// to a different ordering source: it could make a removal scan incomplete.
-	if isLocalCatalogCursor(req.Cursor) {
-		return p.localCatalogItems(ctx, req)
-	}
-	if req.Cursor == "" && strings.TrimSpace(p.cfg.LocalDB) != "" {
-		page, err := p.localCatalogItems(ctx, req)
+	// A v=2 cursor is explicitly local. Its position means nothing to the API,
+	// so a local listing is only ever continued locally or started over.
+	resumed := isLocalCatalogCursor(req.Cursor)
+	if resumed || (req.Cursor == "" && strings.TrimSpace(p.cfg.LocalDB) != "") {
+		// Part of the page budget is kept for the API, in case it is needed.
+		localCtx, cancel := embyAttemptContext(ctx, 2)
+		page, err := p.localCatalogItems(localCtx, req)
+		cancel()
 		if err == nil {
+			p.catalogRecovered()
 			return page, nil
 		}
-		// The first page has not committed a cursor yet, so API fallback is safe.
-		if errors.Is(err, localdb.ErrUnavailable) {
-			p.logger().Warn("local catalog unavailable; using Emby API", "err", err)
-		} else {
+		if errors.Is(ctx.Err(), context.Canceled) || !p.catalogGivesWay(err, resumed) {
 			return providers.LibraryItemsPage{}, err
 		}
+		p.logger().Warn("local catalog unavailable; using Emby API", "restarted", resumed, "err", err)
+		// From the first item: a complete listing keeps removal detection
+		// correct, whatever part of it had been read locally.
+		req.Cursor = ""
 	}
 	return p.apiLibraryItems(ctx, req)
 }

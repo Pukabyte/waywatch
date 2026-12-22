@@ -153,7 +153,7 @@ func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.D
 	marks := strings.TrimSuffix(strings.Repeat("?,", len(args)), ",")
 	rows, err := db.QueryContext(ctx, `SELECT DISTINCT m.Id FROM MediaItems m WHERE m.Id IN (`+marks+`) AND m.PresentationUniqueKey IS NOT NULL AND m.PresentationUniqueKey<>'' AND EXISTS (SELECT 1 FROM MediaItems other WHERE other.Type=m.Type AND other.PresentationUniqueKey=m.PresentationUniqueKey AND other.Id<>m.Id AND other.Path IS NOT NULL AND other.ExtraType IS NULL)`, args...)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: catalog versions: %v", localdb.ErrUnavailable, err)
 	}
 	ids := []string{}
 	selected := map[string]bool{}
@@ -167,7 +167,7 @@ func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.D
 		var id string
 		if err = rows.Scan(&id); err != nil {
 			rows.Close()
-			return err
+			return fmt.Errorf("%w: catalog versions: %v", localdb.ErrUnavailable, err)
 		}
 		if !selected[id] {
 			ids = append(ids, id)
@@ -176,12 +176,15 @@ func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.D
 	}
 	err = rows.Err()
 	rows.Close()
-	if err != nil || len(ids) == 0 {
-		return err
+	if err != nil {
+		return fmt.Errorf("%w: catalog versions: %v", localdb.ErrUnavailable, err)
+	}
+	if len(ids) == 0 {
+		return nil
 	}
 	var res libItemQuery
 	q := url.Values{"Ids": {strings.Join(ids, ",")}, "Fields": {embyItemFields}, "EnableImages": {"false"}, "EnableUserData": {"false"}}
-	if err := p.client.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
+	if err := p.catalogClient.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
 		return err
 	}
 	found := map[string]bool{}
@@ -193,7 +196,9 @@ func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.D
 	}
 	for _, id := range ids {
 		if !found[id] {
-			return fmt.Errorf("%w: alternate media source lookup incomplete", localdb.ErrUnavailable)
+			// Unknown to the server (a leftover or just deleted row), so an API
+			// listing would not have it either.
+			byID[id].localOmit = true
 		}
 	}
 	return nil

@@ -45,15 +45,16 @@ field as well. No full scan or production deployment is claimed.
 Alternate/merged versions use a conservative hybrid path: duplicate non-empty
 presentation keys are detected against the database, including matches outside
 the current page. Only those selected ids receive one bounded `/Items?Ids=...`
-metadata lookup, preserving the API's `MediaSources` size semantics. Missing
-responses fail the page rather than guess. This is not an API offset scan.
+metadata lookup, preserving the API's `MediaSources` size semantics. Items
+missing from the response are unknown to the server and are left out. This is not an API offset scan.
 
 The local cursor stores the library id and resolved folder ids. Continuation
 therefore does not refetch virtual-folder configuration, and a cursor cannot
-be reused for another library. A lightweight server-version check remains on
-each page to catch an upgrade without recreating the provider. Compatibility
+be reused for another library. The server version is
+checked at most every 10 minutes, which catches an upgrade without recreating
+the provider and without a request for every page. Compatibility
 is currently limited to the 4.11 layout, with full parity sampled on 4.11.0.21.
 
 Unknown native video-range enums use the same bounded API metadata lookup as
 alternate versions. The database cursor continues unchanged; enum values are
-not guessed. An incomplete response fails the page without committing it.
+not guessed. A failed request keeps the checkpoint.

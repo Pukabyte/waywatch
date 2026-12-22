@@ -826,9 +826,10 @@ read-only and uses source-specific keyset cursors, avoiding deep API offsets.
 
 A new listing may fall back to the API when the database is unavailable or its
 schema is unsupported. Existing API cursors remain API cursors. A resumed local
-listing never switches to API offsets, because that can skip items and cause
-incorrect removals at the end of a pass. Local page errors keep the saved
-checkpoint for retry. Users, devices and recently added remain API-backed.
+listing never continues at an API offset, because that can skip items and cause
+incorrect removals at the end of a pass. It keeps its checkpoint for retry, and
+starts over through the API after an hour of failures, or at once when the
+option is off or the server version is unsupported. Users, devices and recently added remain API-backed.
 
 The native schema is not a public stability guarantee. Compatibility is checked
 at runtime; observed mappings and validation scope are recorded in

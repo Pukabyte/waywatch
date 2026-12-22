@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
@@ -32,7 +33,8 @@ func makeCatalogDB(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = db.Close() })
+	// Closed before use: an open file cannot be removed on Windows.
+	defer func() { _ = db.Close() }()
 	for _, query := range []string{
 		localCatalogSchema,
 		`INSERT INTO MediaItems (Id,Type,Name,Path) VALUES (77,3,'Actual movie root','/media/movies')`,
@@ -160,17 +162,19 @@ func TestLocalCatalogDuplicatePresentationKeyUsesBoundedAPIEnrichment(t *testing
 		t.Fatalf("second duplicate enrichment request = %#v", r)
 	}
 
+	// The server knows neither item: they are left out and the listing goes on.
 	mode = "missing"
 	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "api-fallback" {
-		t.Fatalf("incomplete first-page enrichment fallback = %+v, %v", page, err)
+	if err != nil || len(page.Items) != 0 || page.Next != first.Next {
+		t.Fatalf("first page without its item = %+v, %v", page, err)
 	}
-	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1}); err == nil {
-		t.Fatal("resumed local cursor silently changed source after incomplete enrichment")
+	page, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1})
+	if err != nil || len(page.Items) != 0 {
+		t.Fatalf("resumed page without its item = %+v, %v", page, err)
 	}
 }
 
-func TestLocalCatalogFirstPageFallsBackButResumeNeverChangesSource(t *testing.T) {
+func TestLocalCatalogResumeWaitsBeforeStartingOverThroughAPI(t *testing.T) {
 	f, p := localCatalogProvider(t, filepath.Join(t.TempDir(), embyLibraryDB))
 	f.json("GET", "/Items", []byte(`{"Items":[{"Id":"api-1","Name":"API","Type":"Movie"}]}`))
 	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001"})
@@ -182,7 +186,10 @@ func TestLocalCatalogFirstPageFallsBackButResumeNeverChangesSource(t *testing.T)
 	}
 
 	dir := t.TempDir()
-	_, p = localCatalogProvider(t, makeCatalogDB(t, dir))
+	f, p = localCatalogProvider(t, makeCatalogDB(t, dir))
+	f.json("GET", "/Items", []byte(`{"Items":[{"Id":"api-1","Name":"API","Type":"Movie"}]}`))
+	now := time.Now()
+	p.now = func() time.Time { return now }
 	local, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
 	if err != nil || local.Next == "" {
 		t.Fatalf("initial local page = %+v, %v", local, err)
@@ -193,8 +200,101 @@ func TestLocalCatalogFirstPageFallsBackButResumeNeverChangesSource(t *testing.T)
 	if err := os.Remove(filepath.Join(dir, embyLibraryDB)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: local.Next}); err == nil {
-		t.Fatal("resumed local cursor silently changed source")
+	resume := providers.LibraryItemsRequest{LibraryID: "3001", Cursor: local.Next}
+	for range 4 { // a short outage keeps the position and costs no API listing
+		if _, err := p.LibraryItems(context.Background(), resume); err == nil {
+			t.Fatal("resumed local cursor silently changed source")
+		}
+		now = now.Add(14 * time.Minute)
+	}
+	if f.lastReq("GET", "/Items") != nil {
+		t.Fatal("listed through the API during a short outage")
+	}
+	now = now.Add(5 * time.Minute)
+	page, err = p.LibraryItems(context.Background(), resume)
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "api-1" {
+		t.Fatalf("after a long outage = %+v, %v", page, err)
+	}
+	if q := f.lastReq("GET", "/Items").URL.Query(); q.Get("StartIndex") != "0" {
+		t.Fatalf("API listing did not start from the first item: %v", q)
+	}
+}
+
+func TestLocalCatalogOutageClockResetsAfterASuccess(t *testing.T) {
+	dir := t.TempDir()
+	path := makeCatalogDB(t, dir)
+	f, p := localCatalogProvider(t, path)
+	now := time.Now()
+	p.now = func() time.Time { return now }
+	first, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resume := providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1}
+	for range 3 {
+		_ = p.Close()
+		if err := os.Rename(path, path+".away"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.LibraryItems(context.Background(), resume); err == nil {
+			t.Fatal("read a missing database")
+		}
+		if err := os.Rename(path+".away", path); err != nil {
+			t.Fatal(err)
+		}
+		now = now.Add(40 * time.Minute)
+		if page, err := p.LibraryItems(context.Background(), resume); err != nil || len(page.Items) != 1 || page.Items[0].ID != "102" {
+			t.Fatalf("after the outage = %+v, %v", page, err)
+		}
+	}
+	if f.lastReq("GET", "/Items") != nil {
+		t.Fatal("separate short outages added up to an API listing")
+	}
+}
+
+func TestLocalCatalogTurnedOffMidListingStartsOverAtOnce(t *testing.T) {
+	f, p := localCatalogProvider(t, makeCatalogDB(t, t.TempDir()))
+	f.json("GET", "/Items", []byte(`{"Items":[{"Id":"api-1","Name":"API","Type":"Movie"}]}`))
+	first, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = p.Close()
+	p.cfg.LocalDB = ""
+	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "api-1" || isLocalCatalogCursor(page.Next) {
+		t.Fatalf("with the option off = %+v, %v", page, err)
+	}
+}
+
+func TestLocalCatalogServerErrorDoesNotListThroughAPI(t *testing.T) {
+	f, p := localCatalogProvider(t, makeCatalogDB(t, t.TempDir()))
+	f.handle("GET", "/System/Info", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "starting", http.StatusServiceUnavailable) })
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1}); providers.KindOf(err) != providers.ErrServer {
+		t.Fatalf("err = %v, want the server's error", err)
+	}
+	if f.lastReq("GET", "/Items") != nil {
+		t.Fatal("a failed version check started an API listing")
+	}
+}
+
+func TestLocalCatalogPagesDoNotEachCostARequest(t *testing.T) {
+	f, p := localCatalogProvider(t, makeCatalogDB(t, t.TempDir()))
+	cursor, pages := "", 0
+	for {
+		page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: cursor, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		pages++
+		if cursor = page.Next; cursor == "" {
+			break
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if pages != 3 || len(f.reqs) != 2 { // the version and the library's folders
+		t.Fatalf("%d pages took %d requests, want 3 and 2", pages, len(f.reqs))
 	}
 }
 
@@ -221,8 +321,11 @@ func TestLocalCatalogVersionGateFallsBackOnlyBeforeCursorAndRechecksResume(t *te
 		t.Fatalf("verified version local page = %+v, %v", local, err)
 	}
 	version = "4.10.9.0"
-	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: local.Next, Limit: 1}); err == nil {
-		t.Fatal("resumed local cursor ignored changed unsupported server version")
+	later := time.Now().Add(catalogVersionTTL + time.Second)
+	p.now = func() time.Time { return later }
+	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: local.Next, Limit: 1})
+	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "api-version" {
+		t.Fatalf("resumed after a change to an unsupported version = %+v, %v", page, err)
 	}
 }
 
@@ -258,7 +361,7 @@ func TestCatalogDBIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestLocalCatalogMapsEpisodeAndUnknownHDRFallsBack(t *testing.T) {
+func TestLocalCatalogMapsEpisodeAndLooksUpUnknownHDR(t *testing.T) {
 	dir := t.TempDir()
 	path := makeCatalogDB(t, dir)
 	db, err := sql.Open("sqlite", path)
@@ -307,14 +410,12 @@ func TestLocalCatalogMapsEpisodeAndUnknownHDRFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.json("GET", "/Library/VirtualFolders/Query", []byte(localCatalogFolders))
-	f.json("GET", "/Items", []byte(`{"Items":[{"Id":"api-hdr","Name":"API fallback","Type":"Movie"}]}`))
+	f.json("GET", "/Items", []byte(`{"Items":[{"Id":"101","Name":"From the API","Type":"Movie"}]}`))
 	page, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
-	if err != nil || len(page.Items) != 1 || page.Items[0].ID != "api-hdr" {
-		t.Fatalf("unknown HDR fallback = %+v, %v", page, err)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Title != "From the API" || !isLocalCatalogCursor(page.Next) {
+		t.Fatalf("unknown HDR lookup = %+v, %v", page, err)
 	}
 }
-
-var _ = http.MethodGet
 
 func TestLocalCatalogUnknownHDRUsesAPIWithoutChangingCursor(t *testing.T) {
 	path := makeCatalogDB(t, t.TempDir())
@@ -344,8 +445,8 @@ func TestLocalCatalogUnknownHDRUsesAPIWithoutChangingCursor(t *testing.T) {
 	if err != nil || len(second.Items) != 1 || second.Items[0].ID != "102" || second.Items[0].HDR != "HDR10+" {
 		t.Fatalf("resumed page: %+v, %v", second, err)
 	}
-	f.json("GET", "/Items", []byte(`{"Items":[]}`))
+	f.handle("GET", "/Items", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "busy", http.StatusServiceUnavailable) })
 	if _, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1}); err == nil {
-		t.Fatal("incomplete canonical response must preserve checkpoint")
+		t.Fatal("a failed lookup must preserve the checkpoint")
 	}
 }

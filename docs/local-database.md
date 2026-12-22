@@ -118,9 +118,18 @@ server's database lives in, read-only.
 
 New inventory passes can use the local catalog. Existing API cursors stay on
 the API until that listing finishes; they are never reinterpreted as database
-positions. Local cursors are source-specific. If a local read cannot resume,
-the page fails without advancing its checkpoint rather than switching to an
-incompatible API position. A first-page failure can use the API safely.
+positions. Local cursors are source-specific and never become API positions.
+
+Reading a large library through the API takes thousands of requests, so
+Waywatch avoids it where it can:
+
+- If the database cannot be read part way through a listing, the position is
+  kept and tried again every 15 minutes. After an hour without success, that
+  library is listed from the beginning through the API.
+- If the option was turned off, or the server now runs an unsupported version,
+  waiting cannot help and the API listing starts at once.
+- A new listing uses the API at once when the database is missing or
+  unsupported. If Emby itself does not answer, it is tried again later.
 
 Emby library configuration still comes from the API because collection type
 is stored outside `library.db`. Mount the entire data directory, including
@@ -129,9 +138,7 @@ WAL/SHM sidecars. Local catalog reads do not enable changed-since scans.
 For Emby alternate versions with ambiguous presentation keys, selected item
 metadata is enriched through a bounded API id lookup so multi-source sizes
 retain API semantics. Normal inventory pages are database reads. Unknown native HDR mappings receive canonical API metadata for only the
-affected ids. If that lookup fails, a new listing can fall back; a resumed
-local listing retains its checkpoint for retry.
-
-Unknown native video-range enums use the same bounded API metadata lookup as
-alternate versions. The database cursor continues unchanged; enum values are
-not guessed. An incomplete response fails the page without committing it.
+affected ids, at most one request per page. If the request fails, the position
+is kept for retry. Items the server does not know, such as leftover database
+rows, are left out, as they are from an API listing. Unknown enum values are
+never guessed. The server version is checked at most every 10 minutes.

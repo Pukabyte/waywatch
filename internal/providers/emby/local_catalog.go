@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
@@ -20,6 +21,52 @@ import (
 )
 
 const embyLibraryDB = "library.db"
+
+const (
+	// catalogPatience is how long a listing waits for a failing local catalog
+	// before it is read from the API instead. Reading a large library from the
+	// API takes thousands of requests, so short outages are waited out.
+	catalogPatience = time.Hour
+	// catalogVersionTTL is how long a verified server version is trusted, so
+	// that local pages do not each cost an API request.
+	catalogVersionTTL = 10 * time.Minute
+)
+
+// errCatalogUnsupported marks a local catalog that will not start working by
+// waiting: the option is off, or the server runs an unverified version.
+var errCatalogUnsupported = fmt.Errorf("%w: catalog not supported", localdb.ErrUnavailable)
+
+// catalogHealth remembers the last version check and how long local catalog
+// reads have been failing.
+type catalogHealth struct {
+	mu           sync.Mutex
+	verifiedAt   time.Time
+	failingSince time.Time
+}
+
+func (p *Provider) catalogRecovered() {
+	p.catalogHealth.mu.Lock()
+	defer p.catalogHealth.mu.Unlock()
+	p.catalogHealth.failingSince = time.Time{}
+}
+
+// catalogGivesWay reports whether a listing should be read from the API after
+// a failed local read. A new listing does so whenever the database cannot be
+// used. A resumed one would have to start over, so it first keeps its position
+// and retries, unless waiting cannot help. Failed requests to the server are
+// retried in both cases, since the API needs the same server.
+func (p *Provider) catalogGivesWay(err error, resumed bool) bool {
+	h := &p.catalogHealth
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.failingSince.IsZero() {
+		h.failingSince = p.now()
+	}
+	if errors.Is(err, errCatalogUnsupported) || (!resumed && errors.Is(err, localdb.ErrUnavailable)) {
+		return true
+	}
+	return p.now().Sub(h.failingSince) >= catalogPatience
+}
 
 type localCatalogCursor struct {
 	id      int64
@@ -71,7 +118,7 @@ var localEmbyTypes = map[string][]int{"Movie": {5}, "Series,Episode": {6, 8}}
 func (p *Provider) catalogDB() (*sql.DB, error) {
 	path := strings.TrimSpace(p.cfg.LocalDB)
 	if path == "" {
-		return nil, fmt.Errorf("%w: no path configured", localdb.ErrUnavailable)
+		return nil, fmt.Errorf("%w: no path configured", errCatalogUnsupported)
 	}
 	if !strings.EqualFold(filepath.Base(path), embyLibraryDB) {
 		path = filepath.Join(filepath.Dir(path), embyLibraryDB)
@@ -226,10 +273,13 @@ func (p *Provider) localCatalogItems(ctx context.Context, req providers.LibraryI
 		return providers.LibraryItemsPage{}, fmt.Errorf("%w: catalog metadata: %v", localdb.ErrUnavailable, err)
 	}
 	if err := p.hydrateAmbiguousCatalogSources(ctx, db, local); err != nil {
-		return providers.LibraryItemsPage{}, fmt.Errorf("%w: alternate media source metadata unavailable", localdb.ErrUnavailable)
+		return providers.LibraryItemsPage{}, err
 	}
 	items := make([]providers.LibraryItem, 0, len(local))
 	for _, item := range local {
+		if item.localOmit {
+			continue
+		}
 		if it, ok := mapLibItem(item); ok {
 			items = append(items, it)
 		}
@@ -244,18 +294,25 @@ func (p *Provider) localCatalogItems(ctx context.Context, req providers.LibraryI
 // library.db is private implementation detail. This layout was live-verified
 // on Emby 4.11. Keep a hard gate until other versions have parity evidence.
 func (p *Provider) verifyLocalCatalogVersion(ctx context.Context) error {
-	// A media-server upgrade can happen without recreating this provider.
-	// Recheck every local page so resumed scans cannot bypass compatibility.
+	// A media-server upgrade can happen without recreating this provider, so
+	// the version is checked again from time to time, also while resuming.
+	h := &p.catalogHealth
+	h.mu.Lock()
+	fresh := !h.verifiedAt.IsZero() && p.now().Sub(h.verifiedAt) < catalogVersionTTL
+	h.mu.Unlock()
+	if fresh {
+		return nil
+	}
 	info, err := p.systemInfo(ctx)
 	if err != nil {
-		if ctx.Err() != nil {
-			return ctx.Err()
-		}
-		return fmt.Errorf("%w: server version check failed", localdb.ErrUnavailable)
+		return err
 	}
 	if !strings.HasPrefix(info.Version, "4.11.") {
-		return fmt.Errorf("%w: library.db catalog requires the verified Emby 4.11 layout", localdb.ErrUnavailable)
+		return fmt.Errorf("%w: library.db catalog requires the verified Emby 4.11 layout", errCatalogUnsupported)
 	}
+	h.mu.Lock()
+	h.verifiedAt = p.now()
+	h.mu.Unlock()
 	return nil
 }
 
@@ -272,7 +329,7 @@ func (p *Provider) virtualFolder(ctx context.Context, id string) (virtualFolder,
 	return virtualFolder{}, &providers.Error{Kind: providers.ErrNotFound, Op: "GET /Library/VirtualFolders/Query", Err: errors.New("library not found")}
 }
 func localCatalogRoots(ctx context.Context, db *sql.DB, locations []string) ([]int64, error) {
-	if len(locations) == 0 || len(locations)>128 {
+	if len(locations) == 0 || len(locations) > 128 {
 		return nil, fmt.Errorf("%w: no library locations", localdb.ErrUnavailable)
 	}
 	roots := make([]int64, 0, len(locations))
