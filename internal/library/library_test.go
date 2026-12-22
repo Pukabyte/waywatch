@@ -528,6 +528,35 @@ func TestLongPassYieldsToOtherDueServersAndResumes(t *testing.T) {
 	}
 }
 
+func TestPageLimitAllowsLargeProviderPagesAndStillBoundsCursor(t *testing.T) {
+	h := newHarness(t)
+	h.fake.set("movies", movie("m1", "One", 2000, 1))
+	st, err := h.svc.beginPass(h.ctx, h.id, h.fake.libs[:1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	sv, err := h.srv.Get(h.ctx, h.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := pageKey{serverID: h.id, generation: st.Generation, libraryID: "movies"}
+	setPages := func(n int) {
+		h.svc.mu.Lock()
+		h.svc.pages[key] = n
+		h.svc.mu.Unlock()
+	}
+
+	// A 25-item provider can legitimately need more than 20,000 pages.
+	setPages(20000)
+	if err := h.svc.syncLibrary(h.ctx, sv, h.fake, st, passLibrary{ID: "movies", Name: "Movies"}, false, nil); err != nil {
+		t.Fatalf("valid page after 20,000 = %v", err)
+	}
+	setPages(maxPagesPerLibrary)
+	if err := h.svc.syncLibrary(h.ctx, sv, h.fake, st, passLibrary{ID: "movies", Name: "Movies"}, false, nil); err == nil {
+		t.Fatalf("cursor did not stop after %d pages", maxPagesPerLibrary)
+	}
+}
+
 func TestRetentionPrunesOnlyRemovedItems(t *testing.T) {
 	h := newHarness(t)
 	h.fake.set("movies", movie("m1", "Alpha", 2001, 100), movie("m2", "Beta", 2002, 200))

@@ -97,8 +97,9 @@ const (
 )
 
 // maxPagesPerLibrary stops a listing that never ends (a misbehaving server
-// returning a cursor forever): 20 000 pages of 100 items is two million items.
-const maxPagesPerLibrary = 20000
+// returning a cursor forever). It allows two million 25-item provider pages,
+// enough for the largest supported library while still bounding a bad cursor.
+const maxPagesPerLibrary = 80000
 
 // maxPagesPerTurn bounds one server's uninterrupted work. Each committed page
 // has a durable cursor, so yielding here lets another due server make progress
