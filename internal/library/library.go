@@ -97,8 +97,8 @@ const (
 )
 
 // maxPagesPerLibrary stops a listing that never ends (a misbehaving server
-// returning a cursor forever). It allows two million 25-item provider pages,
-// enough for the largest supported library while still bounding a bad cursor.
+// returning a cursor forever). 80 000 pages are two million items at the
+// smallest page size (25) and eight million at the usual 100.
 const maxPagesPerLibrary = 80000
 
 // maxPagesPerTurn bounds one server's uninterrupted work. Each committed page
@@ -464,7 +464,12 @@ func (s *Service) syncIncremental(ctx context.Context, sv *servers.Server) error
 			return err
 		}
 	}
-	started := s.now() // events announced after this stay pending
+	// Events announced after the pass began stay pending, also when it resumes
+	// after a yield: libraries already read may not have shown the change.
+	started := s.now()
+	if st.incrStartedAt != nil {
+		started = time.UnixMilli(*st.incrStartedAt)
+	}
 	libs, err := s.incrementalLibraries(ctx, sv.ID)
 	if err != nil {
 		return err
@@ -596,6 +601,7 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 	}
 	for turnPages := 0; ; turnPages++ {
 		if s.pageCount(k) >= maxPagesPerLibrary {
+			s.clearPageCount(k) // the retry gets a full allowance
 			return errors.New("the server kept returning more pages; stopped after " + strconv.Itoa(maxPagesPerLibrary))
 		}
 		if turnPages > 0 {

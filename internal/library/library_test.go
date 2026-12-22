@@ -555,6 +555,10 @@ func TestPageLimitAllowsLargeProviderPagesAndStillBoundsCursor(t *testing.T) {
 	if err := h.svc.syncLibrary(h.ctx, sv, h.fake, st, passLibrary{ID: "movies", Name: "Movies"}, false, nil); err == nil {
 		t.Fatalf("cursor did not stop after %d pages", maxPagesPerLibrary)
 	}
+	// The stop is not permanent: the next attempt has a full allowance again.
+	if err := h.svc.syncLibrary(h.ctx, sv, h.fake, st, passLibrary{ID: "movies", Name: "Movies"}, false, nil); err != nil {
+		t.Fatalf("attempt after the stop = %v", err)
+	}
 }
 
 func TestRetentionPrunesOnlyRemovedItems(t *testing.T) {
@@ -818,6 +822,37 @@ func TestIncrementalPassYieldsAndResumesWithoutChangingFullPass(t *testing.T) {
 	}
 	if len(il.sinces) != 12 { // 10 pages, then the final page and empty shows page.
 		t.Fatalf("incremental page calls = %d, want 12", len(il.sinces))
+	}
+}
+
+func TestChangeAnnouncedWhileAQuickPassWaitsIsKept(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("base", "Base", 2000, 1))
+	h.run()
+	changed := make([]providers.LibraryItem, 21)
+	for i := range changed {
+		changed[i] = movie(fmt.Sprintf("changed-%d", i), "Changed", 2000, 1)
+	}
+	h.fake.changed["movies"] = changed
+	h.now = h.now.Add(20 * time.Minute)
+	h.svc.runDue(h.ctx)
+	if !h.state().incrRunning {
+		t.Fatal("the quick pass did not yield")
+	}
+
+	// Pages read before the yield may miss this change, so finishing the pass
+	// must not count as having handled it.
+	h.now = h.now.Add(time.Second)
+	h.svc.NotifyLibraryChanged(h.id)
+	h.now = h.now.Add(time.Minute)
+	h.svc.runDue(h.ctx)
+	if h.state().incrRunning {
+		t.Fatal("the quick pass did not finish")
+	}
+	calls := len(il.sinces)
+	h.svc.runDue(h.ctx)
+	if len(il.sinces) == calls {
+		t.Fatal("the announced change did not start another quick pass")
 	}
 }
 
