@@ -128,6 +128,10 @@ WAL/SHM sidecars. Local catalog reads do not enable changed-since scans.
 
 For Emby alternate versions with ambiguous presentation keys, selected item
 metadata is enriched through a bounded API id lookup so multi-source sizes
-retain API semantics. Normal inventory pages are database reads. Unsupported
-HDR mappings fail safely; a new listing may fall back to the API, while a
-resumed local listing preserves its checkpoint for retry.
+retain API semantics. Normal inventory pages are database reads. Unknown native HDR mappings receive canonical API metadata for only the
+affected ids. If that lookup fails, a new listing can fall back; a resumed
+local listing retains its checkpoint for retry.
+
+Unknown native video-range enums use the same bounded API metadata lookup as
+alternate versions. The database cursor continues unchanged; enum values are
+not guessed. An incomplete response fails the page without committing it.

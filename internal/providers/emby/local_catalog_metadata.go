@@ -58,8 +58,7 @@ func hydrateLocalCatalog(ctx context.Context, db *sql.DB, items []*libItem) erro
 			case 130:
 				s.ExtendedVideoType = "DolbyVision"
 			default:
-				rows.Close()
-				return fmt.Errorf("%w: unverified Emby video range", localdb.ErrUnavailable)
+				it.localNeedsAPI = true
 			}
 		}
 		it.MediaStreams = append(it.MediaStreams, s)
@@ -139,7 +138,7 @@ func hydrateLocalCatalog(ctx context.Context, db *sql.DB, items []*libItem) erro
 }
 
 // Alternate versions can contribute several MediaSources to an API item. For
-// ambiguous presentation keys, use the canonical API DTO for those bounded ids
+// ambiguous presentation keys or unknown native video enums, use the API DTO
 // instead of guessing how a private database layout groups their sizes.
 func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.DB, items []*libItem) error {
 	if len(items) == 0 {
@@ -157,13 +156,23 @@ func (p *Provider) hydrateAmbiguousCatalogSources(ctx context.Context, db *sql.D
 		return err
 	}
 	ids := []string{}
+	selected := map[string]bool{}
+	for _, it := range items {
+		if it.localNeedsAPI {
+			ids = append(ids, it.ID)
+			selected[it.ID] = true
+		}
+	}
 	for rows.Next() {
 		var id string
 		if err = rows.Scan(&id); err != nil {
 			rows.Close()
 			return err
 		}
-		ids = append(ids, id)
+		if !selected[id] {
+			ids = append(ids, id)
+			selected[id] = true
+		}
 	}
 	err = rows.Err()
 	rows.Close()

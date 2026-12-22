@@ -315,3 +315,37 @@ func TestLocalCatalogMapsEpisodeAndUnknownHDRFallsBack(t *testing.T) {
 }
 
 var _ = http.MethodGet
+
+func TestLocalCatalogUnknownHDRUsesAPIWithoutChangingCursor(t *testing.T) {
+	path := makeCatalogDB(t, t.TempDir())
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(`UPDATE MediaStreams2 SET ExtendedVideoType=999 WHERE ItemId=101; INSERT INTO MediaStreams2 VALUES (102,0,2,'hevc',1,1920,1080,1000,'',999)`); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+	f, p := localCatalogProvider(t, path)
+	f.handle("GET", "/Items", func(w http.ResponseWriter, r *http.Request) {
+		id := r.URL.Query().Get("Ids")
+		if (id != "101" && id != "102") || r.URL.Query().Get("StartIndex") != "" {
+			t.Errorf("unexpected fallback query: %v", r.URL.Query())
+			http.Error(w, "bad query", 400)
+			return
+		}
+		_, _ = w.Write([]byte(`{"Items":[{"Id":"` + id + `","Type":"Movie","Name":"Canonical HDR","MediaStreams":[{"Type":"Video","Codec":"hevc","ExtendedVideoType":"Hdr10Plus","Width":1920,"Height":1080}]}]}`))
+	})
+	first, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Limit: 1})
+	if err != nil || len(first.Items) != 1 || first.Items[0].HDR != "HDR10+" || !isLocalCatalogCursor(first.Next) {
+		t.Fatalf("first page: %+v, %v", first, err)
+	}
+	second, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1})
+	if err != nil || len(second.Items) != 1 || second.Items[0].ID != "102" || second.Items[0].HDR != "HDR10+" {
+		t.Fatalf("resumed page: %+v, %v", second, err)
+	}
+	f.json("GET", "/Items", []byte(`{"Items":[]}`))
+	if _, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "3001", Cursor: first.Next, Limit: 1}); err == nil {
+		t.Fatal("incomplete canonical response must preserve checkpoint")
+	}
+}

@@ -28,6 +28,11 @@ func TestLocalCatalogLiveParity(t *testing.T) {
 	defer p.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
+    if cursor:=os.Getenv("WAYWATCH_EMBY_CATALOG_CURSOR"); cursor!="" {
+        scope,e:=decodeLocalCatalogCursor(cursor);if e!=nil{t.Fatal("invalid saved cursor")}
+        page,e:=p.LibraryItems(ctx,providers.LibraryItemsRequest{LibraryID:scope.library,Cursor:cursor,Limit:100})
+        if e!=nil||len(page.Items)==0||!isLocalCatalogCursor(page.Next){t.Fatal("saved local checkpoint did not resume")};t.Logf("Saved local checkpoint resumed: %d items",len(page.Items));return
+    }
 	var folders virtualFolderQuery
 	if err := p.client.Do(ctx, http.MethodGet, "/Library/VirtualFolders/Query", nil, nil, &folders); err != nil {
 		t.Fatal("library configuration unavailable")

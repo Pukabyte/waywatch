@@ -53,3 +53,7 @@ therefore does not refetch virtual-folder configuration, and a cursor cannot
 be reused for another library. A lightweight server-version check remains on
 each page to catch an upgrade without recreating the provider. Compatibility
 is currently limited to the 4.11 layout, with full parity sampled on 4.11.0.21.
+
+Unknown native video-range enums use the same bounded API metadata lookup as
+alternate versions. The database cursor continues unchanged; enum values are
+not guessed. An incomplete response fails the page without committing it.

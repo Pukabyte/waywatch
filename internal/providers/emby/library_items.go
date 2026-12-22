@@ -63,6 +63,9 @@ const (
 var embyID = regexp.MustCompile(`^[0-9A-Za-z-]{1,128}$`)
 
 type libItem struct {
+	// Native enum values unknown to this reader require canonical API metadata.
+	localNeedsAPI bool
+
 	ID                string            `json:"Id"`
 	Name              string            `json:"Name"`
 	Type              string            `json:"Type"`
