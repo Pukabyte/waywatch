@@ -477,7 +477,10 @@ episode phase (836,669 rows), selecting the same 100 IDs at offset 627,501 had
 median 422.16 ms with `OFFSET` and 0.086 ms with `id > last_id` across three
 alternating trials. This measures only the indexed base selection (not media
 hydration, counts, writes or a full catalog scan); it is evidence for avoiding
-deep offsets, not an end-to-end speedup claim.
+deep offsets, not an end-to-end speedup claim. This database already had a
+section/id/type index; no database indexes were added or changed. A live
+read-only Go check also matched all normalized fields for 100 deep-page items
+between the legacy local reader and its keyset equivalent.
 
-Not verified here: no run against a live server from this repository; whether the
-server accepts `>>` percent-encoded in the name (Go sends `updatedAt%3E%3E`).
+The API changed-since spelling was not live-tested by this change, including
+whether the server accepts `>>` percent-encoded (Go sends `updatedAt%3E%3E`).

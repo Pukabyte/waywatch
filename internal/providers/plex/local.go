@@ -129,7 +129,11 @@ func readLocal[T any](p *Provider, ctx context.Context, name string, validate fu
 	if strings.TrimSpace(p.cfg.LocalDB) == "" {
 		return api()
 	}
-	return localdb.Try(slog.Default(), "plex "+name, func() (T, error) {
+	return localdb.Try(slog.Default(), "plex "+name, func() (result T, readErr error) {
+		started := time.Now()
+		defer func() {
+			providers.ObserveResult(p.cfg.Observer, localReadOperation(name), providers.OperationSourceLocalDB, started, readErr)
+		}()
 		var zero T
 		db, err := p.localHandle()
 		if err != nil {
@@ -156,7 +160,11 @@ func readLocal[T any](p *Provider, ctx context.Context, name string, validate fu
 // That cursor is ordered by the Plex SQLite database, so falling back to the
 // API's offset ordering could skip or duplicate inventory.  Return the local
 // failure to retain the checkpoint for a later retry instead.
-func readLocalPinned[T any](p *Provider, ctx context.Context, name string, validate func(context.Context, *sql.DB) error, read func(context.Context, *sql.DB) (T, error)) (T, error) {
+func readLocalPinned[T any](p *Provider, ctx context.Context, name string, validate func(context.Context, *sql.DB) error, read func(context.Context, *sql.DB) (T, error)) (result T, readErr error) {
+	started := time.Now()
+	defer func() {
+		providers.ObserveResult(p.cfg.Observer, localReadOperation(name), providers.OperationSourceLocalDB, started, readErr)
+	}()
 	var zero T
 	if strings.TrimSpace(p.cfg.LocalDB) == "" {
 		return zero, fmt.Errorf("%w: local cursor requires a configured local database", localdb.ErrUnavailable)
@@ -179,6 +187,25 @@ func readLocalPinned[T any](p *Provider, ctx context.Context, name string, valid
 		return zero, err
 	}
 	return v, nil
+}
+
+// localReadOperation uses a closed vocabulary; no paths, library IDs or names
+// reach metric labels.
+func localReadOperation(name string) string {
+	switch name {
+	case "library items", "library items since":
+		return "library_items"
+	case "libraries":
+		return "libraries"
+	case "recently added":
+		return "recently_added"
+	case "users":
+		return "users"
+	case "devices":
+		return "devices"
+	default:
+		return "other"
+	}
 }
 
 // ---------------------------------------------------------------- schema

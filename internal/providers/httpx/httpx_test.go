@@ -86,3 +86,22 @@ func TestHTMLResponseHint(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestLogicalOperationsUseStaticShapes(t *testing.T) {
+	for path, want := range map[string]string{
+		"/status/sessions/history/all":                     "history",
+		"/Sessions/opaque-session/Message":                 "playback_control",
+		"/Sessions/opaque/Playing/Stop":                    "playback_control",
+		"/status/sessions/terminate":                       "playback_control",
+		"/library/sections/all":                            "libraries",
+		"/library/sections/10/all":                         "library_items",
+		"/Users/session-report-secret/Policy":              "users",
+		"/api/v2/admin/playback-history":                   "history",
+		"/api/v2/admin/catalog/items/artist-report-secret": "item_detail",
+		"/unknown/user-session-secret":                     "other",
+	} {
+		if got := logicalOperation(path); got != want {
+			t.Errorf("logicalOperation(%q)=%q,want %q", path, got, want)
+		}
+	}
+}

@@ -41,13 +41,13 @@ INSERT INTO metadata_items (id,library_section_id,parent_id,metadata_type,title,
 		t.Fatalf("first cursor = %q, want source-pinned local cursor", first.Next)
 	}
 
-	// An item inserted behind the cursor is intentionally outside this pass;
-	// a new id after it is included. Deleting id 11 leaves no OFFSET hole.
+	// Deleting an already-read row and a pending row must not shift the
+	// continuation. A new id above the checkpoint remains visible.
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE metadata_items SET deleted_at = 1700000005 WHERE id = 11;
+	if _, err := db.Exec(`UPDATE metadata_items SET deleted_at = 1700000005 WHERE id IN (10,11);
 INSERT INTO metadata_items (id,library_section_id,parent_id,metadata_type,title,"index",duration,year,added_at,user_thumb_url,user_art_url,deleted_at) VALUES (25,1,NULL,1,'New',NULL,1,2000,1700000006,'','',NULL);`); err != nil {
 		t.Fatal(err)
 	}

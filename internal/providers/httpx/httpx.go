@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	pathpattern "path"
 	"strconv"
 	"strings"
 	"time"
@@ -143,36 +144,36 @@ func (c *Client) Raw(ctx context.Context, path string, query url.Values) (resp *
 // logicalOperation maps only known path shapes to a small fixed vocabulary.
 // It deliberately never returns a path segment, query or URL. This covers
 // calls through Client only; direct HTTP and websocket traffic are excluded.
-func logicalOperation(path string) string {
-	p := strings.ToLower(path)
-	switch {
-	case strings.Contains(p, "session"):
-		return "sessions"
-	case strings.Contains(p, "playback") || strings.Contains(p, "message"):
-		return "playback_control"
-	case strings.Contains(p, "history") || strings.Contains(p, "report"):
-		return "history"
-	case strings.Contains(p, "image") || strings.Contains(p, "art") || strings.Contains(p, "thumb"):
-		return "images"
-	case strings.Contains(p, "scheduledtask") || strings.Contains(p, "/tasks"):
-		return "tasks"
-	case strings.Contains(p, "device"):
-		return "devices"
-	case strings.Contains(p, "user"):
-		return "users"
-	case strings.Contains(p, "recent"):
-		return "recently_added"
-	case strings.Contains(p, "library/sections") || strings.Contains(p, "virtualfolders"):
-		return "libraries"
-	case strings.Contains(p, "library") || strings.Contains(p, "catalog") || p == "/items":
-		return "library_items"
-	case strings.Contains(p, "item") || strings.Contains(p, "metadata"):
-		return "item_detail"
-	case strings.Contains(p, "system") || strings.Contains(p, "identity") || strings.Contains(p, "health") || strings.Contains(p, "capabilit"):
-		return "system"
-	default:
-		return "other"
+// Static path shapes prevent both unbounded labels and classification by words
+// embedded in opaque user/item/session IDs. Query values are never inspected.
+var operationPaths = []struct {
+	operation string
+	patterns  []string
+}{
+	{"playback_control", []string{"/sessions/*/message", "/sessions/*/playing/*", "/status/sessions/terminate", "/api/v2/admin/sessions/*/stop", "/api/v2/admin/sessions/*/message"}},
+	{"history", []string{"/status/sessions/history/*", "/user_usage_stats/*", "/api/v2/admin/playback-history"}},
+	{"images", []string{"/items/*/images/*", "/items/*/images/*/*", "/library/metadata/*/thumb", "/library/metadata/*/thumb/*", "/library/metadata/*/art", "/library/metadata/*/art/*"}},
+	{"recently_added", []string{"/items/latest", "/users/*/items/latest"}},
+	{"library_items", []string{"/library/sections/*/all", "/library/all", "/items", "/users/*/items", "/api/v2/admin/catalog/items"}},
+	{"libraries", []string{"/library/sections/all", "/library/virtualfolders", "/library/virtualfolders/query", "/api/v2/libraries"}},
+	{"item_detail", []string{"/items/*", "/library/metadata/*", "/api/v2/admin/catalog/items/*"}},
+	{"users", []string{"/users", "/users/query", "/users/*", "/users/*/policy", "/api/v2/admin/users", "/api/v2/admin/users/*"}},
+	{"devices", []string{"/devices", "/devices/*", "/api/v2/admin/devices", "/api/v2/admin/devices/*"}},
+	{"tasks", []string{"/scheduledtasks", "/scheduledtasks/*", "/api/v2/admin/tasks", "/api/v2/admin/tasks/*"}},
+	{"system", []string{"/", "/identity", "/system/*", "/system/info/public", "/api/v1/health", "/api/v2/system/*", "/api/v2/admin/sessions/capabilities", "/api/v2/admin/sessions/command-capabilities", "/api/v2/admin/catalog/capabilities", "/api/v2/events/capabilities"}},
+	{"sessions", []string{"/sessions", "/status/sessions", "/api/v2/admin/sessions"}},
+}
+
+func logicalOperation(rawPath string) string {
+	p := strings.ToLower(rawPath)
+	for _, group := range operationPaths {
+		for _, pattern := range group.patterns {
+			if ok, _ := pathpattern.Match(pattern, p); ok {
+				return group.operation
+			}
+		}
 	}
+	return "other"
 }
 
 // CheckStatus converts non-2xx responses to classified errors. The body is
