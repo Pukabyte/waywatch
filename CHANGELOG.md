@@ -5,6 +5,13 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.17] - 2026-12-22
+
+### Fixed
+
+- A library sync that failed once and then resumed no longer keeps showing the old error. The error clears when a page is successfully saved, and a later failure still records its own. Thanks to Pukabyte.
+- A saved Silo library cursor no longer fails with `invalid_cursor` after the page size changes. Continuation cursors now remember the page size they were issued with, and older cursors retry once at the historic 100-item size. Thanks to Pukabyte.
+
 ## [0.1.0-beta.16] - 2026-12-22
 
 ### Fixed
