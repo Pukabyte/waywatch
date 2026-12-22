@@ -3,12 +3,14 @@ package emby
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
@@ -47,6 +49,12 @@ const (
 	embyItemFields = "DateCreated,Genres,MediaSources,MediaStreams,People,ProviderIds"
 	embyMaxPage    = 200
 	embyMaxActors  = 20
+	// A page can be expensive when MediaSources and MediaStreams are included.
+	// Retrying with successively smaller pages keeps one slow response from
+	// abandoning the complete library pass.
+	embyMinRetryPage = 25
+	embyPageAttempts = 2
+	embyRetryReserve = 20 * time.Second
 )
 
 // embyID accepts Emby item ids (numeric or hex) and rejects anything that
@@ -100,12 +108,17 @@ type libItemQuery struct {
 }
 
 type embyCursor struct {
-	offset int
-	types  string
+	offset   int
+	types    string
+	pageSize int // non-zero only after a timeout retry reduced the page size
 }
 
 func (c embyCursor) encode() string {
-	return url.Values{"v": {"1"}, "o": {strconv.Itoa(c.offset)}, "t": {c.types}}.Encode()
+	v := url.Values{"v": {"1"}, "o": {strconv.Itoa(c.offset)}, "t": {c.types}}
+	if c.pageSize > 0 {
+		v.Set("n", strconv.Itoa(c.pageSize))
+	}
+	return v.Encode()
 }
 
 func decodeEmbyCursor(s string) (embyCursor, error) {
@@ -121,7 +134,17 @@ func decodeEmbyCursor(s string) (embyCursor, error) {
 	t := v.Get("t")
 	for _, known := range embyListTypes {
 		if known == t {
-			return embyCursor{offset: o, types: t}, nil
+			// "n" was added after the initial cursor format. Empty or absent
+			// values retain the caller's requested page size so saved v1 cursors
+			// remain valid.
+			n := 0
+			if raw := v.Get("n"); raw != "" {
+				n, err = strconv.Atoi(raw)
+				if err != nil || n < 1 || n > embyMaxPage {
+					return embyCursor{}, bad
+				}
+			}
+			return embyCursor{offset: o, types: t, pageSize: n}, nil
 		}
 	}
 	return embyCursor{}, bad
@@ -130,15 +153,20 @@ func decodeEmbyCursor(s string) (embyCursor, error) {
 // LibraryItems implements providers.LibraryItemLister.
 func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
 	const op = "GET /Items"
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 60*time.Second)
+		defer cancel()
+	}
 	if req.LibraryID == "" {
 		return providers.LibraryItemsPage{}, providers.Unsupported(op + " (all libraries)")
 	}
 	if !embyID.MatchString(req.LibraryID) {
 		return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("invalid library id")}
 	}
-	limit := req.Limit
-	if limit <= 0 || limit > embyMaxPage {
-		limit = embyMaxPage
+	requestedLimit := req.Limit
+	if requestedLimit <= 0 || requestedLimit > embyMaxPage {
+		requestedLimit = embyMaxPage
 	}
 	var cur embyCursor
 	if req.Cursor == "" {
@@ -156,6 +184,10 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: err}
 		}
 		cur = c
+	}
+	limit := requestedLimit
+	if cur.pageSize > 0 {
+		limit = cur.pageSize
 	}
 	q := url.Values{
 		"ParentId":         {req.LibraryID},
@@ -175,9 +207,26 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 	if embyChangedSince && !req.ChangedSince.IsZero() {
 		q.Set("MinDateLastSaved", req.ChangedSince.UTC().Format(embyISO))
 	}
-	var res libItemQuery
-	if err := p.client.Do(ctx, http.MethodGet, "/Items", q, nil, &res); err != nil {
-		return providers.LibraryItemsPage{}, err
+	var (
+		res       libItemQuery
+		pageLimit = limit
+	)
+	for attempt := 0; attempt < embyPageAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return providers.LibraryItemsPage{}, err
+		}
+		q.Set("Limit", strconv.Itoa(pageLimit))
+		attemptCtx, cancel := embyAttemptContext(ctx, embyPageAttempts-attempt)
+		res = libItemQuery{}
+		err := p.catalogClient.Do(attemptCtx, http.MethodGet, "/Items", q, nil, &res)
+		cancel()
+		if err == nil {
+			break
+		}
+		if ctx.Err() != nil || !embyPageTimeout(err) || attempt == embyPageAttempts-1 {
+			return providers.LibraryItemsPage{}, err
+		}
+		pageLimit = max(min(embyMinRetryPage, pageLimit), pageLimit/2)
 	}
 	page := providers.LibraryItemsPage{Items: make([]providers.LibraryItem, 0, len(res.Items))}
 	if cur.offset == 0 {
@@ -188,10 +237,44 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 			page.Items = append(page.Items, it)
 		}
 	}
-	if len(res.Items) >= limit {
-		page.Next = embyCursor{offset: cur.offset + len(res.Items), types: cur.types}.encode()
+	if len(res.Items) >= pageLimit {
+		next := embyCursor{offset: cur.offset + len(res.Items), types: cur.types}
+		if cur.pageSize > 0 || pageLimit < requestedLimit {
+			next.pageSize = pageLimit
+		}
+		page.Next = next.encode()
 	}
 	return page, nil
+}
+
+// embyAttemptContext lets the first request use about 40 seconds of the
+// library sync's 60 second page budget, reserving 20 seconds for one smaller
+// retry. Without a caller deadline, retain the catalog client's 60 second
+// timeout behavior.
+func embyAttemptContext(ctx context.Context, attemptsRemaining int) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return ctx, func() {}
+	}
+	remaining := time.Until(deadline)
+	if attemptsRemaining > 1 && remaining > embyRetryReserve {
+		remaining -= embyRetryReserve
+	}
+	return context.WithTimeout(ctx, remaining)
+}
+
+// embyPageTimeout is deliberately narrower than ErrUnreachable: credentials,
+// HTTP status errors, connection failures and malformed responses must surface
+// immediately rather than being retried as a smaller page.
+func embyPageTimeout(err error) bool {
+	if providers.KindOf(err) != providers.ErrUnreachable {
+		return false
+	}
+	if errors.Is(err, context.DeadlineExceeded) || strings.Contains(err.Error(), "Client.Timeout") {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
 }
 
 // embyISO is the date format of Emby's date-time query parameters (ISO-8601

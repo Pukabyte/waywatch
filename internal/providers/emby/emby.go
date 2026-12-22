@@ -35,6 +35,10 @@ type Provider struct {
 	cfg    providers.Config
 	base   string // BaseURL without a trailing /emby
 	client *httpx.Client
+	// catalogClient has the library sync's 60 second request budget. It is
+	// intentionally separate so interactive session and control requests keep
+	// their existing, shorter policy client behavior.
+	catalogClient *httpx.Client
 
 	// now and pingInterval are overridable in tests.
 	now          func() time.Time
@@ -75,23 +79,44 @@ func New(cfg providers.Config) (providers.Provider, error) {
 	if cfg.Version != "" {
 		ua += "/" + cfg.Version
 	}
-	return &Provider{
-		cfg:  cfg,
-		base: base,
-		client: &httpx.Client{
-			HTTP:      cfg.HTTP,
-			BaseURL:   base + "/emby",
-			UserAgent: ua,
-			Auth: func(r *http.Request) {
-				if key != "" {
-					r.Header.Set("X-Emby-Token", key)
-				}
-			},
+	client := &httpx.Client{
+		HTTP:      cfg.HTTP,
+		BaseURL:   base + "/emby",
+		UserAgent: ua,
+		Auth: func(r *http.Request) {
+			if key != "" {
+				r.Header.Set("X-Emby-Token", key)
+			}
 		},
-		now:          time.Now,
-		pingInterval: 30 * time.Second,
-		speed:        map[string]speedSample{},
+	}
+	return &Provider{
+		cfg:           cfg,
+		base:          base,
+		client:        client,
+		catalogClient: &httpx.Client{HTTP: catalogHTTPClient(cfg.HTTP), BaseURL: client.BaseURL, UserAgent: client.UserAgent, Auth: client.Auth},
+		now:           time.Now,
+		pingInterval:  30 * time.Second,
+		speed:         map[string]speedSample{},
 	}, nil
+}
+
+// catalogHTTPClient preserves the configured security transport (including
+// its dial policy, TLS settings and redirect behavior), while allowing catalog
+// pages to use the same 60 second budget as their caller context.
+func catalogHTTPClient(base *http.Client) *http.Client {
+	cloneValue := *base
+	clone := &cloneValue
+	clone.Timeout = 60 * time.Second
+	transport := base.Transport
+	if transport == nil {
+		transport = http.DefaultTransport
+	}
+	if transport, ok := transport.(*http.Transport); ok {
+		transport = transport.Clone()
+		transport.ResponseHeaderTimeout = 60 * time.Second
+		clone.Transport = transport
+	}
+	return clone
 }
 
 // Kind implements providers.Provider.
