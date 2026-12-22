@@ -85,11 +85,12 @@ func New(cfg providers.Config) (providers.Provider, error) {
 			HTTP:      cfg.HTTP,
 			BaseURL:   base,
 			UserAgent: ua,
+			Observer:  cfg.Observer,
 			Auth: func(r *http.Request) {
 				r.Header.Set("Authorization", "Bearer "+key)
 			},
 		},
-		pub:   &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua},
+		pub:   &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua, Observer: cfg.Observer},
 		now:   time.Now,
 		seq:   map[string]int64{},
 		local: newLocalState(cfg.LocalDB),

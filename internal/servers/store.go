@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
@@ -98,8 +99,10 @@ func ValidateLocalDBPath(p string) error {
 
 // Store persists servers.
 type Store struct {
-	db  *database.DB
-	box *security.SecretBox
+	db         *database.DB
+	box        *security.SecretBox
+	observerMu sync.RWMutex
+	observer   providers.ObserverFactory
 	// Identity is sent to media servers that track client devices.
 	ClientName, DeviceID, Version string
 }
@@ -107,6 +110,33 @@ type Store struct {
 // NewStore creates a store.
 func NewStore(db *database.DB, box *security.SecretBox) *Store {
 	return &Store{db: db, box: box, ClientName: "Waywatch", DeviceID: "waywatch", Version: "dev"}
+}
+
+// SetProviderObserver installs telemetry for provider instances built after
+// this call. Replacing it clears ownership from the previous factory.
+func (st *Store) SetProviderObserver(observer providers.ObserverFactory) {
+	st.observerMu.Lock()
+	st.observer = observer
+	st.observerMu.Unlock()
+}
+
+func (st *Store) providerObserver(id int64, kind providers.Kind) providers.Observer {
+	st.observerMu.RLock()
+	observer := st.observer
+	st.observerMu.RUnlock()
+	if observer == nil {
+		return nil
+	}
+	return observer.ForServer(id, kind)
+}
+
+func (st *Store) removeProviderObserver(id int64) {
+	st.observerMu.RLock()
+	observer := st.observer
+	st.observerMu.RUnlock()
+	if observer != nil {
+		observer.RemoveServer(id)
+	}
 }
 
 // ErrNotFound is returned for unknown server ids.
@@ -298,6 +328,7 @@ func (st *Store) Delete(ctx context.Context, id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
+	st.removeProviderObserver(id)
 	return nil
 }
 
@@ -426,6 +457,6 @@ func (st *Store) ProviderConfig(ctx context.Context, id int64) (*Server, provide
 	return s, providers.Config{
 		ServerID: s.ID, BaseURL: s.URL, Credential: cred, HTTP: hc,
 		ClientName: st.ClientName, DeviceID: st.DeviceID + "-" + fmt.Sprint(s.ID), Version: st.Version,
-		LocalDB: localDB,
+		LocalDB: localDB, Observer: st.providerObserver(s.ID, s.Provider),
 	}, nil
 }

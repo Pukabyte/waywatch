@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	pathpattern "path"
 	"strconv"
 	"strings"
 	"time"
@@ -32,11 +33,15 @@ type Client struct {
 	Auth func(*http.Request)
 	// UserAgent sent on every request.
 	UserAgent string
+	// Observer records one result for every attempted HTTP.Do call. It is not a
+	// transport wrapper, so security policy and caller-specific transports stay
+	// unchanged.
+	Observer providers.Observer
 }
 
 // Do sends method path?query with an optional JSON body and decodes a JSON
 // response into out (when non-nil). path must start with "/".
-func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body, out any) (err error) {
 	op := method + " " + path
 	var rdr io.Reader
 	if body != nil {
@@ -64,6 +69,14 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	if c.Auth != nil {
 		c.Auth(req)
 	}
+	started := time.Now()
+	attempted := false
+	defer func() {
+		if attempted {
+			providers.ObserveResult(c.Observer, logicalOperation(path), providers.OperationSourceAPI, started, err)
+		}
+	}()
+	attempted = true
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return Classify(op, err)
@@ -93,7 +106,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 
 // Raw sends a GET and returns the open response for streaming (images).
 // The caller must close the body.
-func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.Response, error) {
+func (c *Client) Raw(ctx context.Context, path string, query url.Values) (resp *http.Response, err error) {
 	op := "GET " + path
 	u := c.BaseURL + path
 	if len(query) > 0 {
@@ -109,7 +122,15 @@ func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.
 	if c.Auth != nil {
 		c.Auth(req)
 	}
-	resp, err := c.HTTP.Do(req)
+	started := time.Now()
+	attempted := false
+	defer func() {
+		if attempted {
+			providers.ObserveResult(c.Observer, logicalOperation(path), providers.OperationSourceAPI, started, err)
+		}
+	}()
+	attempted = true
+	resp, err = c.HTTP.Do(req)
 	if err != nil {
 		return nil, Classify(op, err)
 	}
@@ -118,6 +139,41 @@ func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.
 		return nil, err
 	}
 	return resp, nil
+}
+
+// logicalOperation maps only known path shapes to a small fixed vocabulary.
+// It deliberately never returns a path segment, query or URL. This covers
+// calls through Client only; direct HTTP and websocket traffic are excluded.
+// Static path shapes prevent both unbounded labels and classification by words
+// embedded in opaque user/item/session IDs. Query values are never inspected.
+var operationPaths = []struct {
+	operation string
+	patterns  []string
+}{
+	{"playback_control", []string{"/sessions/*/message", "/sessions/*/playing/*", "/status/sessions/terminate", "/api/v2/admin/sessions/*/stop", "/api/v2/admin/sessions/*/message"}},
+	{"history", []string{"/status/sessions/history/*", "/user_usage_stats/*", "/api/v2/admin/playback-history"}},
+	{"images", []string{"/items/*/images/*", "/items/*/images/*/*", "/library/metadata/*/thumb", "/library/metadata/*/thumb/*", "/library/metadata/*/art", "/library/metadata/*/art/*"}},
+	{"recently_added", []string{"/items/latest", "/users/*/items/latest"}},
+	{"library_items", []string{"/library/sections/*/all", "/library/all", "/items", "/users/*/items", "/api/v2/admin/catalog/items"}},
+	{"libraries", []string{"/library/sections/all", "/library/virtualfolders", "/library/virtualfolders/query", "/api/v2/libraries"}},
+	{"item_detail", []string{"/items/*", "/library/metadata/*", "/api/v2/admin/catalog/items/*"}},
+	{"users", []string{"/users", "/users/query", "/users/*", "/users/*/policy", "/api/v2/admin/users", "/api/v2/admin/users/*"}},
+	{"devices", []string{"/devices", "/devices/*", "/api/v2/admin/devices", "/api/v2/admin/devices/*"}},
+	{"tasks", []string{"/scheduledtasks", "/scheduledtasks/*", "/api/v2/admin/tasks", "/api/v2/admin/tasks/*"}},
+	{"system", []string{"/", "/identity", "/system/*", "/system/info/public", "/api/v1/health", "/api/v2/system/*", "/api/v2/admin/sessions/capabilities", "/api/v2/admin/sessions/command-capabilities", "/api/v2/admin/catalog/capabilities", "/api/v2/events/capabilities"}},
+	{"sessions", []string{"/sessions", "/status/sessions", "/api/v2/admin/sessions"}},
+}
+
+func logicalOperation(rawPath string) string {
+	p := strings.ToLower(rawPath)
+	for _, group := range operationPaths {
+		for _, pattern := range group.patterns {
+			if ok, _ := pathpattern.Match(pattern, p); ok {
+				return group.operation
+			}
+		}
+	}
+	return "other"
 }
 
 // CheckStatus converts non-2xx responses to classified errors. The body is

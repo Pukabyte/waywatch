@@ -124,7 +124,7 @@
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div class="min-w-0">
 					<p class="text-sm font-medium text-fg">Metrics endpoint</p>
-					<p class="text-xs text-muted">Off by default. When off, /metrics answers 404 and nothing is collected.</p>
+					<p class="text-xs text-muted">Off by default. When off, /metrics answers 404. Provider operation counters remain in memory until restart.</p>
 				</div>
 				<Switch
 					checked={st.enabled}

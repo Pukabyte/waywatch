@@ -22,7 +22,7 @@ import (
 var allowedLabels = []string{
 	"version", "goversion", "collector",
 	"server_id", "server_name", "provider", "state", "method", "library_kind",
-	"status", "channel_kind",
+	"status", "channel_kind", "operation", "source", "outcome", "le",
 	"integration_id", "integration_name", "kind",
 }
 

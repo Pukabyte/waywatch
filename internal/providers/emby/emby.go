@@ -87,6 +87,7 @@ func New(cfg providers.Config) (providers.Provider, error) {
 		HTTP:      cfg.HTTP,
 		BaseURL:   base + "/emby",
 		UserAgent: ua,
+		Observer:  cfg.Observer,
 		Auth: func(r *http.Request) {
 			if key != "" {
 				r.Header.Set("X-Emby-Token", key)
@@ -97,7 +98,7 @@ func New(cfg providers.Config) (providers.Provider, error) {
 		cfg:           cfg,
 		base:          base,
 		client:        client,
-		catalogClient: &httpx.Client{HTTP: catalogHTTPClient(cfg.HTTP), BaseURL: client.BaseURL, UserAgent: client.UserAgent, Auth: client.Auth},
+		catalogClient: &httpx.Client{HTTP: catalogHTTPClient(cfg.HTTP), BaseURL: client.BaseURL, UserAgent: client.UserAgent, Auth: client.Auth, Observer: cfg.Observer},
 		now:           time.Now,
 		pingInterval:  30 * time.Second,
 		speed:         map[string]speedSample{},

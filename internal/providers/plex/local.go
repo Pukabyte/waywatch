@@ -129,7 +129,11 @@ func readLocal[T any](p *Provider, ctx context.Context, name string, validate fu
 	if strings.TrimSpace(p.cfg.LocalDB) == "" {
 		return api()
 	}
-	return localdb.Try(slog.Default(), "plex "+name, func() (T, error) {
+	return localdb.Try(slog.Default(), "plex "+name, func() (result T, readErr error) {
+		started := time.Now()
+		defer func() {
+			providers.ObserveResult(p.cfg.Observer, localReadOperation(name), providers.OperationSourceLocalDB, started, readErr)
+		}()
 		var zero T
 		db, err := p.localHandle()
 		if err != nil {
@@ -150,6 +154,58 @@ func readLocal[T any](p *Provider, ctx context.Context, name string, validate fu
 		}
 		return v, nil
 	}, api)
+}
+
+// readLocalPinned is used after localLibraryItems has emitted a v2l cursor.
+// That cursor is ordered by the Plex SQLite database, so falling back to the
+// API's offset ordering could skip or duplicate inventory.  Return the local
+// failure to retain the checkpoint for a later retry instead.
+func readLocalPinned[T any](p *Provider, ctx context.Context, name string, validate func(context.Context, *sql.DB) error, read func(context.Context, *sql.DB) (T, error)) (result T, readErr error) {
+	started := time.Now()
+	defer func() {
+		providers.ObserveResult(p.cfg.Observer, localReadOperation(name), providers.OperationSourceLocalDB, started, readErr)
+	}()
+	var zero T
+	if strings.TrimSpace(p.cfg.LocalDB) == "" {
+		return zero, fmt.Errorf("%w: local cursor requires a configured local database", localdb.ErrUnavailable)
+	}
+	db, err := p.localHandle()
+	if err != nil {
+		return zero, err
+	}
+	rctx, cancel := context.WithTimeout(ctx, localReadTimeout)
+	defer cancel()
+	if err := p.localCheck(rctx, db, name, validate); err != nil {
+		p.localFailed(db)
+		return zero, err
+	}
+	v, err := read(rctx, db)
+	if err != nil {
+		if ctx.Err() == nil {
+			p.localFailed(db)
+		}
+		return zero, err
+	}
+	return v, nil
+}
+
+// localReadOperation uses a closed vocabulary; no paths, library IDs or names
+// reach metric labels.
+func localReadOperation(name string) string {
+	switch name {
+	case "library items", "library items since":
+		return "library_items"
+	case "libraries":
+		return "libraries"
+	case "recently added":
+		return "recently_added"
+	case "users":
+		return "users"
+	case "devices":
+		return "devices"
+	default:
+		return "other"
+	}
 }
 
 // ---------------------------------------------------------------- schema
@@ -454,10 +510,9 @@ func (p *Provider) localLibraries(ctx context.Context, db *sql.DB) ([]providers.
 
 // ---------------------------------------------------------------- items
 
-// LibraryItems returns one page of a library section, from the local
-// database when configured. Cursors use the API path's format so a sync can
-// move between the two (a change of source may skip or repeat items, which the
-// caller tolerates).
+// LibraryItems returns one page of a library section from the local database
+// when configured. New local cursors are source-pinned id cursors; old API
+// offset cursors remain compatible until their current phase is exhausted.
 func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
 	api := func() (providers.LibraryItemsPage, error) { return p.apiLibraryItems(ctx, req) }
 	if req.LibraryID == "" {
@@ -466,6 +521,14 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 	name, validate := "library items", validateItems
 	if !req.ChangedSince.IsZero() {
 		name, validate = "library items since", validateItemsSince
+	}
+	if isLocalLibCursor(req.Cursor) {
+		if _, err := decodeLocalLibCursor(req.Cursor, req.LibraryID, req.ChangedSince); err != nil {
+			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: "local library items", Err: err}
+		}
+		return readLocalPinned(p, ctx, name, validate, func(ctx context.Context, db *sql.DB) (providers.LibraryItemsPage, error) {
+			return p.localLibraryItems(ctx, db, req)
+		})
 	}
 	return readLocal(p, ctx, name, validate, func(ctx context.Context, db *sql.DB) (providers.LibraryItemsPage, error) {
 		return p.localLibraryItems(ctx, db, req)
@@ -491,7 +554,9 @@ func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req provid
 		sinceArgs = []any{req.ChangedSince.Unix()}
 	}
 	first := req.Cursor == ""
-	var cur libCursor
+	legacy := false
+	var cur localLibCursor
+	var legacyCur libCursor
 	if first {
 		var st int
 		if err := db.QueryRowContext(ctx, `SELECT section_type FROM library_sections WHERE id = ?`, secID).Scan(&st); err != nil {
@@ -505,20 +570,46 @@ func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req provid
 		if !ok {
 			return providers.LibraryItemsPage{Items: []providers.LibraryItem{}}, nil
 		}
-		cur.types = phases
+		cur = localLibCursor{libraryID: req.LibraryID, types: phases}
+		if !req.ChangedSince.IsZero() {
+			cur.filtered = true
+			cur.since = req.ChangedSince.Unix()
+		}
+	} else if isLocalLibCursor(req.Cursor) {
+		c, err := decodeLocalLibCursor(req.Cursor, req.LibraryID, req.ChangedSince)
+		if err != nil {
+			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: "local library items", Err: err}
+		}
+		cur = c
 	} else {
 		c, err := decodeLibCursor(req.Cursor)
 		if err != nil {
 			return providers.LibraryItemsPage{}, err
 		}
-		cur = c
+		legacy, legacyCur = true, c
+		cur = localLibCursor{libraryID: req.LibraryID, types: c.types, phase: c.phase}
+		if !req.ChangedSince.IsZero() {
+			cur.filtered = true
+			cur.since = req.ChangedSince.Unix()
+		}
 	}
 	typ := cur.types[cur.phase]
 	mt, _ := strconv.Atoi(typ)
 
+	// Fetch one extra raw row, rather than COUNTing every later page.  Keep the
+	// raw id even if mapping omits the item: the cursor must always move past
+	// the database row that was read.
+	where := ` WHERE mi.library_section_id = ? AND mi.metadata_type = ?` + del
+	args := append([]any{secID, mt}, sinceArgs...)
+	if legacy {
+		where += ` ORDER BY mi.id LIMIT ? OFFSET ?`
+		args = append(args, limit+1, legacyCur.offset)
+	} else {
+		where += ` AND mi.id > ? ORDER BY mi.id LIMIT ?`
+		args = append(args, cur.lastID, limit+1)
+	}
 	rows, err := db.QueryContext(ctx, `SELECT `+itemColumns+itemJoins+
-		` WHERE mi.library_section_id = ? AND mi.metadata_type = ?`+del+` ORDER BY mi.id LIMIT ? OFFSET ?`,
-		append(append([]any{secID, mt}, sinceArgs...), limit, cur.offset)...)
+		where, args...)
 	if err != nil {
 		return providers.LibraryItemsPage{}, err
 	}
@@ -536,6 +627,10 @@ func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req provid
 		return providers.LibraryItemsPage{}, err
 	}
 	rows.Close()
+	more := len(items) > limit
+	if more {
+		items = items[:limit]
+	}
 
 	if err := p.attachMedia(ctx, db, items); err != nil {
 		return providers.LibraryItemsPage{}, err
@@ -554,7 +649,6 @@ func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req provid
 			append([]any{secID, t}, sinceArgs...)...).Scan(&n)
 		return n, err
 	}
-	var phaseTotal int64 = -1
 	if first {
 		var total int64
 		for _, t := range cur.types {
@@ -562,28 +656,19 @@ func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req provid
 			if err != nil {
 				return providers.LibraryItemsPage{}, err
 			}
-			if t == typ {
-				phaseTotal = n
-			}
 			total += n
 		}
 		page.Total = &total
 	}
-	next := cur.offset + len(items)
-	more := false
-	if len(items) > 0 && len(items) >= limit {
-		if phaseTotal < 0 {
-			if phaseTotal, err = count(mt); err != nil {
-				return providers.LibraryItemsPage{}, err
-			}
-		}
-		more = int64(next) < phaseTotal
-	}
 	switch {
-	case more && next <= libItemsMaxOffset:
-		page.Next = libCursor{types: cur.types, phase: cur.phase, offset: next}.encode()
+	case more && legacy:
+		page.Next = libCursor{types: cur.types, phase: cur.phase, offset: legacyCur.offset + len(items)}.encode()
+	case more:
+		page.Next = localLibCursor{libraryID: req.LibraryID, types: cur.types, phase: cur.phase, lastID: items[len(items)-1].id, filtered: cur.filtered, since: cur.since}.encode()
 	case cur.phase+1 < len(cur.types):
-		page.Next = libCursor{types: cur.types, phase: cur.phase + 1}.encode()
+		// A legacy API cursor keeps its old offset only for the active phase.
+		// The next phase has no ordering debt, so safely switch to keyset paging.
+		page.Next = localLibCursor{libraryID: req.LibraryID, types: cur.types, phase: cur.phase + 1, filtered: cur.filtered, since: cur.since}.encode()
 	}
 	return page, nil
 }

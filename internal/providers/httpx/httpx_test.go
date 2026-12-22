@@ -5,10 +5,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 )
+
+type observations struct {
+	values []providers.OperationObservation
+}
+
+func (o *observations) Observe(v providers.OperationObservation) { o.values = append(o.values, v) }
 
 func client(t *testing.T, h http.HandlerFunc) *Client {
 	srv := httptest.NewServer(h)
@@ -37,6 +44,22 @@ func TestStatusClassification(t *testing.T) {
 	}
 }
 
+func TestDoObservesAttemptWithoutLeakingPathOrQuery(t *testing.T) {
+	o := &observations{}
+	c := client(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	c.Observer = o
+	if err := c.Do(context.Background(), http.MethodGet, "/Items/opaque-id", map[string][]string{"token": {"secret"}}, nil, nil); err == nil {
+		t.Fatal("expected error")
+	}
+	if len(o.values) != 1 {
+		t.Fatalf("observations=%+v", o.values)
+	}
+	v := o.values[0]
+	if v.Success || v.Source != providers.OperationSourceAPI || v.Operation != "item_detail" || v.Duration < 0 || v.Duration > time.Second {
+		t.Fatalf("observation=%+v", v)
+	}
+}
+
 func TestDecodeAndAuth(t *testing.T) {
 	c := client(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("X-Test") != "1" {
@@ -61,5 +84,24 @@ func TestHTMLResponseHint(t *testing.T) {
 	pe, ok := err.(*providers.Error)
 	if !ok || pe.Kind != providers.ErrProtocol || pe.Hint == "" {
 		t.Fatalf("%v", err)
+	}
+}
+
+func TestLogicalOperationsUseStaticShapes(t *testing.T) {
+	for path, want := range map[string]string{
+		"/status/sessions/history/all":                     "history",
+		"/Sessions/opaque-session/Message":                 "playback_control",
+		"/Sessions/opaque/Playing/Stop":                    "playback_control",
+		"/status/sessions/terminate":                       "playback_control",
+		"/library/sections/all":                            "libraries",
+		"/library/sections/10/all":                         "library_items",
+		"/Users/session-report-secret/Policy":              "users",
+		"/api/v2/admin/playback-history":                   "history",
+		"/api/v2/admin/catalog/items/artist-report-secret": "item_detail",
+		"/unknown/user-session-secret":                     "other",
+	} {
+		if got := logicalOperation(path); got != want {
+			t.Errorf("logicalOperation(%q)=%q,want %q", path, got, want)
+		}
 	}
 }

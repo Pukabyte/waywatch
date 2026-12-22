@@ -66,6 +66,25 @@ func TestWriterRejectsMisuse(t *testing.T) {
 	}
 }
 
+func TestHistogramWritesStrictPrometheusSeries(t *testing.T) {
+	e := NewExposition()
+	e.Family("x_seconds", "histogram", "Histogram").AddHistogram(.13, 3, []float64{.05, .1}, []uint64{1, 2}, "source", "api")
+	var b strings.Builder
+	if _, err := e.WriteTo(&b); err != nil {
+		t.Fatal(err)
+	}
+	samples, families, err := Parse(strings.NewReader(b.String()), true, 0)
+	if err != nil {
+		t.Fatalf("strict parse: %v\n%s", err, b.String())
+	}
+	if families["x_seconds"].Type != "histogram" || len(samples) != 5 {
+		t.Fatalf("families=%v samples=%v", families, samples)
+	}
+	if samples[2].Name != "x_seconds_bucket" || samples[2].Label("le") != "+Inf" || samples[2].Value != 3 {
+		t.Fatalf("infinite bucket=%+v", samples[2])
+	}
+}
+
 func TestStrictParserRejectsMalformedExpositions(t *testing.T) {
 	bad := map[string]string{
 		"no metadata":     "x 1\n",

@@ -169,6 +169,16 @@ func validateLocalCatalog(ctx context.Context, db *sql.DB) error {
 }
 
 func (p *Provider) localCatalogItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
+	started := time.Now()
+	var resultErr error
+	defer func() {
+		providers.ObserveResult(p.cfg.Observer, "library_items", providers.OperationSourceLocalDB, started, resultErr)
+	}()
+	page, resultErr := p.localCatalogItemsObserved(ctx, req)
+	return page, resultErr
+}
+
+func (p *Provider) localCatalogItemsObserved(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
 	if req.LibraryID == "" {
 		return providers.LibraryItemsPage{}, providers.Unsupported("local library.db catalog (all libraries)")
 	}

@@ -83,12 +83,13 @@ func New(cfg providers.Config) (providers.Provider, error) {
 			HTTP:      cfg.HTTP,
 			BaseURL:   base,
 			UserAgent: ua,
+			Observer:  cfg.Observer,
 			Auth: func(r *http.Request) {
 				ident(r)
 				r.Header.Set("X-Plex-Token", token)
 			},
 		},
-		pub:      &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua, Auth: ident},
+		pub:      &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua, Auth: ident, Observer: cfg.Observer},
 		now:      time.Now,
 		srcCache: map[string]sourceEntry{},
 	}

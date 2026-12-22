@@ -21,7 +21,7 @@ curl -X PATCH https://waywatch.example/api/v1/settings/metrics \
 
 | State | `GET /metrics` answers |
 |---|---|
-| Disabled (default) | `404`. Nothing is collected. |
+| Disabled (default) | `404`. No exposition is served; lightweight in-memory provider counters still accumulate. |
 | Enabled, no credentials | `401` with `WWW-Authenticate: Bearer realm="waywatch"` |
 | Enabled, token without `metrics.view` | `403` |
 | Enabled, token with `metrics.view` | `200`, the exposition |
@@ -247,3 +247,34 @@ waywatch_integration_status{status="error"} == 1 or waywatch_integration_up == 0
 - **A lifetime notification delivery counter.** The delivery log is pruned
   (30 days, at most 10,000 rows), so only a 24-hour window can be reported
   exactly.
+
+## Provider operation attribution
+
+| Metric | Type | Labels | Meaning |
+|---|---|---|---|
+| `waywatch_provider_operations_total` | counter | server labels, `operation`, `source`, `outcome` | Completed observed operations since process start; source `api` or `local_db`, outcome `success` or `error`. |
+| `waywatch_provider_operation_duration_seconds` | histogram | server labels, `operation`, `source`, `outcome`, bucket `le` | End-to-end duration of those operations, with cumulative `_bucket`, `_sum` and `_count` samples. |
+
+API observations cover configured provider `httpx.Client` attempts, including
+separate page requests and retries. They exclude websocket frames, discovery
+before a server is configured, direct HTTP outside that helper and individual
+SQL statements. HTTP redirects within one client call are not separate observed
+operations. A failed local read and its API fallback count separately.
+
+`local_db` measures adapter-level reads, including schema validation and any
+nested API enrichment the local reader requires. It is not database CPU time.
+API duration can therefore overlap a local operation; do not sum durations to
+estimate total wall time. Counters are process-local and reset on restart;
+provider replacement/deletion can also end a series.
+
+Operations are fixed logical endpoint classes. Labels never include raw URLs,
+queries, file paths, item/user/device identifiers, tokens or database connection
+strings. Existing metrics authentication and endpoint settings are unchanged.
+
+Current local coverage is Plex's instrumented libraries, inventory, recently
+added, users and devices, plus Emby/Silo catalog-page attempts. Native Emby
+Playback Reporting queries and Silo's other local readers are not individually
+counted. Calls sharing an endpoint (for example catalog listing versus a
+recently-added query) share its logical route class; query parameters do not
+become labels. This is attribution for the instrumented boundaries, not a
+complete count of every packet or database query.
