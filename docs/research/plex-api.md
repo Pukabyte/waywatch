@@ -424,7 +424,13 @@ Notes:
   registered under the name `icu_root` solely so that indexes declaring it can
   be opened.
 - IDs match the API: ratingKey = `metadata_items.id`, section key =
-  `library_sections.id`, so paging cursors are interchangeable.
+  `library_sections.id`. New local inventory cursors are source-pinned `v2l`
+  cursors containing the library, phase, last SQLite id and incremental-filter
+  bound. They use `id > last_id` with `LIMIT + 1`, so deletions do not create
+  OFFSET holes and a local checkpoint never falls back to API ordering. Legacy
+  `v1` API cursors remain compatible only through their current local phase;
+  they may retain the old API/local ordering caveat before changing to `v2l` at
+  a phase boundary.
 - Not read locally: **history import** (`metadata_item_views` has no item id,
   only a `guid`, and the API's `historyKey` format cannot be reproduced, so
   dedupe keys would differ), **bitrate** (unit in `media_items.bitrate`
@@ -462,7 +468,16 @@ Evidence (community and live probes; Plex publishes no reference for it):
 Local (library.db): `metadata_items.updated_at`, read as unix seconds or
 `YYYY-MM-DD HH:MM:SS` text, compared at second precision, inclusive. A row with a
 null or unreadable `updated_at` is returned. A database without the column falls
-back to the API. Offset paging and the cursor are unchanged (`ORDER BY mi.id`).
+back to the API before a local cursor has been issued. The local cursor records
+whether this filter was supplied (including the Unix epoch), so it cannot resume
+an unfiltered scan as an incremental one.
+
+Read-only bounded benchmark, 2026-12-22: on one personal Plex database's TV
+episode phase (836,669 rows), selecting the same 100 IDs at offset 627,501 had
+median 422.16 ms with `OFFSET` and 0.086 ms with `id > last_id` across three
+alternating trials. This measures only the indexed base selection (not media
+hydration, counts, writes or a full catalog scan); it is evidence for avoiding
+deep offsets, not an end-to-end speedup claim.
 
 Not verified here: no run against a live server from this repository; whether the
 server accepts `>>` percent-encoded in the name (Go sends `updatedAt%3E%3E`).
