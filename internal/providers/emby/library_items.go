@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/providers/localdb"
 )
 
 // Per-item library listing (providers.LibraryItemLister).
@@ -46,7 +47,7 @@ var embyListTypes = map[string]string{
 }
 
 const (
-	embyItemFields = "DateCreated,Genres,MediaSources,MediaStreams,People,ProviderIds"
+	embyItemFields = "DateCreated,ProductionYear,Genres,MediaSources,MediaStreams,People,ProviderIds"
 	embyMaxPage    = 200
 	embyMaxActors  = 20
 	// A page can be expensive when MediaSources and MediaStreams are included.
@@ -152,6 +153,27 @@ func decodeEmbyCursor(s string) (embyCursor, error) {
 
 // LibraryItems implements providers.LibraryItemLister.
 func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
+	// A v=2 cursor is explicitly local. Never change an interrupted API pass
+	// to a different ordering source: it could make a removal scan incomplete.
+	if isLocalCatalogCursor(req.Cursor) {
+		return p.localCatalogItems(ctx, req)
+	}
+	if req.Cursor == "" && strings.TrimSpace(p.cfg.LocalDB) != "" {
+		page, err := p.localCatalogItems(ctx, req)
+		if err == nil {
+			return page, nil
+		}
+		// The first page has not committed a cursor yet, so API fallback is safe.
+		if errors.Is(err, localdb.ErrUnavailable) {
+			p.logger().Warn("local catalog unavailable; using Emby API", "err", err)
+		} else {
+			return providers.LibraryItemsPage{}, err
+		}
+	}
+	return p.apiLibraryItems(ctx, req)
+}
+
+func (p *Provider) apiLibraryItems(ctx context.Context, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {
 	const op = "GET /Items"
 	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
 		var cancel context.CancelFunc

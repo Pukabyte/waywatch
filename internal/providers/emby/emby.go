@@ -45,6 +45,9 @@ type Provider struct {
 	pingInterval time.Duration
 
 	local localSource
+	// catalog is a separate read-only handle for Emby's library.db. Playback
+	// Reporting lives beside it and continues to use local.
+	catalog localSource
 
 	speedMu sync.Mutex
 	speed   map[string]speedSample

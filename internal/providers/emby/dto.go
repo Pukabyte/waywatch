@@ -198,10 +198,11 @@ type virtualFolderQuery struct {
 }
 
 type virtualFolder struct {
-	Name           string `json:"Name"`
-	CollectionType string `json:"CollectionType"`
-	ItemID         string `json:"ItemId"`
-	ID             string `json:"Id"`
+	Name           string   `json:"Name"`
+	CollectionType string   `json:"CollectionType"`
+	ItemID         string   `json:"ItemId"`
+	ID             string   `json:"Id"`
+	Locations      []string `json:"Locations"`
 }
 
 type itemQuery struct {
