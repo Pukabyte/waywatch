@@ -200,7 +200,7 @@ func (s *Service) savePage(ctx context.Context, serverID int64, st *SyncState, l
 			return err
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE library_sync SET items_seen=items_seen+?, items_total=CASE WHEN ? IS NULL THEN items_total
-			ELSE COALESCE(items_total,0)+? END, last_attempt_at=? WHERE server_id=?`, seen, delta, delta, now, serverID)
+			ELSE COALESCE(items_total,0)+? END, last_attempt_at=?, last_error='' WHERE server_id=?`, seen, delta, delta, now, serverID)
 		return err
 	})
 }
@@ -463,8 +463,11 @@ func (s *Service) saveIncrementalPage(ctx context.Context, serverID int64, st *S
 		if _, err := upsertItems(ctx, tx, serverID, st.Generation, lib, items, now, st.BaselineAt != nil); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE library_sync_incremental SET cursor=?, done=? WHERE server_id=? AND library_remote_id=?`,
-			next, done, serverID, lib.ID)
+		if _, err := tx.ExecContext(ctx, `UPDATE library_sync_incremental SET cursor=?, done=? WHERE server_id=? AND library_remote_id=?`,
+			next, done, serverID, lib.ID); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE library_sync SET last_error='' WHERE server_id=?`, serverID)
 		return err
 	})
 }

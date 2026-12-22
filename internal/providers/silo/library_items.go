@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
@@ -105,6 +106,7 @@ func (p *Provider) apiLibraryItems(ctx context.Context, req providers.LibraryIte
 	}
 	people := false
 	siloCursor := ""
+	legacyCursor := false
 	if req.Cursor == "" {
 		var caps catalogCapabilities
 		if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/catalog/capabilities", nil, nil, &caps); err == nil {
@@ -112,20 +114,50 @@ func (p *Provider) apiLibraryItems(ctx context.Context, req providers.LibraryIte
 		}
 	} else {
 		v, err := url.ParseQuery(req.Cursor)
-		if err != nil || v.Get("v") != "1" || (v.Get("p") != "0" && v.Get("p") != "1") || len(v.Get("c")) > 8192 {
+		if err != nil || (v.Get("p") != "0" && v.Get("p") != "1") || len(v.Get("c")) > 8192 {
+			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("unrecognized cursor")}
+		}
+		switch v.Get("v") {
+		case "1":
+			// Version 1 did not retain the page size. Prefer the current
+			// effective limit so old cursors produced with a non-default
+			// limit still work. If Silo rejects it below, retry its historic
+			// default of 100 once and write a v2 cursor for the next page.
+			legacyCursor = true
+		case "2":
+			storedLimit, parseErr := strconv.Atoi(v.Get("n"))
+			if parseErr != nil || storedLimit < 1 || storedLimit > pageLimit {
+				return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("unrecognized cursor")}
+			}
+			limit = storedLimit
+		default:
 			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("unrecognized cursor")}
 		}
 		people, siloCursor = v.Get("p") == "1", v.Get("c")
 	}
-	q := pageQuery(limit, siloCursor)
-	if req.LibraryID != "" {
-		q.Set("library_id", req.LibraryID)
-	}
-	if people {
-		q.Set("include_people", "true")
-	}
 	var col catalogFullCollection
-	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/catalog/items", q, nil, &col); err != nil {
+	fetch := func() error {
+		q := pageQuery(limit, siloCursor)
+		if req.LibraryID != "" {
+			q.Set("library_id", req.LibraryID)
+		}
+		if people {
+			q.Set("include_people", "true")
+		}
+		col = catalogFullCollection{}
+		return p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/catalog/items", q, nil, &col)
+	}
+	if err := fetch(); err != nil && legacyCursor && limit != 100 && statusOf(err) == http.StatusBadRequest {
+		// Silo signs the cursor against the complete query, including limit.
+		// An old v1 cursor lacks that value; 100 was Waywatch's historical
+		// library page default. Restrict this retry to a legacy cursor and 400
+		// so normal API errors retain their original behavior.
+		limit = 100
+		err = fetch()
+		if err != nil {
+			return providers.LibraryItemsPage{}, forbidden(err, monitorNeed)
+		}
+	} else if err != nil {
 		return providers.LibraryItemsPage{}, forbidden(err, monitorNeed)
 	}
 	page := providers.LibraryItemsPage{Items: make([]providers.LibraryItem, 0, len(col.Items))}
@@ -139,7 +171,9 @@ func (p *Provider) apiLibraryItems(ctx context.Context, req providers.LibraryIte
 		if people {
 			pf = "1"
 		}
-		page.Next = url.Values{"v": {"1"}, "p": {pf}, "c": {col.Page.NextCursor}}.Encode()
+		// Retain the effective limit: Silo's opaque cursor is bound to it, and
+		// library syncs may change their requested page size between pages.
+		page.Next = url.Values{"v": {"2"}, "p": {pf}, "n": {strconv.Itoa(limit)}, "c": {col.Page.NextCursor}}.Encode()
 	}
 	return page, nil
 }

@@ -42,6 +42,10 @@ func TestLibraryItemsFromCatalog(t *testing.T) {
 	if req.URL.Query().Get("include_people") != "true" || req.URL.Query().Has("library_id") {
 		t.Fatalf("query %s", req.URL.RawQuery)
 	}
+	cursor, err := url.ParseQuery(page.Next)
+	if err != nil || cursor.Get("v") != "2" || cursor.Get("n") != "50" || cursor.Get("p") != "1" || cursor.Get("c") != "eyJvZmZzZXQiOjN9" {
+		t.Fatalf("next cursor %q", page.Next)
+	}
 
 	// The next page passes Silo's cursor through and keeps include_people.
 	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{LibraryID: "2", Cursor: page.Next, Limit: 50}); err != nil {
@@ -53,6 +57,95 @@ func TestLibraryItemsFromCatalog(t *testing.T) {
 	}
 	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: url.Values{"v": {"2"}}.Encode()}); providers.KindOf(err) != providers.ErrProtocol {
 		t.Fatalf("bad cursor: %v", err)
+	}
+}
+
+func TestLibraryItemsCursorKeepsBoundLimit(t *testing.T) {
+	f, srv := newFakeSilo(t)
+	var limits []string
+	f.routes["/api/v2/admin/catalog/items"] = func(w http.ResponseWriter, r *http.Request) {
+		limit, cursor := r.URL.Query().Get("limit"), r.URL.Query().Get("cursor")
+		limits = append(limits, limit)
+		// The real Silo cursor is signed against the request limit. This fake
+		// rejects a mismatched retry exactly as the live server does.
+		if cursor == "cursor-100" && limit != "100" || cursor == "cursor-200" && limit != "200" {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"type":"invalid_cursor","status":400}`))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items":[],"page":{"has_more":true,"next_cursor":"next-cursor"}}`))
+	}
+	p := newTestProvider(t, srv, testKey)
+
+	// A v2 cursor ignores the caller's new incremental page size.
+	v2 := url.Values{"v": {"2"}, "p": {"0"}, "n": {"100"}, "c": {"cursor-100"}}.Encode()
+	page, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: v2, Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.last("/api/v2/admin/catalog/items").URL.Query().Get("limit"); got != "100" {
+		t.Fatalf("v2 resumed with limit %q, want 100", got)
+	}
+	next, err := url.ParseQuery(page.Next)
+	if err != nil || next.Get("v") != "2" || next.Get("n") != "100" {
+		t.Fatalf("v2 next cursor %q", page.Next)
+	}
+
+	// A legacy cursor tries the current capped limit first, preserving a valid
+	// old 200-page cursor.
+	legacy200 := url.Values{"v": {"1"}, "p": {"0"}, "c": {"cursor-200"}}.Encode()
+	page, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: legacy200, Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.last("/api/v2/admin/catalog/items").URL.Query().Get("limit"); got != "200" {
+		t.Fatalf("legacy 200 resumed with limit %q, want 200", got)
+	}
+	next, err = url.ParseQuery(page.Next)
+	if err != nil || next.Get("v") != "2" || next.Get("n") != "200" {
+		t.Fatalf("legacy 200 next cursor %q", page.Next)
+	}
+
+	// Old sync cursors normally used 100. A changed requested limit gives one
+	// safe 400 retry at that historic value, then upgrades to v2.
+	legacy100 := url.Values{"v": {"1"}, "p": {"0"}, "c": {"cursor-100"}}.Encode()
+	page, err = p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: legacy100, Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(limits) < 4 || limits[len(limits)-2] != "200" || limits[len(limits)-1] != "100" {
+		t.Fatalf("legacy 100 retry limits %v, want ... 200, 100", limits)
+	}
+	next, err = url.ParseQuery(page.Next)
+	if err != nil || next.Get("v") != "2" || next.Get("n") != "100" {
+		t.Fatalf("legacy 100 next cursor %q", page.Next)
+	}
+}
+
+func TestLibraryItemsLegacyCursorRetryIsBounded(t *testing.T) {
+	f, srv := newFakeSilo(t)
+	var limits []string
+	f.routes["/api/v2/admin/catalog/items"] = func(w http.ResponseWriter, r *http.Request) {
+		limits = append(limits, r.URL.Query().Get("limit"))
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"type":"invalid_cursor","status":400}`))
+	}
+	p := newTestProvider(t, srv, testKey)
+
+	legacy := url.Values{"v": {"1"}, "p": {"0"}, "c": {"old-cursor"}}.Encode()
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: legacy, Limit: 500}); statusOf(err) != http.StatusBadRequest {
+		t.Fatalf("legacy retry error = %v, want HTTP 400", err)
+	}
+	if !slices.Equal(limits, []string{"200", "100"}) {
+		t.Fatalf("legacy retry limits %v, want [200 100]", limits)
+	}
+
+	invalid := url.Values{"v": {"2"}, "p": {"0"}, "n": {"201"}, "c": {"old-cursor"}}.Encode()
+	if _, err := p.LibraryItems(context.Background(), providers.LibraryItemsRequest{Cursor: invalid}); providers.KindOf(err) != providers.ErrProtocol {
+		t.Fatalf("invalid v2 limit error = %v, want protocol", err)
 	}
 }
 
