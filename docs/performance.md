@@ -678,6 +678,18 @@ every tag in the library instead, and with a million tagged items neither
 finished in 15 to 20 s. They now take 0.24 s, and all the queries for the page of a
 person with 16,600 plays about 0.5 s.
 
+Every read endpoint was then timed on that data for 0.1.0-beta.22. That found
+three more, fixed with migrations 0027 and 0028:
+
+| Work | Before | After |
+|---|---:|---:|
+| Requests page, 200 requests (without the request manager) | 23.6 s | 0.25 s |
+| Devices page | over 6 s | 0.03 s |
+| Deleting 500 removed items (250,000 change events) | over 25 s | 0.13 s |
+
+The other pages answer in at most 1.3 s. The cold content export lists every
+matching item, so with 964,000 of them it takes 30 s or more.
+
 The cost, on the same data (one run, database `synchronous=NORMAL`):
 
 | | Before | After |

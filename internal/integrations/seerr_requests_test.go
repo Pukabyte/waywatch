@@ -29,6 +29,10 @@ func TestSeerrRequests(t *testing.T) {
 		lookups.Add(1)
 		jsonHandler(fixture(t, "seerr_movie_603.json"))(w, r)
 	})
+	mux.HandleFunc("GET /api/v1/movie/424242", func(w http.ResponseWriter, _ *http.Request) {
+		lookups.Add(1)
+		w.WriteHeader(http.StatusNotFound)
+	})
 	mux.HandleFunc("GET /api/v1/tv/1399", func(w http.ResponseWriter, r *http.Request) {
 		lookups.Add(1)
 		jsonHandler(fixture(t, "seerr_tv_1399.json"))(w, r)
@@ -45,6 +49,10 @@ func TestSeerrRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if lookups.Load() != 0 {
+		t.Fatalf("listing looked up %d titles", lookups.Load())
+	}
+	feed.FillTitles(context.Background(), reqs)
 	// The request without media is skipped: nothing to match on.
 	if len(reqs) != 3 {
 		t.Fatalf("got %d requests: %+v", len(reqs), reqs)
@@ -72,11 +80,9 @@ func TestSeerrRequests(t *testing.T) {
 		t.Fatalf("pending: %+v", pending)
 	}
 
-	// Titles are cached: a second call looks up only what failed before.
+	// Titles are cached: a second call looks up nothing.
 	before := lookups.Load()
-	if _, err := feed.Requests(context.Background(), 0); err != nil {
-		t.Fatal(err)
-	}
+	feed.FillTitles(context.Background(), reqs)
 	if lookups.Load() != before {
 		t.Fatalf("title lookups repeated: %d -> %d", before, lookups.Load())
 	}

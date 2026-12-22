@@ -12,6 +12,8 @@ package requests
 import (
 	"context"
 	"database/sql"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -36,6 +38,9 @@ const (
 // DefaultUnwatchedDays is the default age after which an available, unwatched
 // request is reported as overdue.
 const DefaultUnwatchedDays = 14
+
+// seerrTimeout bounds listing the requests, and looking up their titles.
+const seerrTimeout = 45 * time.Second
 
 // BadRequestError reports an invalid query value.
 type BadRequestError struct{ Msg string }
@@ -199,7 +204,7 @@ func (s *Service) List(ctx context.Context, q Query) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	m, err := s.loadMatcher(ctx, q.Scope)
+	m, err := s.newMatcher(ctx, q.Scope)
 	if err != nil {
 		return nil, err
 	}
@@ -208,11 +213,14 @@ func (s *Service) List(ctx context.Context, q Query) (*Result, error) {
 			continue
 		}
 		src := Source{ID: it.ID, Name: it.Name}
-		reqs, err := s.fetch(ctx, it.ID, q.Limit)
+		feed, reqs, err := s.fetch(ctx, it.ID, q.Limit)
 		if err != nil {
 			src.Error = integrations.Message(err)
 			res.Sources = append(res.Sources, src)
 			continue
+		}
+		if err := m.load(ctx, feed, reqs); err != nil {
+			return nil, err
 		}
 		src.OK, src.Count = true, len(reqs)
 		res.Sources = append(res.Sources, src)
@@ -261,23 +269,25 @@ func (s *Service) List(ctx context.Context, q Query) (*Result, error) {
 	return res, nil
 }
 
-func (s *Service) fetch(ctx context.Context, id int64, limit int) ([]integrations.SeerrRequest, error) {
+// fetch returns the recent requests, without titles. The slice is the
+// caller's own.
+func (s *Service) fetch(ctx context.Context, id int64, limit int) (integrations.RequestFeed, []integrations.SeerrRequest, error) {
+	_, feed, err := s.mgr.RequestFeed(ctx, id)
+	if err != nil {
+		return nil, nil, err
+	}
 	key := cacheKey{id, limit}
 	s.mu.Lock()
 	if c, ok := s.cache[key]; ok && s.now().Sub(c.at) < s.ttl {
 		s.mu.Unlock()
-		return c.reqs, nil
+		return feed, slices.Clone(c.reqs), nil
 	}
 	s.mu.Unlock()
-	_, feed, err := s.mgr.RequestFeed(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	cctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, seerrTimeout)
 	defer cancel()
 	reqs, err := feed.Requests(cctx, limit)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	s.mu.Lock()
 	if len(s.cache) > 50 {
@@ -285,7 +295,7 @@ func (s *Service) fetch(ctx context.Context, id int64, limit int) ([]integration
 	}
 	s.cache[key] = cacheVal{at: s.now(), reqs: reqs}
 	s.mu.Unlock()
-	return reqs, nil
+	return feed, slices.Clone(reqs), nil
 }
 
 func bad(msg string) error { return &BadRequestError{Msg: msg} }
@@ -294,16 +304,13 @@ func bad(msg string) error { return &BadRequestError{Msg: msg} }
 
 type libItem struct {
 	Item
-	id       int64
-	parentID string
-	norm     string
-	yr       int64 // 0 = unknown
+	yr int64 // 0 = unknown
 }
 
 type matcher struct {
 	db    *database.DB
 	scope []int64
-	// byID holds present movies and series by external id.
+	// The requested movies and series, by external id and by title.
 	tmdb, tvdb, imdb map[string][]*libItem // key: type+":"+id
 	titles           map[string][]*libItem // key: type+":"+normalized title
 	users            map[string][]User     // lower-cased name -> users
@@ -323,53 +330,11 @@ func scopeCond(col string, scope []int64) (string, []any) {
 	return col + " IN (" + strings.TrimSuffix(strings.Repeat("?,", len(scope)), ",") + ")", args
 }
 
-// loadMatcher reads present movies and series (ids and titles only) and the
-// media users once, so each request is matched in memory.
-func (s *Service) loadMatcher(ctx context.Context, scope []int64) (*matcher, error) {
+// newMatcher returns a matcher that knows the media users; load adds the
+// library items.
+func (s *Service) newMatcher(ctx context.Context, scope []int64) (*matcher, error) {
 	m := &matcher{db: s.db, scope: scope, tmdb: map[string][]*libItem{}, tvdb: map[string][]*libItem{}, imdb: map[string][]*libItem{},
 		titles: map[string][]*libItem{}, users: map[string][]User{}}
-	w, args := scopeCond("server_id", scope)
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, server_id, remote_id, item_type, title, year, added_at, first_seen_at, tmdb_id, tvdb_id, imdb_id
-		FROM library_items WHERE removed_at IS NULL AND item_type IN ('movie','series') AND `+w, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var it libItem
-		var year, added sql.NullInt64
-		var first int64
-		var tmdb, tvdb, imdb string
-		if err := rows.Scan(&it.id, &it.ServerID, &it.RemoteID, &it.Type, &it.Title, &year, &added, &first, &tmdb, &tvdb, &imdb); err != nil {
-			return nil, err
-		}
-		if year.Valid {
-			y := year.Int64
-			it.Year, it.yr = &y, y
-		}
-		at := first
-		if added.Valid && added.Int64 > 0 {
-			at = added.Int64
-		}
-		it.AddedAt = &at
-		it.parentID = it.RemoteID
-		it.norm = normTitle(it.Title)
-		if tmdb != "" {
-			m.tmdb[it.Type+":"+tmdb] = append(m.tmdb[it.Type+":"+tmdb], &it)
-		}
-		if tvdb != "" {
-			m.tvdb[it.Type+":"+tvdb] = append(m.tvdb[it.Type+":"+tvdb], &it)
-		}
-		if imdb != "" {
-			m.imdb[it.Type+":"+strings.ToLower(imdb)] = append(m.imdb[it.Type+":"+strings.ToLower(imdb)], &it)
-		}
-		if it.norm != "" {
-			m.titles[it.Type+":"+it.norm] = append(m.titles[it.Type+":"+it.norm], &it)
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	uw, uargs := scopeCond("server_id", scope)
 	urows, err := s.db.R.QueryContext(ctx, `SELECT id, server_id, name, person_id FROM media_users WHERE `+uw, uargs...)
 	if err != nil {
@@ -394,6 +359,172 @@ func (s *Service) loadMatcher(ctx context.Context, scope []int64) (*matcher, err
 	return m, urows.Err()
 }
 
+// load finds the library items of one integration's requests and fills in the
+// requests' titles. A library can hold hundreds of thousands of movies and
+// series, so only the requested ones are read: by id first, and by title for
+// the requests left over. Seerr is asked only for the titles of those.
+func (m *matcher) load(ctx context.Context, feed integrations.RequestFeed, reqs []integrations.SeerrRequest) error {
+	// A matcher holds one integration's items at a time.
+	clear(m.tmdb)
+	clear(m.tvdb)
+	clear(m.imdb)
+	clear(m.titles)
+	tmdb, tvdb, imdb := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for _, r := range reqs {
+		tmdb[strconv.FormatInt(r.TMDbID, 10)] = true
+		if r.TVDbID != 0 {
+			tvdb[strconv.FormatInt(r.TVDbID, 10)] = true
+		}
+		if r.IMDbID != "" {
+			imdb[strings.ToLower(r.IMDbID)] = true
+		}
+	}
+	for _, by := range []struct {
+		col  string
+		want map[string]bool
+		into map[string][]*libItem
+	}{{"tmdb_id", tmdb, m.tmdb}, {"tvdb_id", tvdb, m.tvdb}, {"imdb_id", imdb, m.imdb}} {
+		if err := m.items(ctx, byIDCond(by.col), by.want, func(it *libItem, ids [3]string) {
+			id := map[string]string{"tmdb_id": ids[0], "tvdb_id": ids[1], "imdb_id": strings.ToLower(ids[2])}[by.col]
+			by.into[it.Type+":"+id] = append(by.into[it.Type+":"+id], it)
+		}); err != nil {
+			return err
+		}
+	}
+
+	var left []int
+	var untitled []integrations.SeerrRequest
+	for i := range reqs {
+		r := &reqs[i]
+		if items, _ := m.find(*r); len(items) > 0 && items[0].Title != "" {
+			r.Title, r.Year = items[0].Title, int(items[0].yr)
+			continue
+		}
+		left = append(left, i)
+		untitled = append(untitled, *r)
+	}
+	if len(left) == 0 {
+		return nil
+	}
+	cctx, cancel := context.WithTimeout(ctx, seerrTimeout)
+	defer cancel()
+	feed.FillTitles(cctx, untitled)
+	titles := map[string]bool{}
+	for i, at := range left {
+		reqs[at] = untitled[i]
+		if items, _ := m.find(reqs[at]); len(items) == 0 {
+			if n := normTitle(reqs[at].Title); n != "" {
+				titles[libType(reqs[at])+":"+n] = true
+			}
+		}
+	}
+	if len(titles) == 0 {
+		return nil
+	}
+	return m.loadTitles(ctx, titles)
+}
+
+// titleScan reads the titles of present movies and series from an index
+// alone. INDEXED BY, because reading the items themselves takes many seconds.
+const titleScan = `SELECT id, item_type, title FROM library_items INDEXED BY library_items_requestable
+	WHERE removed_at IS NULL AND item_type IN ('movie','series') AND `
+
+// loadTitles reads the items with one of the given titles (type and
+// normalized title).
+func (m *matcher) loadTitles(ctx context.Context, want map[string]bool) error {
+	if m.scope != nil && len(m.scope) == 0 {
+		return nil // no server to look in
+	}
+	w, args := scopeCond("server_id", m.scope)
+	rows, err := m.db.R.QueryContext(ctx, titleScan+w, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	ids := map[string]bool{}
+	for rows.Next() {
+		var id int64
+		var typ, title string
+		if err := rows.Scan(&id, &typ, &title); err != nil {
+			return err
+		}
+		if want[typ+":"+normTitle(title)] {
+			ids[strconv.FormatInt(id, 10)] = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
+	return m.items(ctx, " WHERE id IN (", ids, func(it *libItem, _ [3]string) {
+		k := it.Type + ":" + normTitle(it.Title)
+		m.titles[k] = append(m.titles[k], it)
+	})
+}
+
+// byIDCond selects items by an external id column, through its index.
+func byIDCond(col string) string {
+	return " INDEXED BY library_items_" + strings.TrimSuffix(col, "_id") + " WHERE " + col + "<>'' AND " + col + " IN ("
+}
+
+// items calls add with every present movie and series in scope that matches
+// one of the values; cond ends with an open IN list. ids are the TMDb, TVDb
+// and IMDb ids.
+func (m *matcher) items(ctx context.Context, cond string, values map[string]bool, add func(it *libItem, ids [3]string)) error {
+	if m.scope != nil && len(m.scope) == 0 {
+		return nil // no server to look in
+	}
+	for vals := range slices.Chunk(slices.Sorted(maps.Keys(values)), 500) {
+		if err := m.itemChunk(ctx, cond, vals, add); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m *matcher) itemChunk(ctx context.Context, cond string, vals []string, add func(it *libItem, ids [3]string)) error {
+	w, wargs := scopeCond("server_id", m.scope)
+	args := make([]any, 0, len(vals)+len(wargs))
+	for _, v := range vals {
+		args = append(args, v)
+	}
+	rows, err := m.db.R.QueryContext(ctx, `SELECT server_id, remote_id, item_type, title, year, added_at, first_seen_at, tmdb_id, tvdb_id, imdb_id
+		FROM library_items`+cond+strings.TrimSuffix(strings.Repeat("?,", len(vals)), ",")+`)
+		AND removed_at IS NULL AND item_type IN ('movie','series') AND `+w+` ORDER BY id`, append(args, wargs...)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it libItem
+		var year, added sql.NullInt64
+		var first int64
+		var ids [3]string
+		if err := rows.Scan(&it.ServerID, &it.RemoteID, &it.Type, &it.Title, &year, &added, &first, &ids[0], &ids[1], &ids[2]); err != nil {
+			return err
+		}
+		if year.Valid {
+			y := year.Int64
+			it.Year, it.yr = &y, y
+		}
+		at := first
+		if added.Valid && added.Int64 > 0 {
+			at = added.Int64
+		}
+		it.AddedAt = &at
+		add(&it, ids)
+	}
+	return rows.Err()
+}
+
+// libType is the library's item type for a request.
+func libType(r integrations.SeerrRequest) string {
+	if r.Type == "tv" {
+		return "series"
+	}
+	return "movie"
+}
+
 func normTitle(s string) string {
 	var b strings.Builder
 	for _, r := range fold.Replace(strings.ToLower(s)) {
@@ -406,10 +537,7 @@ func normTitle(s string) string {
 
 // find returns the matched items and how they matched.
 func (m *matcher) find(r integrations.SeerrRequest) ([]*libItem, string) {
-	typ := "movie"
-	if r.Type == "tv" {
-		typ = "series"
-	}
+	typ := libType(r)
 	if items := m.tmdb[typ+":"+strconv.FormatInt(r.TMDbID, 10)]; len(items) > 0 {
 		return items, MatchTMDb
 	}

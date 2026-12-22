@@ -171,11 +171,12 @@ The page needs `integrations.view`, `libraries.view` and `history.view`. It
 only reads: Waywatch never approves, declines or deletes a request.
 
 **What is read.** `GET /api/v1/request` (newest first, `take`/`skip` pages of
-50, up to 200 requests per call, cached for a minute), and for each distinct
-title `GET /api/v1/movie/{tmdbId}` or `/tv/{tmdbId}` for its name and year
-(`title`/`releaseDate`, `name`/`firstAirDate`), because the request list
-carries no title. Lookups are cached in memory, at most 100 per call. A request
-whose lookup failed is shown as "TMDb 123" and can then only match by id.
+50, up to 200 requests per call, cached for a minute). The list carries no
+titles. A request that matches a library item by id takes its name and year from
+the library; for each other title Waywatch asks `GET /api/v1/movie/{tmdbId}` or
+`/tv/{tmdbId}` (`title`/`releaseDate`, `name`/`firstAirDate`). Lookups are cached
+in memory, at most 100 per call, and a failed one is tried again after a minute.
+A request whose lookup failed is shown as "TMDb 123" and can then only match by id.
 The request list needs the API key of an account that may see every request
 (Seerr returns only the key owner's own requests otherwise). The fields used
 are those of `MediaRequest`, `MediaInfo` and `User` in `seerr-api.yml`, plus

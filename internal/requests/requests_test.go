@@ -7,6 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,12 +35,16 @@ type env struct {
 	db  *database.DB
 	svc *Service
 	now time.Time
+
+	mu      sync.Mutex
+	lookups []string // titles asked of Seerr
 }
 
 func ms(t time.Time) int64 { return t.UnixMilli() }
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	e := &env{t: t, now: time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/request", func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, requestsJSON)
@@ -51,7 +58,12 @@ func newEnv(t *testing.T) *env {
 		"movie/333": `{"title":"Old Favourite","releaseDate":"1985-06-01"}`,
 	}
 	for k, v := range titles {
-		mux.HandleFunc("GET /api/v1/"+k, func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, v) })
+		mux.HandleFunc("GET /api/v1/"+k, func(w http.ResponseWriter, r *http.Request) {
+			e.mu.Lock()
+			e.lookups = append(e.lookups, k)
+			e.mu.Unlock()
+			_, _ = io.WriteString(w, v)
+		})
 	}
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -68,7 +80,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	mgr := integrations.NewManager(st, events.NewHub(), slog.New(slog.NewTextHandler(io.Discard, nil)), integrations.Options{StartJitter: -1})
-	e := &env{t: t, db: db, svc: New(db, mgr), now: time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC)}
+	e.db, e.svc = db, New(db, mgr)
 	e.svc.now = func() time.Time { return e.now }
 	e.svc.ttl = 0
 	return e
@@ -278,5 +290,51 @@ func TestSeerrFailureIsReportedPerSource(t *testing.T) {
 	}
 	if failed != 1 {
 		t.Fatalf("failed sources %d", failed)
+	}
+}
+
+// Seerr is asked only for titles the library cannot answer, and once.
+func TestTitlesComeFromTheLibraryFirst(t *testing.T) {
+	e := newEnv(t)
+	e.server(1, "Home")
+	e.item(1, "m603", "movie", "Matrix (library title)", 1999, "", 1, "603", "", "")
+	e.item(1, "s2000", "series", "Harbour Lights", 2019, "", 1, "", "777", "")
+	e.item(1, "ep", "episode", "Same id, other type", 2019, "s2000", 1, "111", "", "")
+	e.item(1, "old", "movie", "Old Favourite", 1985, "", 1, "333", "", "")
+	e.exec(`UPDATE library_items SET removed_at=5 WHERE remote_id='old'`)
+	for range 2 {
+		res, err := e.svc.List(context.Background(), Query{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m := byID(res, 4); m.Match != MatchTMDb || m.Title != "Matrix (library title)" || m.Year != 1999 {
+			t.Fatalf("matrix: %+v", m)
+		}
+		if m := byID(res, 5); m.Match != MatchTVDb || m.Title != "Harbour Lights" {
+			t.Fatalf("show: %+v", m)
+		}
+		if m := byID(res, 3); m.Tracked || m.Title != "Café Society!" {
+			t.Fatalf("episode id matched a movie request: %+v", m)
+		}
+		if m := byID(res, 1); m.Tracked || m.Title != "Old Favourite" {
+			t.Fatalf("removed item matched: %+v", m)
+		}
+	}
+	slices.Sort(e.lookups)
+	if want := []string{"movie/111", "movie/222", "movie/333", "movie/900"}; !slices.Equal(e.lookups, want) {
+		t.Fatalf("lookups = %v, want %v", e.lookups, want)
+	}
+}
+
+// The titles must be read from the index alone, never from every item.
+func TestTitleScanUsesOnlyTheIndex(t *testing.T) {
+	e := newEnv(t)
+	var a, b, c int
+	var plan string
+	if err := e.db.R.QueryRow(`EXPLAIN QUERY PLAN `+titleScan+`server_id IN (1,2)`).Scan(&a, &b, &c, &plan); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(plan, "COVERING INDEX library_items_requestable") {
+		t.Fatalf("plan: %s", plan)
 	}
 }

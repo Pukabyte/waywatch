@@ -5,6 +5,22 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.22] - 2026-12-22
+
+### Fixed
+
+- The Requests page no longer loads every movie and series in the library on each visit. With a million items that took 24 seconds; it now takes about a quarter of a second, plus the time the request manager needs.
+- The Devices page no longer reads the whole play history once for every device. With 100,000 plays and a few thousand devices it did not finish in 6 seconds; it now takes 0.03 s. Forgetting a user uses the same index.
+- Clearing out library items that were removed long ago no longer holds up other changes. Deleting 500 of them took over 25 seconds with 250,000 recorded library changes; it now takes 0.1 s.
+
+### Changed
+
+- The Requests page asks the request manager only for titles that are not in the library, so it makes far fewer calls after a restart. Requests found by id show the library's title.
+
+### Upgrading
+
+- The first start builds three small indexes. That took about a second with a million tracked items and 100,000 plays.
+
 ## [0.1.0-beta.21] - 2026-12-22
 
 ### Fixed

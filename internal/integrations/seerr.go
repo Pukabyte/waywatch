@@ -41,6 +41,7 @@ type seerr struct {
 	c      *client
 	mu     sync.Mutex
 	titles map[string]seerrTitle // "movie:603" -> title, filled by lookups
+	missed map[string]time.Time  // lookups that failed, and when
 }
 
 // seerrStatus is GET /status. updateAvailable and commitsBehind are omitted
@@ -152,8 +153,12 @@ type SeerrRequest struct {
 
 // RequestFeed is implemented by checkers that can list recent requests.
 type RequestFeed interface {
-	// Requests returns up to limit requests, newest first.
+	// Requests returns up to limit requests, newest first. The request list
+	// carries no titles, so Title and Year are left empty.
 	Requests(ctx context.Context, limit int) ([]SeerrRequest, error)
+	// FillTitles sets Title and Year. Each title not looked up before costs
+	// one call, so pass only the requests that need it.
+	FillTitles(ctx context.Context, reqs []SeerrRequest)
 }
 
 type seerrTitle struct {
@@ -196,6 +201,7 @@ const (
 	// the rest are filled by later calls.
 	seerrMaxLookups = 100
 	seerrMaxTitles  = 5000
+	seerrRetryTitle = time.Minute
 )
 
 func seerrRequestStatus(n int) string {
@@ -298,7 +304,6 @@ func (s *seerr) Requests(ctx context.Context, limit int) ([]SeerrRequest, error)
 			break
 		}
 	}
-	s.fillTitles(ctx, out)
 	return out, nil
 }
 
@@ -318,10 +323,11 @@ func containsStr(l []string, v string) bool {
 	return false
 }
 
-// fillTitles sets Title and Year from the cache and looks up what is
+// FillTitles implements RequestFeed from the cache, and looks up what is
 // missing: GET /movie/{id} (title, releaseDate) or /tv/{id} (name,
-// firstAirDate). Failures are ignored; the request is shown without a title.
-func (s *seerr) fillTitles(ctx context.Context, reqs []SeerrRequest) {
+// firstAirDate). After a failure the request is shown without a title, and
+// the lookup is not repeated for a minute.
+func (s *seerr) FillTitles(ctx context.Context, reqs []SeerrRequest) {
 	type job struct {
 		key, path string
 		tv        bool
@@ -334,6 +340,9 @@ func (s *seerr) fillTitles(ctx context.Context, reqs []SeerrRequest) {
 		key := r.Type + ":" + strconv.FormatInt(r.TMDbID, 10)
 		if t, ok := s.titles[key]; ok {
 			r.Title, r.Year = t.title, t.year
+			continue
+		}
+		if at, ok := s.missed[key]; ok && time.Since(at) < seerrRetryTitle {
 			continue
 		}
 		if !seen[key] && len(jobs) < seerrMaxLookups {
@@ -359,14 +368,21 @@ func (s *seerr) fillTitles(ctx context.Context, reqs []SeerrRequest) {
 				Name         string `json:"name"`
 				FirstAirDate string `json:"firstAirDate"`
 			}
-			if err := s.c.getJSON(ctx, j.path, nil, &d); err != nil {
-				return
+			err := s.c.getJSON(ctx, j.path, nil, &d)
+			if ctx.Err() != nil {
+				return // given up, not refused
 			}
 			t := seerrTitle{title: truncate(d.Title, 200), year: yearOf(d.ReleaseDate)}
 			if j.tv {
 				t = seerrTitle{title: truncate(d.Name, 200), year: yearOf(d.FirstAirDate)}
 			}
-			if t.title == "" {
+			if err != nil || t.title == "" {
+				s.mu.Lock()
+				if s.missed == nil || len(s.missed) >= seerrMaxTitles {
+					s.missed = map[string]time.Time{}
+				}
+				s.missed[j.key] = time.Now()
+				s.mu.Unlock()
 				return
 			}
 			s.mu.Lock()
