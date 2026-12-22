@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.18`); replace it with the version you want.
+pin the version (`0.1.0-beta.19`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.18
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.19
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -135,7 +135,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.18`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.19`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -150,7 +150,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.18
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.19
 ```
 
 Stopping the container (`docker stop`) sends `SIGTERM`; Waywatch finishes

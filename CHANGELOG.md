@@ -5,6 +5,17 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.19] - 2026-12-22
+
+### Changed
+
+- Servers take turns during library syncs. A server yields after 10 pages and later resumes where it stopped, so one very large library no longer holds up the others for hours. Thanks to Pukabyte.
+- A library can now have up to 80,000 pages, up from 20,000, and a sync that reaches the limit can be retried without a restart. Thanks to Pukabyte.
+
+### Fixed
+
+- Slow Emby library pages no longer end a sync as easily. A page may take up to 40 seconds, and one that times out is tried once more with fewer items. Live activity keeps its shorter limits. Thanks to Pukabyte.
+
 ## [0.1.0-beta.18] - 2026-12-22
 
 ### Added
