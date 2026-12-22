@@ -5,6 +5,13 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.21] - 2026-12-22
+
+### Fixed
+
+- A person's page, and the most played genres and actors on the Libraries page, no longer hang with a large library. With a million items they did not finish in 15 seconds or more; they now take about half a second or less.
+- An episode with genres of its own counts only those on a person's page, not its series' as well. This matches the Libraries page.
+
 ## [0.1.0-beta.20] - 2026-12-22
 
 ### Added

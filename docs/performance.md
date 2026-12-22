@@ -658,7 +658,6 @@ before and after migration 0026, single runs:
 | Never watched | 44.3 s | 0.16 s |
 | Cold content | 10.2 s | 0.76 s |
 | Per-library table | 11.2 s | 0.61 s |
-| Popular genres | 0.77 s | 0.15 s |
 | Transcoding | 1.25 s | 0.30 s |
 | Recommendations | 0.81 s | 0.27 s |
 | Duplicates | 8.4 s | 2.3 s |
@@ -672,6 +671,12 @@ What changed:
   over present items, and only those rows are then loaded.
 - **Subtraction.** "Not watched" figures are the kept totals minus the items
   that were played, which are far fewer.
+
+Popular genres and actors, and the genres on a person's page, start from the
+plays and look up their items. Before 0.1.0-beta.21 SQLite could start from
+every tag in the library instead, and with a million tagged items neither
+finished in 15 to 20 s. They now take 0.24 s, and all the queries for the page of a
+person with 16,600 plays about 0.5 s.
 
 The cost, on the same data (one run, database `synchronous=NORMAL`):
 

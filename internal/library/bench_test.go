@@ -77,6 +77,8 @@ func newBenchLibrary(b *testing.B) (*Service, Filter, []int64) {
 			CASE i%3 WHEN 0 THEN 'aac' ELSE 'eac3,truehd' END, 12000000, CASE i%17 WHEN 0 THEN NULL ELSE 500000000+abs(random())%60000000000 END,
 			CASE WHEN i%10=0 THEN 'tt'||i ELSE '' END, ?, ? FROM n`, per, id, now, now, now)
 	}
+	exec(`INSERT INTO library_item_tags(item_id,kind,name) SELECT id,'genre','Genre '||(id%25) FROM library_items`)
+	exec(`INSERT INTO library_item_tags(item_id,kind,name) SELECT id,'actor','Actor '||(id%5000) FROM library_items WHERE id%2=0`)
 	exec(`PRAGMA cache_size=-2000`)
 	if keep != "" {
 		exec(`VACUUM INTO ?`, keep)
@@ -111,6 +113,7 @@ func BenchmarkLibrary(b *testing.B) {
 		{"cold", func() error { _, err := s.Cold(ctx, f, ColdQuery{Days: 90, Limit: 50}); return err }},
 		{"library-stats", func() error { _, err := s.LibraryStats(ctx, f, 90); return err }},
 		{"popular-genres", func() error { _, err := s.Popular(ctx, f, "genre", 12); return err }},
+		{"popular-actors", func() error { _, err := s.Popular(ctx, f, "actor", 12); return err }},
 		{"transcoding", func() error { _, err := s.Transcoding(ctx, f, 25); return err }},
 		{"recommendations", func() error { _, err := s.Recommendations(ctx, f, 3, 25); return err }},
 		{"duplicates", func() error { _, err := s.Duplicates(ctx, f, 100); return err }},

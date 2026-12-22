@@ -3,6 +3,7 @@ package people
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"sort"
@@ -69,6 +70,131 @@ func inList(ids []int64) (string, []any) {
 	return "(" + strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",") + ")", args
 }
 
+// activity fills the totals, devices, clients and types of pr. The plays are
+// read once and added up per combination, as reading them is the slow part.
+func (s *Store) activity(ctx context.Context, pr *Profile, in string, args []any) error {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT device_name, client, item_type, COUNT(*), COALESCE(SUM(watched_ms),0),
+			COALESCE(SUM(outcome='completed'),0), COALESCE(SUM(play_method='transcode'),0), MIN(started_at), MAX(started_at)
+		FROM plays WHERE state='ended' AND media_user_id IN `+in+` GROUP BY device_name, client, item_type`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	type deviceKey struct{ name, client string }
+	devices := map[deviceKey]*DeviceStat{}
+	clients, types := map[string]*CountStat{}, map[string]*CountStat{}
+	add := func(m map[string]*CountStat, label string, plays, watched int64) {
+		c := m[label]
+		if c == nil {
+			c = &CountStat{Label: label}
+			m[label] = c
+		}
+		c.Plays += plays
+		c.WatchedMS += watched
+	}
+	var transcodes int64
+	for rows.Next() {
+		var k deviceKey
+		var itemType string
+		var plays, watched, completed, transcoded, first, last int64
+		if err := rows.Scan(&k.name, &k.client, &itemType, &plays, &watched, &completed, &transcoded, &first, &last); err != nil {
+			return err
+		}
+		t := &pr.Totals
+		t.Plays += plays
+		t.WatchedMS += watched
+		t.Completed += completed
+		transcodes += transcoded
+		if t.FirstPlayAt == nil || first < *t.FirstPlayAt {
+			t.FirstPlayAt = &first
+		}
+		if t.LastPlayAt == nil || last > *t.LastPlayAt {
+			t.LastPlayAt = &last
+		}
+		d := devices[k]
+		if d == nil {
+			d = &DeviceStat{Name: k.name, Client: k.client}
+			devices[k] = d
+		}
+		d.Plays += plays
+		d.WatchedMS += watched
+		d.LastAt = max(d.LastAt, last)
+		add(clients, k.client, plays, watched)
+		add(types, itemType, plays, watched)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if pr.Totals.Plays > 0 {
+		v := float64(transcodes) / float64(pr.Totals.Plays) * 100
+		pr.Totals.TranscodePct = &v
+	}
+	for _, d := range devices {
+		pr.Devices = append(pr.Devices, *d)
+	}
+	slices.SortFunc(pr.Devices, func(a, b DeviceStat) int {
+		return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(b.LastAt, a.LastAt), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Client, b.Client))
+	})
+	pr.Devices = pr.Devices[:min(len(pr.Devices), 15)]
+	ranked := func(m map[string]*CountStat) []CountStat {
+		out := make([]CountStat, 0, len(m))
+		for _, c := range m {
+			out = append(out, *c)
+		}
+		slices.SortFunc(out, func(a, b CountStat) int {
+			return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(a.Label, b.Label))
+		})
+		return out
+	}
+	pr.Clients, pr.Types = ranked(clients), ranked(types)
+	pr.Clients = pr.Clients[:min(len(pr.Clients), 10)]
+	return nil
+}
+
+// genreQuery returns the most played genres, then a row without a name that
+// counts the plays with a known genre. It starts from the items the accounts
+// in the list in played; tag_item is the item whose genres count, which is
+// the series when an episode has none of its own.
+//
+// CROSS JOIN fixes the order, from the plays to the library. Left to choose,
+// SQLite may start from every genre of every item in the library instead,
+// which takes minutes with a million items.
+func genreQuery(in string) string {
+	return `WITH played AS MATERIALIZED (SELECT server_id, item_remote_id, COUNT(*) AS plays, COALESCE(SUM(watched_ms),0) AS watched
+			FROM plays WHERE state='ended' AND item_remote_id<>'' AND media_user_id IN ` + in + ` GROUP BY server_id, item_remote_id),
+		tagged AS MATERIALIZED (SELECT p.plays, p.watched,
+			CASE WHEN EXISTS (SELECT 1 FROM library_item_tags t WHERE t.item_id=li.id AND t.kind='genre') THEN li.id
+			ELSE (SELECT s.id FROM library_items s WHERE li.parent_remote_id<>'' AND s.server_id=li.server_id AND s.remote_id=li.parent_remote_id)
+			END AS tag_item
+			FROM played p CROSS JOIN library_items li ON li.server_id=p.server_id AND li.remote_id=p.item_remote_id)
+		SELECT * FROM (SELECT t.name, SUM(g.plays), SUM(g.watched) FROM tagged g
+			CROSS JOIN library_item_tags t ON t.item_id=g.tag_item AND t.kind='genre' GROUP BY t.name ORDER BY 2 DESC, t.name LIMIT 10)
+		UNION ALL SELECT NULL, COALESCE(SUM(g.plays),0), COALESCE(SUM(g.watched),0) FROM tagged g
+			WHERE EXISTS (SELECT 1 FROM library_item_tags t WHERE t.item_id=g.tag_item AND t.kind='genre')`
+}
+
+func (s *Store) genres(ctx context.Context, pr *Profile, in string, args []any) error {
+	rows, err := s.db.R.QueryContext(ctx, genreQuery(in), args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name sql.NullString
+		var c CountStat
+		if err := rows.Scan(&name, &c.Plays, &c.WatchedMS); err != nil {
+			return err
+		}
+		if !name.Valid {
+			pr.GenrePlays = c.Plays
+			continue
+		}
+		c.Label = name.String
+		pr.Genres = append(pr.Genres, c)
+	}
+	return rows.Err()
+}
+
 // Profile returns a person's combined activity over the accounts in scope. A
 // scoped caller never sees data of accounts on other servers.
 func (s *Store) Profile(ctx context.Context, id int64, scope []int64) (*Profile, error) {
@@ -110,71 +236,10 @@ func (s *Store) Profile(ctx context.Context, id int64, scope []int64) (*Profile,
 		return pr.Servers[i].ServerName < pr.Servers[j].ServerName
 	})
 	in, args := inList(ids)
-	var transcodes int64
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(outcome='completed'),0),
-			COALESCE(SUM(play_method='transcode'),0), MIN(started_at), MAX(started_at)
-		FROM plays WHERE state='ended' AND media_user_id IN `+in, args...).
-		Scan(&pr.Totals.Plays, &pr.Totals.WatchedMS, &pr.Totals.Completed, &transcodes, &pr.Totals.FirstPlayAt, &pr.Totals.LastPlayAt); err != nil {
+	if err := s.activity(ctx, pr, in, args); err != nil {
 		return nil, err
 	}
-	if pr.Totals.Plays > 0 {
-		v := float64(transcodes) / float64(pr.Totals.Plays) * 100
-		pr.Totals.TranscodePct = &v
-	}
-
-	rows, err := s.db.R.QueryContext(ctx, `SELECT device_name, MAX(client), COUNT(*), COALESCE(SUM(watched_ms),0), MAX(started_at)
-		FROM plays WHERE state='ended' AND media_user_id IN `+in+` GROUP BY device_name, client ORDER BY 3 DESC, 5 DESC LIMIT 15`, args...)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var d DeviceStat
-		if err := rows.Scan(&d.Name, &d.Client, &d.Plays, &d.WatchedMS, &d.LastAt); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		pr.Devices = append(pr.Devices, d)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	count := func(q string, args []any) ([]CountStat, error) {
-		rows, err := s.db.R.QueryContext(ctx, q, args...)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		out := []CountStat{}
-		for rows.Next() {
-			var c CountStat
-			if err := rows.Scan(&c.Label, &c.Plays, &c.WatchedMS); err != nil {
-				return nil, err
-			}
-			out = append(out, c)
-		}
-		return out, rows.Err()
-	}
-	if pr.Clients, err = count(`SELECT client, COUNT(*), COALESCE(SUM(watched_ms),0) FROM plays
-		WHERE state='ended' AND media_user_id IN `+in+` GROUP BY client ORDER BY 2 DESC LIMIT 10`, args); err != nil {
-		return nil, err
-	}
-	if pr.Types, err = count(`SELECT item_type, COUNT(*), COALESCE(SUM(watched_ms),0) FROM plays
-		WHERE state='ended' AND media_user_id IN `+in+` GROUP BY item_type ORDER BY 2 DESC`, args); err != nil {
-		return nil, err
-	}
-	// Genres: from the item, or from its series when the episode has none.
-	const genreJoin = ` FROM plays p
-		JOIN library_items li ON li.server_id=p.server_id AND li.remote_id=p.item_remote_id
-		JOIN library_items src ON src.id=li.id OR (li.parent_remote_id<>'' AND src.server_id=li.server_id AND src.remote_id=li.parent_remote_id)
-		JOIN library_item_tags t ON t.item_id=src.id AND t.kind='genre'
-		WHERE p.state='ended' AND p.item_remote_id<>'' AND p.media_user_id IN `
-	if pr.Genres, err = count(`SELECT t.name, COUNT(DISTINCT p.id), COALESCE(SUM(p.watched_ms),0)`+genreJoin+in+
-		` GROUP BY t.name ORDER BY 2 DESC, t.name LIMIT 10`, args); err != nil {
-		return nil, err
-	}
-	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(DISTINCT p.id)`+genreJoin+in, args...).Scan(&pr.GenrePlays); err != nil {
+	if err := s.genres(ctx, pr, in, args); err != nil {
 		return nil, err
 	}
 	return pr, nil

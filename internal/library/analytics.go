@@ -314,8 +314,10 @@ func (s *Service) Popular(ctx context.Context, f Filter, kind string, limit int)
 		WHERE t.item_id=src.tag_item AND t.kind=?)`, append(qargs, kind)...).Scan(&res.Tagged); err != nil {
 		return nil, err
 	}
+	// CROSS JOIN keeps SQLite from starting with every tag in the library,
+	// which takes minutes with a million items.
 	rows, err := s.db.R.QueryContext(ctx, src+` SELECT t.name, COUNT(*), COALESCE(SUM(src.watched_ms),0), COUNT(DISTINCT src.tag_item)
-		FROM src JOIN library_item_tags t ON t.item_id=src.tag_item AND t.kind=? GROUP BY t.name ORDER BY 2 DESC, 3 DESC, t.name LIMIT ?`,
+		FROM src CROSS JOIN library_item_tags t ON t.item_id=src.tag_item AND t.kind=? GROUP BY t.name ORDER BY 2 DESC, 3 DESC, t.name LIMIT ?`,
 		append(qargs, kind, limit)...)
 	if err != nil {
 		return nil, err
