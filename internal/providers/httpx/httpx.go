@@ -32,11 +32,15 @@ type Client struct {
 	Auth func(*http.Request)
 	// UserAgent sent on every request.
 	UserAgent string
+	// Observer records one result for every attempted HTTP.Do call. It is not a
+	// transport wrapper, so security policy and caller-specific transports stay
+	// unchanged.
+	Observer providers.Observer
 }
 
 // Do sends method path?query with an optional JSON body and decodes a JSON
 // response into out (when non-nil). path must start with "/".
-func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+func (c *Client) Do(ctx context.Context, method, path string, query url.Values, body, out any) (err error) {
 	op := method + " " + path
 	var rdr io.Reader
 	if body != nil {
@@ -64,6 +68,14 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 	if c.Auth != nil {
 		c.Auth(req)
 	}
+	started := time.Now()
+	attempted := false
+	defer func() {
+		if attempted {
+			providers.ObserveResult(c.Observer, logicalOperation(path), providers.OperationSourceAPI, started, err)
+		}
+	}()
+	attempted = true
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return Classify(op, err)
@@ -93,7 +105,7 @@ func (c *Client) Do(ctx context.Context, method, path string, query url.Values, 
 
 // Raw sends a GET and returns the open response for streaming (images).
 // The caller must close the body.
-func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.Response, error) {
+func (c *Client) Raw(ctx context.Context, path string, query url.Values) (resp *http.Response, err error) {
 	op := "GET " + path
 	u := c.BaseURL + path
 	if len(query) > 0 {
@@ -109,7 +121,15 @@ func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.
 	if c.Auth != nil {
 		c.Auth(req)
 	}
-	resp, err := c.HTTP.Do(req)
+	started := time.Now()
+	attempted := false
+	defer func() {
+		if attempted {
+			providers.ObserveResult(c.Observer, logicalOperation(path), providers.OperationSourceAPI, started, err)
+		}
+	}()
+	attempted = true
+	resp, err = c.HTTP.Do(req)
 	if err != nil {
 		return nil, Classify(op, err)
 	}
@@ -118,6 +138,41 @@ func (c *Client) Raw(ctx context.Context, path string, query url.Values) (*http.
 		return nil, err
 	}
 	return resp, nil
+}
+
+// logicalOperation maps only known path shapes to a small fixed vocabulary.
+// It deliberately never returns a path segment, query or URL. This covers
+// calls through Client only; direct HTTP and websocket traffic are excluded.
+func logicalOperation(path string) string {
+	p := strings.ToLower(path)
+	switch {
+	case strings.Contains(p, "session"):
+		return "sessions"
+	case strings.Contains(p, "playback") || strings.Contains(p, "message"):
+		return "playback_control"
+	case strings.Contains(p, "history") || strings.Contains(p, "report"):
+		return "history"
+	case strings.Contains(p, "image") || strings.Contains(p, "art") || strings.Contains(p, "thumb"):
+		return "images"
+	case strings.Contains(p, "scheduledtask") || strings.Contains(p, "/tasks"):
+		return "tasks"
+	case strings.Contains(p, "device"):
+		return "devices"
+	case strings.Contains(p, "user"):
+		return "users"
+	case strings.Contains(p, "recent"):
+		return "recently_added"
+	case strings.Contains(p, "library/sections") || strings.Contains(p, "virtualfolders"):
+		return "libraries"
+	case strings.Contains(p, "library") || strings.Contains(p, "catalog") || p == "/items":
+		return "library_items"
+	case strings.Contains(p, "item") || strings.Contains(p, "metadata"):
+		return "item_detail"
+	case strings.Contains(p, "system") || strings.Contains(p, "identity") || strings.Contains(p, "health") || strings.Contains(p, "capabilit"):
+		return "system"
+	default:
+		return "other"
+	}
 }
 
 // CheckStatus converts non-2xx responses to classified errors. The body is

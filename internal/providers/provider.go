@@ -62,6 +62,50 @@ type Config struct {
 	// set, adapters that support it read library, user and history data from it
 	// and fall back to the API on any failure. Empty means API only.
 	LocalDB string
+	// Observer receives bounded operation telemetry. It must never be used for
+	// credentials, URLs, query values, item ids or other user-controlled data.
+	// Nil disables observation.
+	Observer Observer
+}
+
+// OperationSource identifies where a provider operation was served.
+// API is an attempt made through providers/httpx; LocalDB is one adapter-level
+// local reader operation, not an individual SQL statement.
+type OperationSource string
+
+const (
+	OperationSourceAPI     OperationSource = "api"
+	OperationSourceLocalDB OperationSource = "local_db"
+)
+
+// OperationObservation is a completed provider operation. Operation must be a
+// bounded logical class chosen by adapter code, never a raw URL or query.
+type OperationObservation struct {
+	Operation string
+	Source    OperationSource
+	Success   bool
+	Duration  time.Duration
+}
+
+// Observer receives completed provider operations. Implementations must be
+// safe for concurrent calls and must not perform network or database I/O.
+type Observer interface{ Observe(OperationObservation) }
+
+// ObserverFactory creates a server-scoped observer and removes its state when
+// the server is deleted. It keeps the providers package independent from the
+// metrics package.
+type ObserverFactory interface {
+	ForServer(serverID int64, kind Kind) Observer
+	RemoveServer(serverID int64)
+}
+
+// ObserveResult records a completed operation with a fixed success/error
+// outcome. It is a no-op for a nil observer.
+func ObserveResult(observer Observer, operation string, source OperationSource, started time.Time, err error) {
+	if observer == nil {
+		return
+	}
+	observer.Observe(OperationObservation{Operation: operation, Source: source, Success: err == nil, Duration: time.Since(started)})
 }
 
 // LogValue logs a Config without its credential.

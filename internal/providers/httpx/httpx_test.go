@@ -5,10 +5,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/security"
 )
+
+type observations struct {
+	values []providers.OperationObservation
+}
+
+func (o *observations) Observe(v providers.OperationObservation) { o.values = append(o.values, v) }
 
 func client(t *testing.T, h http.HandlerFunc) *Client {
 	srv := httptest.NewServer(h)
@@ -34,6 +41,22 @@ func TestStatusClassification(t *testing.T) {
 				t.Errorf("retry-after %v", pe.RetryAfter)
 			}
 		}
+	}
+}
+
+func TestDoObservesAttemptWithoutLeakingPathOrQuery(t *testing.T) {
+	o := &observations{}
+	c := client(t, func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) })
+	c.Observer = o
+	if err := c.Do(context.Background(), http.MethodGet, "/Items/opaque-id", map[string][]string{"token": {"secret"}}, nil, nil); err == nil {
+		t.Fatal("expected error")
+	}
+	if len(o.values) != 1 {
+		t.Fatalf("observations=%+v", o.values)
+	}
+	v := o.values[0]
+	if v.Success || v.Source != providers.OperationSourceAPI || v.Operation != "item_detail" || v.Duration < 0 || v.Duration > time.Second {
+		t.Fatalf("observation=%+v", v)
 	}
 }
 

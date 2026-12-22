@@ -93,6 +93,7 @@ func newProvider(cfg providers.Config) (*Provider, error) {
 		HTTP:      cfg.HTTP,
 		BaseURL:   cfg.BaseURL,
 		UserAgent: userAgent(cfg.Version),
+		Observer:  cfg.Observer,
 		Auth:      func(r *http.Request) { r.Header.Set("Authorization", p.auth) },
 	}
 	return p, nil

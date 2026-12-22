@@ -59,6 +59,7 @@ type Collector struct {
 	version      string
 	started      time.Time
 	dbPath       string
+	providers    *ProviderRecorder
 
 	settings atomic.Pointer[Settings]
 
@@ -85,7 +86,11 @@ func New(o Options) *Collector {
 	if o.Log == nil {
 		o.Log = slog.New(slog.NewTextHandler(io.Discard, nil))
 	}
-	return &Collector{db: o.DB, servers: o.Servers, tracker: o.Tracker, integrations: o.Integrations, log: o.Log,
+	recorder := newProviderRecorder()
+	if o.Servers != nil {
+		o.Servers.SetProviderObserver(recorder)
+	}
+	return &Collector{db: o.DB, servers: o.Servers, tracker: o.Tracker, integrations: o.Integrations, log: o.Log, providers: recorder,
 		version: o.Version, started: o.StartedAt, dbPath: o.DBPath, now: time.Now}
 }
 
@@ -152,6 +157,7 @@ func (c *Collector) Write(ctx context.Context, w io.Writer) error {
 		labels[s.ID] = serverLabels{s.ID, s.Name, string(s.Provider)}
 	}
 	c.writeServers(e, list, labels)
+	c.writeProviderOperations(e, labels)
 	c.writeStreams(e, labels)
 
 	snap, err := c.dbValues(ctx, list)
@@ -170,6 +176,25 @@ func (c *Collector) Write(ctx context.Context, w io.Writer) error {
 
 	_, err = e.WriteTo(w)
 	return err
+}
+
+func (c *Collector) writeProviderOperations(e *promtext.Exposition, labels map[int64]serverLabels) {
+	if c.providers == nil {
+		return
+	}
+	operations := e.Counter("waywatch_provider_operations_total",
+		"Completed provider operations observed through httpx.Client or adapter local readers; excludes direct HTTP, websocket frames and individual SQL statements")
+	durations := e.Family("waywatch_provider_operation_duration_seconds", "histogram",
+		"End-to-end duration of an observed provider operation; local_db catalog attempts can include nested API enrichment, which is also counted separately")
+	for _, sample := range c.providers.snapshot() {
+		label, ok := labels[sample.serverID]
+		if !ok || label.provider != string(sample.provider) {
+			continue
+		}
+		pairs := label.pairs("operation", sample.key.operation, "source", string(sample.key.source), "outcome", sample.key.outcome)
+		operations.Add(float64(sample.count), pairs...)
+		durations.AddHistogram(sample.sum, sample.count, providerDurationBuckets, sample.buckets, pairs...)
+	}
 }
 
 func b2f(b bool) float64 {

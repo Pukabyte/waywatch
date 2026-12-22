@@ -23,6 +23,7 @@ type Fam struct {
 }
 
 type sample struct {
+	name   string
 	labels []Label
 	value  float64
 }
@@ -70,12 +71,47 @@ func (f *Fam) Add(v float64, labels ...string) {
 		}
 		ls = append(ls, Label{labels[i], labels[i+1]})
 	}
-	f.samples = append(f.samples, sample{ls, v})
+	f.samples = append(f.samples, sample{labels: ls, value: v})
 }
 
 // AddLabels appends a sample with prepared labels.
 func (f *Fam) AddLabels(v float64, labels []Label) {
-	f.samples = append(f.samples, sample{append([]Label(nil), labels...), v})
+	f.samples = append(f.samples, sample{labels: append([]Label(nil), labels...), value: v})
+}
+
+// AddHistogram appends one complete histogram series. buckets are cumulative
+// counts for the matching finite bounds; the +Inf bucket is derived from
+// count. labels alternate name, value and are copied before adding le.
+func (f *Fam) AddHistogram(sum float64, count uint64, bounds []float64, buckets []uint64, labels ...string) {
+	if f.typ != "histogram" {
+		panic("promtext: AddHistogram on " + f.typ)
+	}
+	if len(bounds) != len(buckets) {
+		panic("promtext: histogram bounds and buckets differ")
+	}
+	base := labelsOf(f.name, labels)
+	for i, bound := range bounds {
+		ls := append(append([]Label(nil), base...), Label{"le", FormatValue(bound)})
+		f.samples = append(f.samples, sample{name: f.name + "_bucket", labels: ls, value: float64(buckets[i])})
+	}
+	inf := append(append([]Label(nil), base...), Label{"le", "+Inf"})
+	f.samples = append(f.samples, sample{name: f.name + "_bucket", labels: inf, value: float64(count)})
+	f.samples = append(f.samples, sample{name: f.name + "_sum", labels: base, value: sum})
+	f.samples = append(f.samples, sample{name: f.name + "_count", labels: base, value: float64(count)})
+}
+
+func labelsOf(name string, labels []string) []Label {
+	if len(labels)%2 != 0 {
+		panic("promtext: odd number of label arguments for " + name)
+	}
+	ls := make([]Label, 0, len(labels)/2)
+	for i := 0; i < len(labels); i += 2 {
+		if !ValidLabelName(labels[i]) {
+			panic("promtext: invalid label name " + labels[i])
+		}
+		ls = append(ls, Label{labels[i], labels[i+1]})
+	}
+	return ls
 }
 
 // WriteTo writes the exposition.
@@ -95,7 +131,11 @@ func (e *Exposition) WriteTo(w io.Writer) (int64, error) {
 		b.WriteString(f.typ)
 		b.WriteByte('\n')
 		for _, s := range f.samples {
-			b.WriteString(f.name)
+			name := s.name
+			if name == "" {
+				name = f.name
+			}
+			b.WriteString(name)
 			if len(s.labels) > 0 {
 				b.WriteByte('{')
 				for i, l := range s.labels {

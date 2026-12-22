@@ -432,8 +432,11 @@ func libraryArg(id string) (int, error) {
 }
 
 // localLibraryItems returns one page of the library listing from the database.
-func (p *Provider) localLibraryItems(ctx context.Context, req providers.LibraryItemsRequest, after string, limit int) (providers.LibraryItemsPage, error) {
-	var page providers.LibraryItemsPage
+func (p *Provider) localLibraryItems(ctx context.Context, req providers.LibraryItemsRequest, after string, limit int) (page providers.LibraryItemsPage, err error) {
+	started := time.Now()
+	defer func() {
+		providers.ObserveResult(p.cfg.Observer, "library_items", providers.OperationSourceLocalDB, started, err)
+	}()
 	lib, err := libraryArg(req.LibraryID)
 	if err != nil {
 		return page, fmt.Errorf("local read refused: %w", err)
