@@ -5,7 +5,10 @@
 	// keys on the handle, or the move buttons).
 	import { onDestroy, tick, untrack, type Snippet } from 'svelte';
 	import { flip } from 'svelte/animate';
-	import { can } from '../../session.svelte.ts';
+	import { can, session } from '../../session.svelte.ts';
+	import { clock } from '../../clock.svelte.ts';
+	import { overviewGreeting } from '../../dashboard/greeting.ts';
+	import { scope } from '../../directory.svelte.ts';
 	import { live } from '../../live.svelte.ts';
 	import { reduceMotion } from '../../prefs.svelte.ts';
 	import { toast } from '../../toast.svelte.ts';
@@ -40,6 +43,16 @@
 	import WidgetSettingsDialog from './WidgetSettingsDialog.svelte';
 
 	let { children }: { children?: Snippet } = $props();
+
+	const greeting = $derived(
+		overviewGreeting(
+			new Date(clock.now).getHours(),
+			session.principal?.username ?? '',
+			live.loaded && can('activity.view')
+				? live.sessions.filter((s) => !scope.serverId || s.server_id === scope.serverId).length
+				: null
+		)
+	);
 
 	const store = new DashboardLayout();
 	void store.load();
@@ -427,7 +440,7 @@
 	const placed = $derived(new Set(draft.map((w) => w.type)));
 </script>
 
-<PageHeader title="Overview" description="Live playback, server health, and the signals that need attention.">
+<PageHeader title="Overview" description={greeting}>
 	{#snippet actions()}
 		{#if !editing}
 			<button type="button" class="btn" bind:this={customizeBtn} onclick={startEdit} disabled={!store.loaded}>

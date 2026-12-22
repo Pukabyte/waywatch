@@ -71,3 +71,28 @@ test('dialogs have no serious accessibility violations', async ({ page }) => {
 	await expect(page.getByRole('dialog', { name: 'New rule' })).toBeVisible();
 	expect(await seriousViolations(page, 'dialog[open]')).toEqual([]);
 });
+
+test('a chosen theme applies, survives a reload and stays accessible', async ({ page }) => {
+	const html = page.locator('html');
+	await page.goto('/settings?tab=appearance');
+	await settled(page, 'Settings');
+	for (const [mode, name, id] of [
+		['Dark', 'Cinema', 'cinema'],
+		['Dark', 'Aurora', 'aurora'],
+		['Light', 'Paper', 'paper']
+	]) {
+		// The radios are visually hidden inside their labels, so click the text.
+		await page.getByRole('group', { name: 'Mode' }).getByText(mode, { exact: true }).click();
+		await page.getByRole('group', { name: 'Theme', exact: true }).getByText(name, { exact: true }).click();
+		await expect(html).toHaveAttribute('data-palette', id);
+		expect(await seriousViolations(page)).toEqual([]);
+		await page.reload();
+		await settled(page, 'Settings');
+		await expect(html).toHaveAttribute('data-palette', id);
+		await expect(page.getByRole('radio', { name: new RegExp(`^${name}`) })).toBeChecked();
+	}
+	await page.goto('/activity');
+	await settled(page, 'Live Activity');
+	expect(await seriousViolations(page)).toEqual([]);
+	await page.evaluate(() => localStorage.removeItem('waywatch.prefs'));
+});

@@ -20,6 +20,7 @@
 		type TestResult
 	} from '../../integrations.ts';
 	import { toast } from '../../toast.svelte.ts';
+	import ServiceLogo from '../ServiceLogo.svelte';
 	import Dialog from '../Dialog.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
@@ -227,6 +228,7 @@
 										: 'border-line'}"
 								>
 									<input type="radio" name="{uid}-kind" class="mt-0.5" value={k.kind} checked={form.kind === k.kind} onchange={() => chooseKind(k)} />
+									<ServiceLogo kind={k.kind} size={22} />
 									<span class="min-w-0">
 										<span class="block font-medium text-fg">{k.name}</span>
 										<span class="block text-xs text-subtle">{k.description}</span>

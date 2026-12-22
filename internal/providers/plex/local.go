@@ -40,6 +40,11 @@ import (
 // a failure.
 const localRetry = time.Minute
 
+// localItemsPatience is how long a listing that began in the local database
+// waits for it before it starts over through the API. Reading a large library
+// from the API takes thousands of requests, so short outages are waited out.
+const localItemsPatience = time.Hour
+
 // localReadTimeout bounds one local read.
 const localReadTimeout = 30 * time.Second
 
@@ -54,6 +59,9 @@ type localState struct {
 	db       *sql.DB
 	failedAt time.Time
 	checked  map[string]bool // schema checks passed on the current connection
+	// itemsFailing is when resuming a local item listing began to fail; zero
+	// while it works.
+	itemsFailing time.Time
 }
 
 // handle returns the open database, opening it if needed. After a failure it
@@ -187,6 +195,29 @@ func readLocalPinned[T any](p *Provider, ctx context.Context, name string, valid
 		return zero, err
 	}
 	return v, nil
+}
+
+// localItemsRead notes that a page of items was read locally.
+func (p *Provider) localItemsRead() {
+	p.local.mu.Lock()
+	defer p.local.mu.Unlock()
+	p.local.itemsFailing = time.Time{}
+}
+
+// localItemsGiveWay reports, after a resumed local listing failed, whether to
+// start it over through the API. Without this, turning the local database off
+// or losing it for good would leave the saved cursor failing on every sync.
+func (p *Provider) localItemsGiveWay() bool {
+	if strings.TrimSpace(p.cfg.LocalDB) == "" {
+		return true
+	}
+	l := &p.local
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.itemsFailing.IsZero() {
+		l.itemsFailing = p.now()
+	}
+	return p.now().Sub(l.itemsFailing) >= localItemsPatience
 }
 
 // localReadOperation uses a closed vocabulary; no paths, library IDs or names
@@ -522,17 +553,28 @@ func (p *Provider) LibraryItems(ctx context.Context, req providers.LibraryItemsR
 	if !req.ChangedSince.IsZero() {
 		name, validate = "library items since", validateItemsSince
 	}
+	local := func(ctx context.Context, db *sql.DB) (providers.LibraryItemsPage, error) {
+		page, err := p.localLibraryItems(ctx, db, req)
+		if err == nil {
+			p.localItemsRead()
+		}
+		return page, err
+	}
 	if isLocalLibCursor(req.Cursor) {
 		if _, err := decodeLocalLibCursor(req.Cursor, req.LibraryID, req.ChangedSince); err != nil {
 			return providers.LibraryItemsPage{}, &providers.Error{Kind: providers.ErrProtocol, Op: "local library items", Err: err}
 		}
-		return readLocalPinned(p, ctx, name, validate, func(ctx context.Context, db *sql.DB) (providers.LibraryItemsPage, error) {
-			return p.localLibraryItems(ctx, db, req)
-		})
+		page, err := readLocalPinned(p, ctx, name, validate, local)
+		if err == nil || errors.Is(ctx.Err(), context.Canceled) || !p.localItemsGiveWay() {
+			return page, err
+		}
+		slog.Default().Warn("local database unavailable; starting the library over through the Plex API", "err", err)
+		// From the first item: a complete listing keeps removal detection
+		// correct, whatever part of it had been read locally.
+		req.Cursor = ""
+		return p.apiLibraryItems(ctx, req)
 	}
-	return readLocal(p, ctx, name, validate, func(ctx context.Context, db *sql.DB) (providers.LibraryItemsPage, error) {
-		return p.localLibraryItems(ctx, db, req)
-	}, api)
+	return readLocal(p, ctx, name, validate, local, api)
 }
 
 func (p *Provider) localLibraryItems(ctx context.Context, db *sql.DB, req providers.LibraryItemsRequest) (providers.LibraryItemsPage, error) {

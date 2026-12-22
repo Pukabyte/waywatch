@@ -13,7 +13,7 @@
 	const names = $derived([...new Set(sessions.map((x) => x.user_name).filter(Boolean))].sort((a, b) => a.localeCompare(b)));
 </script>
 
-<TileCard id="w-{item.key}" {title} loading={!live.loaded} note={fixedServerNote(s.server)}>
+<TileCard id="w-{item.key}" {title} icon="users" loading={!live.loaded} note={fixedServerNote(s.server)}>
 	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatNumber(viewerCount(sessions))}</p>
 	{#if item.size !== 's' && names.length}
 		<p class="line-clamp-2 text-xs text-muted">{names.join(', ')}</p>

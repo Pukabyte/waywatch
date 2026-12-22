@@ -4,6 +4,7 @@
 	import { channelToggleInput, type Channel } from '../../notifications.ts';
 	import { notifyData, type ManageState } from '../../notify-data.svelte.ts';
 	import { toast } from '../../toast.svelte.ts';
+	import ServiceLogo from '../ServiceLogo.svelte';
 	import Dialog from '../Dialog.svelte';
 	import Empty from '../Empty.svelte';
 	import { TableSort } from '../../sort.svelte.ts';
@@ -127,7 +128,9 @@
 						{@const used = usedBy(ch.id)}
 						<tr>
 							<td class="font-medium">{ch.name}</td>
-							<td class="whitespace-nowrap text-muted">{notifyData.kindName(ch.kind)}</td>
+							<td class="whitespace-nowrap text-muted">
+								<span class="flex items-center gap-2"><ServiceLogo kind={ch.kind} />{notifyData.kindName(ch.kind)}</span>
+							</td>
 							<td>
 								{#if manage.allowed}
 									<Switch

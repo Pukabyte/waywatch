@@ -3,6 +3,7 @@
 	// a step-by-step connection test and the detected capability matrix.
 	// Used by the setup wizard and the Servers page.
 	import { api, ApiError, errorText } from '../api.ts';
+	import ServiceLogo from './ServiceLogo.svelte';
 	import { providerLabel } from '../format.ts';
 	import type { LocalDbTestResult, ProviderKind, Server, TestResult } from '../types.ts';
 	import CapabilityMatrix from './CapabilityMatrix.svelte';
@@ -206,7 +207,7 @@
 							: 'border-line-strong text-muted hover:bg-hover'}"
 					>
 						<input type="radio" name="provider-{uid}" {value} bind:group={provider} class="checkbox" />
-						{label}
+						{#if value}<ServiceLogo kind={value} />{/if}{label}
 					</label>
 				{/each}
 			</div>

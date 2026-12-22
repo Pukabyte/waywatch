@@ -29,3 +29,24 @@ test('phone drawer closes after navigation and supports Escape', async ({ page }
 	const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
 	expect(overflow).toBe(false);
 });
+
+test('collapsed rail keeps icons centred and names them', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 600 });
+	await page.goto('/settings');
+	const sidebar = page.getByRole('complementary', { name: 'Primary' });
+	await sidebar.getByRole('button', { name: 'Collapse sidebar' }).click();
+	const settings = sidebar.getByRole('link', { name: 'Settings', exact: true });
+	await settings.scrollIntoViewIfNeeded();
+	const rail = (await sidebar.boundingBox())!;
+	const link = (await settings.boundingBox())!;
+	// Headless Chrome hides scrollbars, so check the style that removes the one
+	// that would push the icons off centre. One pixel is the border.
+	await expect(sidebar.getByRole('navigation', { name: 'Main' })).toHaveCSS('scrollbar-width', 'none');
+	expect(Math.abs(link.x + link.width / 2 - (rail.x + rail.width / 2))).toBeLessThanOrEqual(1);
+	const tip = page.locator('[data-rail-tip]');
+	await settings.hover();
+	await expect(tip).toHaveText('Settings');
+	await page.getByRole('main').hover();
+	await expect(tip).toHaveCount(0);
+	await sidebar.getByRole('button', { name: 'Expand sidebar' }).click();
+});

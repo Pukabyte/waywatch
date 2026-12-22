@@ -4,6 +4,7 @@
 	import { live, livePosition } from '../../../live.svelte.ts';
 	import { directory } from '../../../directory.svelte.ts';
 	import { can } from '../../../session.svelte.ts';
+	import { imageUrl } from '../../../api.ts';
 	import { itemTitles, progressPct, toMs } from '../../../format.ts';
 	import type { WidgetProps } from '../../../dashboard/layout.ts';
 	import { settingsOf } from '../../../dashboard/widgets.ts';
@@ -40,7 +41,14 @@
 				{@const t = itemTitles(x.item)}
 				{@const pos = livePosition(x, toMs(live.snapshots[x.server_id]?.observed_at), clock.now)}
 				{@const pct = progressPct(pos, x.item.duration_ms)}
-				<li class="relative flex items-center gap-3.5 px-pad py-3 transition-colors hover:bg-raised/50">
+				{@const art = imageUrl(x.server_id, x.item.image_item_id || x.item.id, 'primary', 120)}
+				<li class="relative isolate flex items-center gap-3.5 px-pad py-3 transition-colors hover:bg-raised/50">
+					{#if art}
+						<!-- The poster's colours, washed across its row and faded out by a mask. -->
+						<div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_right,black,transparent_75%)]" aria-hidden="true">
+							<img src={art} alt="" loading="lazy" class="absolute inset-0 size-full scale-125 object-cover opacity-30 blur-2xl saturate-150" />
+						</div>
+					{/if}
 					<Poster serverId={x.server_id} itemId={x.item.image_item_id || x.item.id} type={x.item.type} width={120} class="aspect-[2/3] w-11 shrink-0 rounded-md shadow-md ring-1 ring-white/10" />
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-sm font-semibold tracking-tight text-fg">
@@ -51,13 +59,13 @@
 							>{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</a>
 						</p>
 						<p class="truncate text-xs text-muted">{x.user_name} · {x.client} · {x.server_name}</p>
-						<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.07]" aria-hidden="true">
+						<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fg/10" aria-hidden="true">
 							{#if pct !== null}<div class="h-full rounded-full {x.state === 'paused' ? 'bg-subtle' : 'bg-gradient-to-r from-accent/70 to-accent'}" style="width: {pct}%"></div>{/if}
 						</div>
 					</div>
 					<div class="hidden shrink-0 flex-col items-end gap-1 sm:flex">
 						<MethodBadge method={x.method} />
-						<span class="text-xs {x.state === 'paused' ? 'text-warn' : 'text-subtle'}">{x.state === 'paused' ? 'Paused' : 'Playing'}</span>
+						<span class="flex items-center gap-1.5 text-xs {x.state === 'paused' ? 'text-warn' : 'text-muted'}">{#if x.state !== 'paused'}<span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>{/if}{x.state === 'paused' ? 'Paused' : 'Playing'}</span>
 					</div>
 				</li>
 			{/each}

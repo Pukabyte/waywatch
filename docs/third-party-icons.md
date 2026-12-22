@@ -1,27 +1,28 @@
 # Third-party icons
 
-The interface icons in `frontend/src/lib/components/Icon.svelte` come from Phosphor Icons (duotone weight), used under the MIT licence.
+## Interface icons
 
-```
-MIT License
+The icons in `frontend/src/lib/components/Icon.svelte` are from the
+[Solar icon set](https://www.svgrepo.com/collection/solar-bold-duotone-icons/) by
+[480 Design](https://www.figma.com/community/file/1166831539721848736), used under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/)
+(CC BY 4.0). They are the Bold Duotone style, with the Linear style for arrows.
 
-Copyright (c) 2023 Phosphor Icons
+Changes: arrows are drawn slightly thicker, and the close, plus, check, grip,
+dot, stop and signal icons use one solid tone.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+## Service logos
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+The logos in `frontend/src/lib/assets/services/` are trademarks of their owners.
+They are unmodified and appear only to identify the service that Waywatch works
+with. They do not imply endorsement by, or a connection to, those projects, and
+Waywatch's licence does not cover them.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+- `silo.svg` is Silo's official app icon, (c) 2026 Silo Media L.L.C., all rights
+  reserved. Silo and the Silo logo are trademarks of Silo Media L.L.C. It is used
+  as the [Silo trademark policy](https://github.com/Silo-Server/silo-server/blob/main/TRADEMARK.md)
+  allows for projects that work with Silo. Do not alter it. See
+  [siloserver.org/brand](https://siloserver.org/brand).
+- The others come from
+  [Dashboard Icons](https://github.com/homarr-labs/dashboard-icons), which is
+  published under the Apache License 2.0.

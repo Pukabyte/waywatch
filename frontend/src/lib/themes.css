@@ -1,0 +1,218 @@
+/*
+ * Theme palettes. Each block is a whole look: surfaces, text, accent and the
+ * two background glows. They hang off data-palette on any element, so the
+ * theme picker can draw a preview with the real colours. State, provider and
+ * playback colours are shared per scheme and live in app.css.
+ *
+ * Every palette is held to WCAG AA by themes.test.ts. To add one: add a block
+ * here and an entry in themes.ts.
+ */
+
+/* Deep ink blue with the brand cyan. The default. */
+[data-palette='midnight'] {
+	--ww-canvas: #091121;
+	--ww-surface: #121b2d;
+	--ww-raised: #1b2539;
+	--ww-sunken: #060b18;
+	--ww-hover: #242f44;
+	--ww-line: #2a3449;
+	--ww-line-strong: #424d64;
+	--ww-fg: #e9edf4;
+	--ww-muted: #b2b9c7;
+	--ww-subtle: #939cac;
+	--ww-accent: #22c7ee;
+	--ww-accent-strong: #5fd8f4;
+	--ww-accent-fg: #041b24;
+	--ww-glow-a: #2f6bff;
+	--ww-glow-b: #8b4dff;
+}
+
+/* Velvet red and warm gold, like a theatre before the film. */
+[data-palette='cinema'] {
+	--ww-canvas: #1e0a0d;
+	--ww-surface: #291417;
+	--ww-raised: #351d20;
+	--ww-sunken: #150709;
+	--ww-hover: #40272a;
+	--ww-line: #452c2f;
+	--ww-line-strong: #614447;
+	--ww-fg: #f4eaeb;
+	--ww-muted: #c6b4b5;
+	--ww-subtle: #aa9697;
+	--ww-accent: #efc05b;
+	--ww-accent-strong: #ffd98c;
+	--ww-accent-fg: #1f1400;
+	--ww-glow-a: #d4213f;
+	--ww-glow-b: #e0a03a;
+}
+
+/* Warm charcoal and orange. */
+[data-palette='ember'] {
+	--ww-canvas: #190e09;
+	--ww-surface: #241812;
+	--ww-raised: #2f221b;
+	--ww-sunken: #120906;
+	--ww-hover: #3a2b24;
+	--ww-line: #3f3129;
+	--ww-line-strong: #594941;
+	--ww-fg: #f1ece9;
+	--ww-muted: #c1b7b2;
+	--ww-subtle: #a49993;
+	--ww-accent: #fc984c;
+	--ww-accent-strong: #feb98b;
+	--ww-accent-fg: #251002;
+	--ww-glow-a: #ff7a2f;
+	--ww-glow-b: #c93b2b;
+}
+
+/* Deep green with a leaf accent. */
+[data-palette='forest'] {
+	--ww-canvas: #04150e;
+	--ww-surface: #0d1f18;
+	--ww-raised: #162a21;
+	--ww-sunken: #030f09;
+	--ww-hover: #1f342b;
+	--ww-line: #253930;
+	--ww-line-strong: #3d5349;
+	--ww-fg: #e8efeb;
+	--ww-muted: #b0bdb6;
+	--ww-subtle: #919f98;
+	--ww-accent: #94e379;
+	--ww-accent-strong: #b4f79d;
+	--ww-accent-fg: #0b1b06;
+	--ww-glow-a: #1fa36b;
+	--ww-glow-b: #7bbf3a;
+}
+
+/* Plum surfaces with a mint accent. */
+[data-palette='aurora'] {
+	--ww-canvas: #160b21;
+	--ww-surface: #20152d;
+	--ww-raised: #2b1e39;
+	--ww-sunken: #0f0718;
+	--ww-hover: #352844;
+	--ww-line: #3a2d49;
+	--ww-line-strong: #544664;
+	--ww-fg: #efebf4;
+	--ww-muted: #bdb5c8;
+	--ww-subtle: #a097ac;
+	--ww-accent: #73ebc8;
+	--ww-accent-strong: #9dffe0;
+	--ww-accent-fg: #001c14;
+	--ww-glow-a: #9a4dff;
+	--ww-glow-b: #17c3a2;
+}
+
+/* Neutral grey: the look before themes. */
+[data-palette='graphite'] {
+	--ww-canvas: #0d1014;
+	--ww-surface: #14181e;
+	--ww-raised: #1b2028;
+	--ww-sunken: #0a0c10;
+	--ww-hover: #222832;
+	--ww-line: #262d38;
+	--ww-line-strong: #374152;
+	--ww-fg: #e7eaef;
+	--ww-muted: #a7afbc;
+	--ww-subtle: #808a99;
+	--ww-accent: #22c7ee;
+	--ww-accent-strong: #5fd8f4;
+	--ww-accent-fg: #041b24;
+	--ww-glow-a: #14758d;
+	--ww-glow-b: #5b6472;
+}
+
+/* True black for OLED screens. No glow. */
+[data-palette='black'] {
+	--ww-canvas: #000000;
+	--ww-surface: #0b0c0f;
+	--ww-raised: #171a1d;
+	--ww-sunken: #000000;
+	--ww-hover: #212429;
+	--ww-line: #272a2f;
+	--ww-line-strong: #4a4d52;
+	--ww-fg: #ecedee;
+	--ww-muted: #b7b9bc;
+	--ww-subtle: #999b9f;
+	--ww-accent: #22c7ee;
+	--ww-accent-strong: #5fd8f4;
+	--ww-accent-fg: #041b24;
+	--ww-glow-a: #000000;
+	--ww-glow-b: #000000;
+}
+
+/* Cool, clear white. */
+[data-palette='daylight'] {
+	--ww-canvas: #eef5fa;
+	--ww-surface: #fcfeff;
+	--ww-raised: #ecf2f7;
+	--ww-sunken: #e7eff6;
+	--ww-hover: #e0e9f1;
+	--ww-line: #d4dee6;
+	--ww-line-strong: #b4bfca;
+	--ww-fg: #161e25;
+	--ww-muted: #444e57;
+	--ww-subtle: #5a656e;
+	--ww-accent: #026d8e;
+	--ww-accent-strong: #05556f;
+	--ww-accent-fg: #ffffff;
+	--ww-glow-a: #3aa0ff;
+	--ww-glow-b: #8b7bff;
+}
+
+/* Warm cream with a terracotta accent. */
+[data-palette='paper'] {
+	--ww-canvas: #faf3e7;
+	--ww-surface: #fffdfa;
+	--ww-raised: #f7f0e5;
+	--ww-sunken: #f5eddf;
+	--ww-hover: #f0e7d6;
+	--ww-line: #e5dbc9;
+	--ww-line-strong: #c9bca5;
+	--ww-fg: #241b0b;
+	--ww-muted: #564b38;
+	--ww-subtle: #6d624d;
+	--ww-accent: #a0421d;
+	--ww-accent-strong: #7f3214;
+	--ww-accent-fg: #ffffff;
+	--ww-glow-a: #ffb45c;
+	--ww-glow-b: #ff8a5c;
+}
+
+/* Soft pink. */
+[data-palette='blossom'] {
+	--ww-canvas: #fcf0f5;
+	--ww-surface: #fffdfe;
+	--ww-raised: #f9edf2;
+	--ww-sunken: #f8e9ef;
+	--ww-hover: #f4e2e9;
+	--ww-line: #e9d7de;
+	--ww-line-strong: #cdb7c0;
+	--ww-fg: #26181e;
+	--ww-muted: #5a474f;
+	--ww-subtle: #715d65;
+	--ww-accent: #b51b5e;
+	--ww-accent-strong: #901249;
+	--ww-accent-fg: #ffffff;
+	--ww-glow-a: #ff7eb0;
+	--ww-glow-b: #c58bff;
+}
+
+/* Pale green. */
+[data-palette='sage'] {
+	--ww-canvas: #edf7ee;
+	--ww-surface: #fbfefc;
+	--ww-raised: #eaf4ec;
+	--ww-sunken: #e5f2e7;
+	--ww-hover: #deece0;
+	--ww-line: #d2e1d4;
+	--ww-line-strong: #b1c4b4;
+	--ww-fg: #142116;
+	--ww-muted: #415244;
+	--ww-subtle: #57685a;
+	--ww-accent: #136842;
+	--ww-accent-strong: #075030;
+	--ww-accent-fg: #ffffff;
+	--ww-glow-a: #5cc98a;
+	--ww-glow-b: #b7d05c;
+}

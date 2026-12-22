@@ -18,6 +18,7 @@
 <TileCard
 	id="w-{item.key}"
 	{title}
+	icon="signal"
 	loading={!live.loaded}
 	unavailable={sessions.length && !total ? 'Servers did not report bitrates' : null}
 	note={fixedServerNote(s.server)}

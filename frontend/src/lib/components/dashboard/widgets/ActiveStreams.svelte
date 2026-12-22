@@ -13,7 +13,7 @@
 	const paused = $derived(sessions.filter((x) => x.state === 'paused').length);
 </script>
 
-<TileCard id="w-{item.key}" {title} loading={!live.loaded} note={fixedServerNote(s.server)}>
+<TileCard id="w-{item.key}" {title} icon="play" loading={!live.loaded} note={fixedServerNote(s.server)}>
 	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatNumber(sessions.length)}</p>
 	<p class="text-xs text-muted">
 		{liveAsOf() || 'right now'}{#if item.size !== 's' && sessions.length}

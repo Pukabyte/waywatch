@@ -14,6 +14,7 @@
 		type Integration,
 		type KindsResponse
 	} from '#lib/integrations.ts';
+	import ServiceLogo from '#lib/components/ServiceLogo.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -160,12 +161,15 @@
 						<li class="card flex flex-col" aria-labelledby="int-{it.id}">
 							<div class="flex-1 space-y-3 p-pad">
 								<div class="flex flex-wrap items-start justify-between gap-2">
-									<div class="min-w-0">
+									<div class="flex min-w-0 items-start gap-3">
+										<ServiceLogo kind={it.kind} size={36} />
+										<div class="min-w-0">
 										<h3 id="int-{it.id}" class="text-base font-semibold">{it.name}</h3>
 										<p class="text-xs text-muted">
 											{it.state.product || k?.name || it.kind}{#if it.state.version}<span class="text-subtle"> · {it.state.version}</span>{/if}
 										</p>
 										<p class="mt-0.5 truncate font-mono text-xs text-subtle" title={it.url}>{it.url}</p>
+										</div>
 									</div>
 									<div class="flex flex-wrap items-center gap-2">
 										{#if it.tls_skip_verify}<span class="badge text-warn" title="TLS certificate verification is disabled for this integration"><Icon name="alert" size={11} />TLS not verified</span>{/if}

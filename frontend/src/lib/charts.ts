@@ -20,6 +20,7 @@ export interface ChartColors {
 /** Reads the active theme's colors (reactive on theme/accent changes). */
 export function chartColors(): ChartColors {
 	void theme.resolved;
+	void theme.palette;
 	void theme.accent;
 	void prefs.accent;
 	const cs = getComputedStyle(document.documentElement);
@@ -40,7 +41,7 @@ export function chartColors(): ChartColors {
 }
 
 const FONT =
-	'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+	'"Hanken Grotesk Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
 
 export function baseOption(c: ChartColors, opts: { legend?: boolean } = {}): ECOption {
 	return {

@@ -5,6 +5,7 @@
 	import { formatBytes, providerLabel } from '../../format.ts';
 	import { browserTimeZone, uploadFile, type Import, type ImportKind, type SourcesResponse } from '../../imports.ts';
 	import { preselectedSource } from '../../onboarding.ts';
+	import ServiceLogo from '../ServiceLogo.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
 	import TimeZoneSelect from './TimeZoneSelect.svelte';
@@ -85,6 +86,7 @@
 		{#each sources.sources as s (s.kind)}
 			<label class="flex cursor-pointer gap-3 rounded-md border p-3 text-sm {kind === s.kind ? 'border-accent bg-accent-soft' : 'border-line hover:bg-hover'}">
 				<input type="radio" name="imp-kind" class="mt-1" value={s.kind} checked={kind === s.kind} onchange={() => pick(s.kind)} />
+				<ServiceLogo kind={s.kind} size={24} />
 				<span class="min-w-0">
 					<span class="block font-medium text-fg">{s.name}</span>
 					<span class="mt-0.5 block text-muted">{s.description}</span>

@@ -1,10 +1,12 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/hanken-grotesk';
+@import './lib/themes.css';
 
 /*
  * Waywatch design system.
- * Raw values live in --ww-* custom properties scoped by data-theme so a
- * theme switch is one attribute change; @theme inline maps them to Tailwind
+ * Raw values live in --ww-* custom properties, so a theme switch is an
+ * attribute change: data-palette picks the palette (lib/themes.css) and
+ * data-theme its scheme, dark or light; @theme inline maps them to Tailwind
  * utilities (bg-surface, text-muted, border-line, ...).
  */
 
@@ -14,16 +16,6 @@
 :root[data-theme='dark'] {
 	color-scheme: dark;
 	--ww-card-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.55);
-	--ww-canvas: #0d1014;
-	--ww-surface: #14181e;
-	--ww-raised: #1b2028;
-	--ww-sunken: #0a0c10;
-	--ww-hover: #222832;
-	--ww-line: #262d38;
-	--ww-line-strong: #374152;
-	--ww-fg: #e7eaef;
-	--ww-muted: #a7afbc;
-	--ww-subtle: #808a99;
 	--ww-ok: #3ccf6e;
 	--ww-ok-soft: rgb(60 207 110 / 0.13);
 	--ww-warn: #f2b33d;
@@ -43,21 +35,12 @@
 	--ww-m-unknown: #6b7584;
 	--ww-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
 	--ww-backdrop: rgb(5 7 10 / 0.66);
+	--ww-glow: 20%;
 }
 
 :root[data-theme='light'] {
 	--ww-card-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 20px -14px rgb(16 24 40 / 0.16);
 	color-scheme: light;
-	--ww-canvas: #f4f6f8;
-	--ww-surface: #ffffff;
-	--ww-raised: #f3f5f8;
-	--ww-sunken: #eceff3;
-	--ww-hover: #eaeef3;
-	--ww-line: #e0e4ea;
-	--ww-line-strong: #c7ced8;
-	--ww-fg: #151a21;
-	--ww-muted: #4a5563;
-	--ww-subtle: #67717f;
 	--ww-ok: #12813a;
 	--ww-ok-soft: rgb(18 129 58 / 0.1);
 	--ww-warn: #9a6200;
@@ -76,16 +59,21 @@
 	--ww-m-unknown: #8a93a0;
 	--ww-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.1);
 	--ww-backdrop: rgb(15 20 28 / 0.4);
+	--ww-glow: 14%;
 }
 
-/* Accent presets (Settings > Appearance). Text-on-accent stays readable. */
-:root {
+/* Accent presets (Settings > Appearance) replace the theme's own accent.
+   Text-on-accent stays readable. */
+[data-palette] {
+	--ww-accent-soft: color-mix(in srgb, var(--ww-accent) 14%, transparent);
+}
+:root[data-accent='cyan'] {
 	--ww-accent: #22c7ee; /* brand cyan */
 	--ww-accent-strong: #5fd8f4;
 	--ww-accent-fg: #041b24;
 	--ww-accent-soft: rgb(34 199 238 / 0.14);
 }
-:root[data-theme='light'] {
+:root[data-theme='light'][data-accent='cyan'] {
 	--ww-accent: #0a6f94;
 	--ww-accent-strong: #085a78;
 	--ww-accent-fg: #ffffff;
@@ -211,7 +199,8 @@
 @layer base {
 	html {
 		background:
-			radial-gradient(900px 360px at 55% -80px, color-mix(in srgb, var(--ww-accent) 9%, transparent), transparent 70%),
+			radial-gradient(1100px 620px at 12% -8%, color-mix(in srgb, var(--ww-glow-a) var(--ww-glow), transparent), transparent 72%),
+			radial-gradient(900px 560px at 100% 4%, color-mix(in srgb, var(--ww-glow-b) calc(var(--ww-glow) * 0.7), transparent), transparent 70%),
 			var(--ww-canvas);
 		background-attachment: fixed;
 		color: var(--ww-fg);
@@ -257,10 +246,40 @@
 @layer components {
 	.card {
 		@apply rounded-card border border-line;
-		background: linear-gradient(180deg, color-mix(in srgb, var(--ww-surface) 94%, white), var(--ww-surface));
+		background: linear-gradient(180deg, color-mix(in srgb, var(--ww-surface) 55%, var(--ww-raised)), var(--ww-surface) 9rem);
 		box-shadow:
 			inset 0 1px 0 color-mix(in srgb, white 4%, transparent),
 			var(--ww-card-shadow);
+	}
+	/* The sidebar picks up the light of the page behind it. */
+	.sidebar-glow {
+		background:
+			radial-gradient(28rem 22rem at 0 0, color-mix(in srgb, var(--ww-glow-a) calc(var(--ww-glow) * 0.6), transparent), transparent 75%),
+			var(--ww-surface);
+	}
+	/* Bars that rise and fall beside a stream that is playing. */
+	.eq {
+		@apply inline-flex h-3 items-end gap-0.5 text-accent;
+	}
+	.eq i {
+		@apply block h-full w-[3px] origin-bottom rounded-full bg-current;
+		animation: eq 1.1s ease-in-out infinite alternate;
+	}
+	.eq i:nth-child(2) {
+		animation-duration: 0.8s;
+		animation-delay: -0.5s;
+	}
+	.eq i:nth-child(3) {
+		animation-duration: 1.35s;
+		animation-delay: -0.9s;
+	}
+	@keyframes eq {
+		from {
+			transform: scaleY(0.3);
+		}
+		to {
+			transform: scaleY(1);
+		}
 	}
 	.card-pad {
 		padding: var(--ww-pad);
@@ -436,4 +455,33 @@
    give badges an opaque surface underneath. */
 .bg-accent-soft .badge {
 	background: color-mix(in srgb, currentColor 10%, var(--color-surface));
+}
+
+/* The navigation menu: a slim scrollbar from the palette, and none on the
+   collapsed rail, where it would push the icons off centre. A fade marks the
+   end that has more to scroll to. */
+.nav-scroll a {
+	scroll-margin-block: 36px;
+}
+.nav-scroll {
+	--fade-top: 0px;
+	--fade-bottom: 0px;
+	scrollbar-width: thin;
+	scrollbar-color: var(--ww-line-strong) transparent;
+	mask-image: linear-gradient(
+		to bottom,
+		transparent,
+		#000 var(--fade-top),
+		#000 calc(100% - var(--fade-bottom)),
+		transparent
+	);
+}
+.nav-scroll[data-more-above] {
+	--fade-top: 28px;
+}
+.nav-scroll[data-more-below] {
+	--fade-bottom: 28px;
+}
+.nav-rail {
+	scrollbar-width: none;
 }

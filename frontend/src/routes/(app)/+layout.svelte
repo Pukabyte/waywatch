@@ -13,6 +13,7 @@
 	import type { Permission } from '#lib/types.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import RailTooltip from '#lib/components/RailTooltip.svelte';
 	import ConnectionIndicator from '#lib/components/ConnectionIndicator.svelte';
 	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
 	import type { LayoutProps } from './$types';
@@ -99,6 +100,27 @@
 		applyPrefs();
 	}
 
+	let sidebar: HTMLElement | undefined = $state();
+
+	// Fades whichever end of the menu has more to scroll to, and keeps the
+	// current page's link in view when the menu is taller than the window.
+	function scrollEdges(node: HTMLElement) {
+		const update = () => {
+			node.toggleAttribute('data-more-above', node.scrollTop > 1);
+			node.toggleAttribute('data-more-below', node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+		};
+		const sizes = new ResizeObserver(update);
+		sizes.observe(node);
+		if (node.firstElementChild) sizes.observe(node.firstElementChild);
+		node.addEventListener('scroll', update, { passive: true });
+		node.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+		update();
+		return () => {
+			sizes.disconnect();
+			node.removeEventListener('scroll', update);
+		};
+	}
+
 	// Pages where the global server filter applies.
 	const scoped = $derived(
 		['/', '/activity', '/history', '/analytics', '/users', '/libraries', '/devices'].includes(appPath(page.url.pathname))
@@ -137,16 +159,17 @@
 </script>
 
 {#snippet navList(compact: boolean)}
-	<div class="space-y-5">
-		{#each navGroups as group (group.label)}
+	<div class={compact ? '' : 'space-y-5'}>
+		{#each navGroups as group, i (group.label)}
 			<div>
+				{#if compact && i > 0}<div class="mx-auto my-2 h-px w-6 bg-line" aria-hidden="true"></div>{/if}
 				{#if !compact}<p class="mb-2 px-3 text-xs font-medium text-subtle">{group.label}</p>{/if}
-				<ul class="flex flex-col gap-1" aria-label={group.label}>
+				<ul class="flex flex-col {compact ? 'items-center gap-0.5' : 'gap-1'}" aria-label={group.label}>
 					{#each group.items as item (item.path)}
 						{@const active = isActive(item.path)}
 						<li>
-							<a href={resolve(item.path)} aria-current={active ? 'page' : undefined} title={compact ? item.label : undefined}
-								class="group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors motion-reduce:transition-none {active ? 'bg-accent-soft text-fg ring-1 ring-inset ring-accent/20' : 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'justify-center' : ''}">
+							<a href={resolve(item.path)} aria-current={active ? 'page' : undefined} data-tip={compact ? item.label : undefined}
+								class="group flex items-center rounded-lg text-sm font-medium transition-colors motion-reduce:transition-none {active ? 'bg-accent-soft text-fg ring-1 ring-inset ring-accent/25' : 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'h-9 w-10 justify-center' : 'min-h-10 gap-3 px-3 py-2'}">
 								<Icon name={item.icon} size={18} class={active ? 'text-accent' : 'text-subtle group-hover:text-muted'} />
 								<span class={compact ? 'sr-only' : ''}>{item.label}</span>
 							</a>
@@ -159,8 +182,8 @@
 {/snippet}
 
 {#snippet account(compact: boolean)}
-	<div class="flex items-center gap-2 {compact ? 'flex-col' : ''}">
-		<div class="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-muted uppercase" aria-hidden="true">
+	<div class="flex items-center {compact ? 'flex-col gap-1' : 'gap-2'}">
+		<div data-tip={compact ? session.principal?.username : undefined} class="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-xs font-semibold text-muted uppercase" aria-hidden="true">
 			{session.principal?.username.slice(0, 2)}
 		</div>
 		{#if !compact}
@@ -169,7 +192,7 @@
 				<p class="truncate text-xs text-subtle capitalize">{session.principal?.role}</p>
 			</div>
 		{/if}
-		<button type="button" class="btn btn-ghost btn-icon" onclick={logout} title="Sign out">
+		<button type="button" class="btn btn-ghost btn-icon" onclick={logout} title={compact ? undefined : 'Sign out'} data-tip={compact ? 'Sign out' : undefined}>
 			<Icon name="logout" />
 			<span class="sr-only">Sign out</span>
 		</button>
@@ -185,7 +208,8 @@
 <div class="flex min-h-dvh">
 	<!-- Desktop sidebar -->
 	<aside
-		class="sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-surface lg:flex {prefs.sidebarCollapsed
+		bind:this={sidebar}
+		class="sticky top-0 hidden h-dvh shrink-0 flex-col sidebar-glow border-r border-line lg:flex {prefs.sidebarCollapsed
 			? 'w-16'
 			: 'w-64'}"
 		aria-label="Primary"
@@ -195,22 +219,28 @@
 				<Logo size={28} wordmark={!prefs.sidebarCollapsed} />
 			</a>
 		</div>
-		<nav class="flex-1 overflow-y-auto px-3 py-5" aria-label="Main">
+		<nav
+			class="nav-scroll flex-1 overflow-y-auto {prefs.sidebarCollapsed ? 'nav-rail py-3' : 'px-3 py-5'}"
+			aria-label="Main"
+			{@attach scrollEdges}
+		>
 			{@render navList(prefs.sidebarCollapsed)}
 		</nav>
-		<div class="space-y-2 border-t border-line p-2">
+		<div class="border-t border-line p-2 {prefs.sidebarCollapsed ? 'flex flex-col items-center gap-1' : 'space-y-2'}">
 			<button
 				type="button"
-				class="btn btn-ghost w-full {prefs.sidebarCollapsed ? 'btn-icon' : 'justify-start'}"
+				class="btn btn-ghost {prefs.sidebarCollapsed ? 'btn-icon' : 'w-full justify-start'}"
 				onclick={toggleSidebar}
 				aria-expanded={!prefs.sidebarCollapsed}
+				data-tip={prefs.sidebarCollapsed ? 'Expand sidebar' : undefined}
 			>
 				<Icon name="panel-left" />
 				<span class={prefs.sidebarCollapsed ? 'sr-only' : ''}>{prefs.sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}</span>
 			</button>
-			<div class="px-1 pb-1">{@render account(prefs.sidebarCollapsed)}</div>
+			<div class={prefs.sidebarCollapsed ? '' : 'px-1 pb-1'}>{@render account(prefs.sidebarCollapsed)}</div>
 		</div>
 	</aside>
+	{#if sidebar && prefs.sidebarCollapsed}<RailTooltip host={sidebar} />{/if}
 
 	<!-- Mobile navigation drawer -->
 	<dialog
@@ -227,7 +257,7 @@
 					<Icon name="close" /><span class="sr-only">Close menu</span>
 				</button>
 			</div>
-			<nav class="flex-1 overflow-y-auto px-3 py-5" aria-label="Main">
+			<nav class="nav-scroll flex-1 overflow-y-auto px-3 py-5" aria-label="Main">
 				{@render navList(false)}
 			</nav>
 			<div class="border-t border-line p-3">{@render account(false)}</div>
@@ -235,7 +265,7 @@
 	</dialog>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-canvas/90 px-4 backdrop-blur sm:gap-3 lg:px-6">
+		<header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-canvas/65 px-4 backdrop-blur-lg sm:gap-3 lg:px-6">
 			<button
 				type="button"
 				class="btn btn-ghost btn-icon -ml-1 lg:hidden"

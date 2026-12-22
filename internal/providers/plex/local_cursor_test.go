@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -117,4 +118,53 @@ func TestLocalLibraryItemsPinnedCursorDoesNotFallback(t *testing.T) {
 	if !errors.Is(err, localdb.ErrUnavailable) {
 		t.Fatalf("pinned local failure = %v, want local database error", err)
 	}
+}
+
+// A saved local cursor must not fail forever once the database is gone.
+func TestLocalLibraryItemsPinnedCursorEventuallyStartsOverThroughAPI(t *testing.T) {
+	const cursor = "v2l:1:1:0:5:-"
+	open := func(localDB string) (*Provider, *[]string) {
+		f, srv := newFakePlex(t)
+		var starts []string
+		h := pagedSection(3, 100, true)
+		f.routes["/library/sections/1/all"] = func(w http.ResponseWriter, r *http.Request) {
+			starts = append(starts, r.URL.Query().Get("X-Plex-Container-Start")+r.Header.Get("X-Plex-Container-Start"))
+			h(w, r)
+		}
+		pr, err := New(providers.Config{BaseURL: srv.URL, Credential: providers.Credential{APIKey: testToken}, HTTP: srv.Client(), LocalDB: localDB})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := pr.(*Provider)
+		t.Cleanup(func() { _ = p.Close() })
+		return p, &starts
+	}
+	req := providers.LibraryItemsRequest{LibraryID: "1", Cursor: cursor, Limit: 100}
+
+	t.Run("option turned off", func(t *testing.T) {
+		p, starts := open("")
+		page, err := p.LibraryItems(context.Background(), req)
+		if err != nil || len(page.Items) != 3 || len(*starts) != 1 || (*starts)[0] != "0" {
+			t.Fatalf("page = %+v, err = %v, API starts = %q", page, err, *starts)
+		}
+	})
+	t.Run("database missing", func(t *testing.T) {
+		p, starts := open(filepath.Join(t.TempDir(), "missing.db"))
+		now := time.Now()
+		p.now = func() time.Time { return now }
+		for range 4 { // a short outage keeps the position
+			if _, err := p.LibraryItems(context.Background(), req); !errors.Is(err, localdb.ErrUnavailable) {
+				t.Fatalf("err = %v, want the local database error", err)
+			}
+			now = now.Add(14 * time.Minute)
+		}
+		if len(*starts) != 0 {
+			t.Fatal("listed through the API during a short outage")
+		}
+		now = now.Add(5 * time.Minute)
+		page, err := p.LibraryItems(context.Background(), req)
+		if err != nil || len(page.Items) != 3 || len(*starts) != 1 || (*starts)[0] != "0" {
+			t.Fatalf("page = %+v, err = %v, API starts = %q", page, err, *starts)
+		}
+	})
 }

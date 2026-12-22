@@ -5,6 +5,27 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.23] - 2026-12-22
+
+### Added
+
+- Themes, under Settings > Appearance. Dark: Midnight, Cinema, Ember, Forest, Aurora, Graphite and True black. Light: Daylight, Paper, Blossom and Sage. Each is a whole look with its own surfaces, accent and background glow, and "Match system" keeps one theme for dark and one for light. See `docs/appearance.md`.
+- Emby, Jellyfin, Plex, Silo, and every integration, notification channel and import source with a logo of its own now shows it.
+- Metrics count and time the requests Waywatch makes to each media server, and its local database reads, by kind of operation: `waywatch_provider_operations_total` and `waywatch_provider_operation_duration_seconds`. Metrics stay off by default. See `docs/prometheus.md`. Thanks to Pukabyte (#21).
+
+### Changed
+
+- Reading a large Plex library from its local database no longer slows down the further it gets: each page continues from the last item read instead of counting past all earlier ones. Selecting one page three quarters of the way through 837,000 episodes went from 422 ms to under 1 ms. A sync already under way carries on. Thanks to Pukabyte (#21).
+- A warmer look. The default is now Midnight, a deep ink blue; for the earlier grey choose Graphite. An accent colour other than cyan that you already picked is kept.
+- The Overview greets you and says how many streams are running, its tiles have icons, and each stream under Playing now is washed in its poster's colours.
+- New interface icons: Solar Bold Duotone by 480 Design, replacing Phosphor.
+- The collapsed sidebar is tidier. The wide scrollbar that pushed the icons off centre is gone, thin lines separate the groups, and every icon shows its name on hover or keyboard focus. More icons fit on screen, and the menu fades at the edge when there is more to scroll to.
+- The open sidebar has a slim scrollbar that matches the theme.
+
+### Fixed
+
+- The unfilled part of a stream's progress bar is visible in light themes.
+
 ## [0.1.0-beta.22] - 2026-12-22
 
 ### Fixed

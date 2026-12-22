@@ -171,7 +171,7 @@
 			</span>
 		</div>
 		<div
-			class="mt-1.5 h-2 overflow-hidden rounded-full bg-white/[0.07]"
+			class="mt-1.5 h-2 overflow-hidden rounded-full bg-fg/10"
 			role="progressbar"
 			aria-label="Playback progress"
 			aria-valuemin={0}

@@ -18,7 +18,7 @@
 	const known = $derived(counts.reduce((a, b) => a + b, 0));
 </script>
 
-<TileCard id="w-{item.key}" {title} loading={!live.loaded} note={fixedServerNote(s.server)}>
+<TileCard id="w-{item.key}" {title} icon="film" loading={!live.loaded} note={fixedServerNote(s.server)}>
 	<dl class="grid grid-cols-3 gap-2">
 		{#each METHODS as [m, label, cls], i (m)}
 			<div class="flex min-w-0 flex-col">

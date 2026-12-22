@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-palette="midnight">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 		<meta name="text-scale" content="scale" />
 		<meta name="color-scheme" content="dark light" />
-		<meta name="theme-color" content="#0d1014" />
+		<meta name="theme-color" content="#091121" />
 		<meta name="description" content="Waywatch: every stream, every server, one view." />
 		<link rel="icon" href="%sveltekit.assets%/icons/favicon-32.png" type="image/png" sizes="32x32" />
 		<link rel="icon" href="%sveltekit.assets%/icons/favicon-64.png" type="image/png" sizes="64x64" />
@@ -21,9 +21,10 @@
 					if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
 					var d = document.documentElement;
 					d.dataset.theme = t;
+					d.dataset.palette = t === 'light' ? p.lightTheme || 'daylight' : p.darkTheme || 'midnight';
 					d.dataset.density = p.density || 'comfortable';
 					if (p.reducedMotion) d.dataset.motion = 'reduce';
-					if (p.accent) d.dataset.accent = p.accent;
+					if (p.accent && p.accent !== 'theme' && (p.darkTheme || p.accent !== 'cyan')) d.dataset.accent = p.accent;
 				} catch (e) {}
 			})();
 		</script>

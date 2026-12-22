@@ -23,6 +23,7 @@
   across servers, labels and groups, enabling and disabling accounts
 - [Metric definitions](metrics.md): how plays, watch time and statistics are
   counted
+- [Appearance](appearance.md): themes, accent colours and density
 - [Overview dashboard](dashboard.md): widgets, layouts and the default layout
 - [Notifications](notifications.md)
 - [Automated rules](rules.md)

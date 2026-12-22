@@ -18,6 +18,7 @@
 	import { notifyData } from '../../notify-data.svelte.ts';
 	import { toast } from '../../toast.svelte.ts';
 	import { humanize } from '../../format.ts';
+	import ServiceLogo from '../ServiceLogo.svelte';
 	import Dialog from '../Dialog.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
@@ -246,6 +247,7 @@
 									onchange={() => chooseKind(k)}
 									aria-describedby={k.available ? undefined : `${uid}-kind-${k.kind}`}
 								/>
+								<ServiceLogo kind={k.kind} size={20} />
 								<span class="min-w-0">
 									<span class="block font-medium {k.available ? 'text-fg' : 'text-muted'}">{k.name}</span>
 									{#if !k.available}

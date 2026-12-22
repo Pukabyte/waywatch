@@ -3,6 +3,7 @@
 	import { displayStatus, type Integration } from '../../../integrations.ts';
 	import type { WidgetProps } from '../../../dashboard/layout.ts';
 	import { useShared } from '../../../dashboard/shared.svelte.ts';
+	import ServiceLogo from '../../ServiceLogo.svelte';
 	import ErrorState from '../../ErrorState.svelte';
 	import Empty from '../../Empty.svelte';
 	import IntegrationStatus from '../../integrations/IntegrationStatus.svelte';
@@ -38,6 +39,7 @@
 		<ul class="divide-y divide-line">
 			{#each rows as it (it.id)}
 				<li class="flex min-w-0 flex-wrap items-center gap-x-2 px-pad py-row">
+					<ServiceLogo kind={it.kind} />
 					<span class="min-w-0 flex-1 truncate text-sm text-fg">{it.name}</span>
 					<IntegrationStatus status={displayStatus(it)} />
 					{#if item.size !== 's' && it.enabled && it.state.message && displayStatus(it) !== 'ok'}
