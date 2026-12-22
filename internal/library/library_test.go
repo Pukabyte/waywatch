@@ -455,12 +455,76 @@ func TestDisablingStopsAPassInProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	sv, _ := h.srv.Get(h.ctx, h.id)
-	err = h.svc.syncLibrary(h.ctx, sv, h.fake, st, libs[0], false)
+	err = h.svc.syncLibrary(h.ctx, sv, h.fake, st, libs[0], false, nil)
 	if !errors.Is(err, errDisabled) {
 		t.Fatalf("err = %v, want errDisabled", err)
 	}
 	if n := h.count(`SELECT COUNT(*) FROM library_items`); n != 2 {
 		t.Fatalf("items after stop = %d, want one page", n)
+	}
+}
+
+func TestLongPassYieldsToOtherDueServersAndResumes(t *testing.T) {
+	h := newHarness(t)
+	long := make([]providers.LibraryItem, 21)
+	for i := range long {
+		long[i] = movie(fmt.Sprintf("long-%d", i), "Long", 2000, 1)
+	}
+	h.fake.set("movies", long...)
+
+	add := func(name, id string) (int64, *fakeLister) {
+		t.Helper()
+		caps := providers.Capabilities{
+			providers.CapLibraryItems: {Support: providers.SupportNative},
+			providers.CapLibraries:    {Support: providers.SupportNative},
+		}
+		serverID, err := h.srv.Create(h.ctx, servers.Input{Name: name, Provider: providers.KindJellyfin, URL: "http://192.168.1.6:8096", APIKey: "k"}, nil, caps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := &fakeLister{libs: []providers.Library{{ID: "movies", Name: "Movies", Kind: "movies"}}, items: map[string][]providers.LibraryItem{"movies": []providers.LibraryItem{movie(id, name, 2000, 1)}}}
+		h.src.prov[serverID] = f
+		return serverID, f
+	}
+	secondID, second := add("Second", "second")
+	thirdID, third := add("Third", "third")
+
+	h.svc.runDue(h.ctx)
+	if got := h.fake.calls; got != maxPagesPerTurn {
+		t.Fatalf("long pass calls = %d, want turn budget %d", got, maxPagesPerTurn)
+	}
+	if second.calls != 1 || third.calls != 1 {
+		t.Fatalf("other due servers did not run: second=%d third=%d", second.calls, third.calls)
+	}
+	longState, err := h.svc.state(h.ctx, h.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !longState.Running || longState.ItemsSeen != int64(maxPagesPerTurn*2) || longState.CompletePasses != 0 {
+		t.Fatalf("yielded pass state = %+v", longState)
+	}
+	for _, id := range []int64{secondID, thirdID} {
+		st, err := h.svc.state(h.ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Running || st.CompletePasses != 1 {
+			t.Fatalf("server %d state = %+v", id, st)
+		}
+	}
+
+	// The next turn resumes from the committed cursor. Completion happens only
+	// after all remaining pages, so no removal cleanup ran during the yield.
+	h.svc.runDue(h.ctx)
+	longState, err = h.svc.state(h.ctx, h.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if longState.Running || longState.CompletePasses != 1 || longState.ItemsSeen != int64(len(long)) {
+		t.Fatalf("resumed pass state = %+v", longState)
+	}
+	if n := h.count(`SELECT COUNT(*) FROM library_items WHERE server_id=? AND (removed_at IS NOT NULL OR missing_syncs<>0)`, h.id); n != 0 {
+		t.Fatalf("yield caused premature cleanup for %d items", n)
 	}
 }
 
@@ -691,6 +755,40 @@ func TestIncrementalResumesAfterAnError(t *testing.T) {
 	}
 	if len(il.sinces) < 3 || !il.sinces[1].Equal(il.sinces[len(il.sinces)-1]) {
 		t.Fatal("resumed pass must keep its changed-since time")
+	}
+}
+
+func TestIncrementalPassYieldsAndResumesWithoutChangingFullPass(t *testing.T) {
+	h, il := newIncrHarness(t)
+	h.fake.set("movies", movie("base", "Base", 2000, 1))
+	h.run()
+	baseline := h.state()
+
+	changed := make([]providers.LibraryItem, 21)
+	for i := range changed {
+		changed[i] = movie(fmt.Sprintf("changed-%d", i), "Changed", 2000, 1)
+	}
+	h.fake.changed["movies"] = changed
+	h.now = h.now.Add(20 * time.Minute)
+	h.svc.runDue(h.ctx)
+
+	st := h.state()
+	if !st.incrRunning || st.Running || st.Generation != baseline.Generation || st.CompletePasses != baseline.CompletePasses {
+		t.Fatalf("yielded incremental state = %+v", st)
+	}
+	if got := h.count(`SELECT COUNT(*) FROM library_items`); got != 21 {
+		t.Fatalf("items after yielded incremental = %d, want 21", got)
+	}
+	h.svc.runDue(h.ctx)
+	st = h.state()
+	if st.incrRunning || st.Generation != baseline.Generation || st.CompletePasses != baseline.CompletePasses {
+		t.Fatalf("resumed incremental state = %+v", st)
+	}
+	if got := h.count(`SELECT COUNT(*) FROM library_items`); got != 22 {
+		t.Fatalf("items after resumed incremental = %d, want 22", got)
+	}
+	if len(il.sinces) != 12 { // 10 pages, then the final page and empty shows page.
+		t.Fatalf("incremental page calls = %d, want 12", len(il.sinces))
 	}
 }
 

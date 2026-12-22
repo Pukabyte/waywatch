@@ -51,10 +51,12 @@ A background job reads each server's libraries page by page:
   synced soon after start-up. Anyone with `servers.manage` can start a sync
   from the Libraries page (`POST /api/v1/library/sync/{id}/run`).
 - **Load.** One server at a time, 100 items per page (200 on servers with
-  quick syncs), a 0.5 s pause between
-  pages, and one of the shared provider request slots
+  quick syncs), a 0.5 s pause between pages, and one of the shared provider
+  request slots
   (`WAYWATCH_MAX_CONCURRENT_POLLS`) per page. Live polling is never starved:
-  the sync never holds more than one slot. Each page has a 60 s timeout.
+  the sync never holds more than one slot. A server yields after 10 committed
+  pages so other due servers can progress, then resumes from its saved cursor.
+  Each page has a 60 s timeout.
 - **Memory.** Each page is written to the database in one transaction and
   then dropped. Memory use does not depend on the library size; a 100 000
   item library is 1 000 pages. Removals are found with SQL, not in memory.

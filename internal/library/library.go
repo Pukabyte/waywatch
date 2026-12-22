@@ -100,6 +100,11 @@ const (
 // returning a cursor forever): 20 000 pages of 100 items is two million items.
 const maxPagesPerLibrary = 20000
 
+// maxPagesPerTurn bounds one server's uninterrupted work. Each committed page
+// has a durable cursor, so yielding here lets another due server make progress
+// without losing the current pass.
+const maxPagesPerTurn = 10
+
 // Service runs the sync job and answers analytics queries.
 type Service struct {
 	db      *database.DB
@@ -115,6 +120,7 @@ type Service struct {
 	manual  map[int64]bool      // servers whose pass was requested now
 	changed map[int64]time.Time // servers that announced a library change, by last event
 	timers  map[int64]*time.Timer
+	pages   map[pageKey]int
 	running int64 // server being synced, 0 when idle
 	wg      sync.WaitGroup
 }
@@ -124,7 +130,7 @@ func New(db *database.DB, srv *servers.Store, prov ProviderSource, hub *events.H
 	opts.defaults()
 	return &Service{db: db, servers: srv, prov: prov, hub: hub, log: log, opts: opts, now: time.Now,
 		wake: make(chan struct{}, 1), manual: map[int64]bool{},
-		changed: map[int64]time.Time{}, timers: map[int64]*time.Timer{}}
+		changed: map[int64]time.Time{}, timers: map[int64]*time.Timer{}, pages: map[pageKey]int{}}
 }
 
 // Interval is the interval between complete passes of a server without
@@ -254,6 +260,7 @@ func (s *Service) runDue(ctx context.Context) {
 		}
 		return
 	}
+	yielded := false
 	for _, sv := range list {
 		if ctx.Err() != nil {
 			return
@@ -292,8 +299,18 @@ func (s *Service) runDue(ctx context.Context) {
 		s.mu.Lock()
 		s.running = 0
 		s.mu.Unlock()
+		if errors.Is(err, errYield) {
+			yielded = true
+			continue
+		}
 		if err != nil && ctx.Err() == nil {
 			s.log.Warn("library sync failed", "server_id", sv.ID, "err", err)
+		}
+	}
+	if yielded {
+		select {
+		case s.wake <- struct{}{}:
+		default:
 		}
 	}
 }
@@ -370,13 +387,20 @@ func (s *Service) syncServer(ctx context.Context, sv *servers.Server) error {
 	if err != nil {
 		return err
 	}
+	budget := maxPagesPerTurn
 	for _, lib := range libs {
 		if lib.Done {
 			continue
 		}
-		if err := s.syncLibrary(ctx, sv, lister, st, lib, false); err != nil {
+		if budget == 0 {
+			return errYield
+		}
+		if err := s.syncLibrary(ctx, sv, lister, st, lib, false, &budget); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if errors.Is(err, errYield) {
+				return err
 			}
 			if errors.Is(err, errDisabled) {
 				return nil // resumes from the saved position when turned on again
@@ -444,13 +468,20 @@ func (s *Service) syncIncremental(ctx context.Context, sv *servers.Server) error
 	if err != nil {
 		return err
 	}
+	budget := maxPagesPerTurn
 	for _, lib := range libs {
 		if lib.Done {
 			continue
 		}
-		if err := s.syncLibrary(ctx, sv, lister, st, lib, true); err != nil {
+		if budget == 0 {
+			return errYield
+		}
+		if err := s.syncLibrary(ctx, sv, lister, st, lib, true, &budget); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
+			}
+			if errors.Is(err, errYield) {
+				return err
 			}
 			if errors.Is(err, errDisabled) {
 				return nil
@@ -514,8 +545,44 @@ func (s *Service) listLibraries(ctx context.Context, prov providers.Provider, sv
 // errDisabled stops a pass whose server sync was turned off meanwhile.
 var errDisabled = errors.New("library sync turned off")
 
-func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister providers.LibraryItemLister, st *SyncState, lib passLibrary, incr bool) error {
+// errYield ends a bounded scheduler turn after committed work. It is not a
+// failure: the saved cursor makes the next turn resume the same pass.
+var errYield = errors.New("library sync yielded")
+
+// pageKey identifies one durable library listing. Page counts need not survive
+// restart: the previous unbounded attempt also reset its guard after restart.
+type pageKey struct {
+	serverID    int64
+	generation  int64
+	incremental bool
+	since       int64
+	libraryID   string
+}
+
+func (s *Service) pageCount(k pageKey) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.pages[k]
+}
+
+func (s *Service) pageDone(k pageKey) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pages[k]++
+}
+
+func (s *Service) clearPageCount(k pageKey) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.pages, k)
+}
+
+func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister providers.LibraryItemLister, st *SyncState, lib passLibrary, incr bool, budget *int) error {
 	cursor := lib.Cursor
+	k := pageKey{serverID: sv.ID, generation: st.Generation, incremental: incr, libraryID: lib.ID}
+	if incr && st.incrSince != nil {
+		k.since = *st.incrSince
+	}
 	req := providers.LibraryItemsRequest{LibraryID: lib.ID, Limit: s.pageSize(supportsIncremental(lister))}
 	save := func(items []providers.LibraryItem, next string, done bool, total *int64) error {
 		if incr {
@@ -526,11 +593,11 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 	if incr {
 		req.ChangedSince = time.UnixMilli(*st.incrSince)
 	}
-	for pages := 0; ; pages++ {
-		if pages >= maxPagesPerLibrary {
+	for turnPages := 0; ; turnPages++ {
+		if s.pageCount(k) >= maxPagesPerLibrary {
 			return errors.New("the server kept returning more pages; stopped after " + strconv.Itoa(maxPagesPerLibrary))
 		}
-		if pages > 0 {
+		if turnPages > 0 {
 			cur, err := s.state(ctx, sv.ID)
 			if err != nil {
 				return err
@@ -562,8 +629,16 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 		if err := save(page.Items, page.Next, done, page.Total); err != nil {
 			return err
 		}
+		s.pageDone(k)
+		if budget != nil {
+			*budget = *budget - 1
+		}
 		if done {
+			s.clearPageCount(k)
 			return nil
+		}
+		if budget != nil && *budget == 0 {
+			return errYield
 		}
 		cursor = page.Next
 		lib.Cursor = cursor
