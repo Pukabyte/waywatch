@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
@@ -785,17 +786,106 @@ func TestLocalLibraryItemsChangedSince(t *testing.T) {
 		if !ok || !got.Equal(since) || got.Location() != time.UTC {
 			t.Fatalf("lib %q: instant arg = %#v", lib, seen[0][n-1].Value)
 		}
-		want := fmt.Sprintf("p.updated_at >= $%[1]d OR m.added_at >= $%[1]d OR EXISTS", n)
-		if strings.Count(sqls[0], want) != 2 || strings.Contains(sqls[0], fmt.Sprintf("$%d", n+1)) {
-			t.Fatalf("lib %q: filter missing from both branches:\n%s", lib, sqls[0])
+		// Changed-since starts with indexable candidate IDs, but keeps the
+		// earliest enabled-library boundary in the final branch. That guards
+		// against a later secondary-library membership widening this page.
+		candidate := fmt.Sprintf("FROM media_items p WHERE p.updated_at >= $%d", n)
+		if !strings.Contains(sqls[0], candidate) || !strings.Contains(sqls[0], "bool_or(item_changed)") ||
+			strings.Count(sqls[0], fmt.Sprintf("m.added_at >= $%d", n)) != 2 || strings.Contains(sqls[0], fmt.Sprintf("$%d", n+1)) {
+			t.Fatalf("lib %q: candidate/boundary filter missing from both branches:\n%s", lib, sqls[0])
 		}
-		if !strings.Contains(sqls[0], "mf.episode_id = p.content_id") || !strings.Contains(sqls[0], "mf.content_id = p.content_id AND mf.episode_id IS NULL") {
-			t.Fatalf("lib %q: file change condition missing", lib)
+		if !strings.Contains(sqls[0], "SELECT mf.content_id AS changed_id") ||
+			!strings.Contains(sqls[0], "mf.episode_id IS NULL") ||
+			!strings.Contains(sqls[0], "SELECT mf.episode_id AS changed_id") {
+			t.Fatalf("lib %q: file candidate ownership missing", lib)
+		}
+		if lib != "" && strings.Count(sqls[0], "l.media_folder_id = $3") < 4 {
+			t.Fatalf("lib %q: library scope missing from candidates/final branches:\n%s", lib, sqls[0])
 		}
 	}
 	// Without the filter nothing changes.
 	if strings.Contains(catalogPageSQL(false, false), "updated_at") || strings.Contains(catalogPageSQL(true, false), "updated_at") {
 		t.Fatal("unfiltered page query must not mention updated_at")
+	}
+}
+
+// TestCatalogPageChangedSinceFixture runs the generated PostgreSQL against a
+// self-contained fixture when an opt-in PostgreSQL DSN is available. The CTEs
+// shadow Silo's tables, so this never reads or writes the connected database.
+func TestCatalogPageChangedSinceFixture(t *testing.T) {
+	dsn := os.Getenv("WAYWATCH_SILO_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set WAYWATCH_SILO_TEST_DSN to run PostgreSQL changed-since fixture")
+	}
+	db, err := localdb.OpenPostgres(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	assertCatalogPageChangedSinceFixture(t, db)
+}
+
+func assertCatalogPageChangedSinceFixture(t *testing.T, db *sql.DB) {
+	t.Helper()
+	boundary := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	fixture := `WITH
+		media_items(content_id, type, title, year, imdb_id, tmdb_id, tvdb_id, genres, updated_at) AS (VALUES
+			('movie-parent', 'movie', 'Parent changed', 2026, NULL::text, NULL::text, NULL::text, ARRAY['Drama']::text[], TIMESTAMPTZ '2026-12-20 12:00:00+00'),
+			('movie-file', 'movie', 'File changed', 2025, NULL::text, NULL::text, NULL::text, ARRAY[]::text[], TIMESTAMPTZ '2026-12-19 12:00:00+00'),
+			('movie-secondary', 'movie', 'Secondary membership', 2024, NULL::text, NULL::text, NULL::text, ARRAY[]::text[], TIMESTAMPTZ '2026-12-19 12:00:00+00'),
+			('movie-disabled', 'movie', 'Disabled library', 2024, NULL::text, NULL::text, NULL::text, ARRAY[]::text[], TIMESTAMPTZ '2026-12-19 12:00:00+00'),
+			('series-fixture', 'series', 'Fixture series', 2026, NULL::text, NULL::text, NULL::text, ARRAY[]::text[], TIMESTAMPTZ '2026-12-19 12:00:00+00')
+		),
+		episodes(content_id, title, air_date, imdb_id, tmdb_id, tvdb_id, series_id, season_number, episode_number, updated_at) AS (VALUES
+			('episode-parent', 'Episode parent changed', DATE '2026-01-01', NULL::text, NULL::text, NULL::text, 'series-fixture', 1, 1, TIMESTAMPTZ '2026-12-20 12:00:00+00'),
+			('episode-file', 'Episode file changed', DATE '2026-01-02', NULL::text, NULL::text, NULL::text, 'series-fixture', 1, 2, TIMESTAMPTZ '2026-12-19 12:00:00+00'),
+			('episode-unrelated-file', 'Wrong owner', DATE '2026-01-03', NULL::text, NULL::text, NULL::text, 'series-fixture', 1, 3, TIMESTAMPTZ '2026-12-19 12:00:00+00')
+		),
+		media_folders(id, enabled) AS (VALUES (1, TRUE), (2, TRUE), (3, FALSE)),
+		media_item_libraries(content_id, media_folder_id, first_seen_at) AS (VALUES
+			('movie-parent', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00'), ('movie-file', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00'),
+			('movie-secondary', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00'), ('movie-secondary', 2, TIMESTAMPTZ '2026-12-20 12:00:00+00'),
+			('movie-disabled', 3, TIMESTAMPTZ '2026-12-20 12:00:00+00'), ('series-fixture', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00')
+		),
+		episode_libraries(episode_id, media_folder_id, first_seen_at) AS (VALUES
+			('episode-parent', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00'), ('episode-file', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00'), ('episode-unrelated-file', 1, TIMESTAMPTZ '2026-12-19 12:00:00+00')
+		),
+		media_files(content_id, episode_id, updated_at, missing_since, extra_id) AS (VALUES
+			('movie-file', NULL::text, TIMESTAMPTZ '2026-12-20 12:00:00+00', NULL::timestamptz, NULL::text),
+			('movie-secondary', 'episode-unrelated-file', TIMESTAMPTZ '2026-12-20 12:00:00+00', NULL::timestamptz, NULL::text),
+			(NULL::text, 'episode-file', TIMESTAMPTZ '2026-12-20 12:00:00+00', NULL::timestamptz, NULL::text)
+		)`
+	rows, err := db.QueryContext(context.Background(), fixture+catalogPageSQL(false, true), "", 100, boundary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotRows, err := scanCatRows(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, len(gotRows))
+	for i := range gotRows {
+		got[i] = gotRows[i].ContentID
+	}
+	want := []string{"episode-file", "episode-parent", "episode-unrelated-file", "movie-file", "movie-parent"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("changed IDs = %v, want %v", got, want)
+	}
+
+	rows, err = db.QueryContext(context.Background(), fixture+catalogPageSQL(true, true), "", 100, 1, boundary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotRows, err = scanCatRows(rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = got[:0]
+	for i := range gotRows {
+		got = append(got, gotRows[i].ContentID)
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("scoped changed IDs = %v, want %v", got, want)
 	}
 }
 

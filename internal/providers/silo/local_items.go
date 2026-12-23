@@ -100,24 +100,29 @@ const (
 // recent window) and $2 the row limit; $3 is the library id when library is set.
 // since is the number of a parameter holding an instant (0 for none): only rows
 // whose item row, library membership or present files changed at or after it
-// are kept. fileOwner is the media_files condition that ties a file to p.
-func catalogBranch(columns, parent, membership, idColumn, join string, library, recent bool, since int, fileOwner string, conditions ...string) string {
+// are kept. fileID is the media_files column that owns the parent row.
+func catalogBranch(columns, parent, membership, idColumn, join string, library, recent bool, since int, fileID, fileFilter string, conditions ...string) string {
 	from, key := parent+" p", "p.content_id"
 	addedAt := "min(l.first_seen_at)"
+	if since > 0 && !recent {
+		from = changedCatalogCandidates(parent, membership, idColumn, library, since, fileID, fileFilter) +
+			" JOIN " + parent + " p ON p.content_id = changed.changed_id"
+	}
 	if library {
-		from = membership + " sel JOIN " + parent + " p ON p.content_id = sel." + idColumn
+		if since > 0 && !recent {
+			from = membership + " sel JOIN " + changedCatalogCandidates(parent, membership, idColumn, library, since, fileID, fileFilter) +
+				" ON changed.changed_id = sel." + idColumn + " JOIN " + parent + " p ON p.content_id = sel." + idColumn
+		} else {
+			from = membership + " sel JOIN " + parent + " p ON p.content_id = sel." + idColumn
+		}
 		key = "sel." + idColumn
 		conditions = append(conditions, "sel.media_folder_id = $3")
 		addedAt += " FILTER (WHERE l.media_folder_id = $3)"
-		if !recent {
-			conditions = append(conditions, "p.content_id > $1")
-		}
 	}
 	from += join
 	conditions = append(conditions, "m.added_at IS NOT NULL")
 	if since > 0 {
-		conditions = append(conditions, fmt.Sprintf(`(p.updated_at >= $%[1]d OR m.added_at >= $%[1]d OR EXISTS (
-			SELECT 1 FROM media_files mf WHERE %[2]s AND mf.updated_at >= $%[1]d AND mf.missing_since IS NULL AND mf.extra_id IS NULL))`, since, fileOwner))
+		conditions = append(conditions, fmt.Sprintf("(changed.item_changed OR m.added_at >= $%d OR changed.file_changed)", since))
 	}
 	order := key
 	if recent {
@@ -143,6 +148,33 @@ func catalogBranch(columns, parent, membership, idColumn, join string, library, 
 		LIMIT $2)`, columns, from, addedAt, membership, idColumn, strings.Join(conditions, " AND "), order)
 }
 
+// changedCatalogCandidates finds rows changed by one of the three catalog
+// sources before the enabled-library aggregation runs. Membership candidates
+// are intentionally a superset: catalogBranch retains its original min()
+// boundary, so a later secondary-library addition cannot leak into a page.
+func changedCatalogCandidates(parent, membership, idColumn string, library bool, since int, fileID, fileFilter string) string {
+	membershipScope := ""
+	if library {
+		membershipScope = " AND l.media_folder_id = $3"
+	}
+	return fmt.Sprintf(`(
+		SELECT changed_id, bool_or(item_changed) AS item_changed, bool_or(file_changed) AS file_changed
+		FROM (
+			SELECT p.content_id AS changed_id, TRUE AS item_changed, FALSE AS file_changed
+			FROM %[1]s p WHERE p.updated_at >= $%[5]d AND p.content_id > $1
+			UNION ALL
+			SELECT l.%[3]s AS changed_id, FALSE AS item_changed, FALSE AS file_changed
+			FROM %[2]s l JOIN media_folders f ON f.id = l.media_folder_id AND f.enabled
+			WHERE l.first_seen_at >= $%[5]d AND l.%[3]s > $1%[6]s
+			UNION ALL
+			SELECT %[4]s AS changed_id, FALSE AS item_changed, TRUE AS file_changed
+			FROM media_files mf
+			WHERE mf.updated_at >= $%[5]d AND %[4]s > $1 AND mf.missing_since IS NULL AND mf.extra_id IS NULL%[7]s
+		) candidates
+		GROUP BY changed_id
+	) changed`, parent, membership, idColumn, fileID, since, membershipScope, fileFilter)
+}
+
 // catalogPageSQL is one content_id-ordered page of movies, series and
 // episodes: $1 = after, $2 = limit+1, $3 = library id when library is set.
 // With since set (an instant, bound after those) only changed rows are listed.
@@ -156,10 +188,10 @@ func catalogPageSQL(library, since bool) string {
 	}
 	return `SELECT * FROM (` +
 		catalogBranch(movieCols, "media_items", "media_item_libraries", "content_id", "", library, false, n,
-			"mf.content_id = p.content_id AND mf.episode_id IS NULL", "p.type IN ('movie', 'series')") +
+			"mf.content_id", " AND mf.episode_id IS NULL", "p.type IN ('movie', 'series')") +
 		"\nUNION ALL\n" +
 		catalogBranch(episodeCols, "episodes", "episode_libraries", "episode_id", episodeSeriesJoin, library, false, n,
-			"mf.episode_id = p.content_id") +
+			"mf.episode_id", "") +
 		`) page ORDER BY content_id COLLATE "C" LIMIT $2`
 }
 
@@ -167,9 +199,9 @@ func catalogPageSQL(library, since bool) string {
 // $2 = limit. It lists every library.
 func recentSQL() string {
 	return `SELECT * FROM (` +
-		catalogBranch(movieCols, "media_items", "media_item_libraries", "content_id", "", false, true, 0, "", "p.type = 'movie'") +
+		catalogBranch(movieCols, "media_items", "media_item_libraries", "content_id", "", false, true, 0, "", "", "p.type = 'movie'") +
 		"\nUNION ALL\n" +
-		catalogBranch(episodeCols, "episodes", "episode_libraries", "episode_id", episodeSeriesJoin, false, true, 0, "") +
+		catalogBranch(episodeCols, "episodes", "episode_libraries", "episode_id", episodeSeriesJoin, false, true, 0, "", "") +
 		`) page ORDER BY added_at DESC, content_id COLLATE "C" LIMIT $2`
 }
 

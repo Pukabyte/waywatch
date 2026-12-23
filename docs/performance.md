@@ -1009,3 +1009,21 @@ millions of plays) were exercised by the large load test above: 50 servers,
   4-CPU GitHub-hosted runner ([Linux](#linux-github-hosted-runner)). Load
   tests, memory and the container image were measured on Windows only or not
   at all.
+
+### Silo local changed-item reads
+
+Incremental PostgreSQL catalog pages find candidate IDs from item updates,
+enabled-library memberships and present non-extra files before loading library
+metadata. This avoids probing every unchanged item's memberships and files for
+sparse update windows. The minimum enabled-membership time, file ownership,
+library scope and keyset boundaries retain their original meaning.
+
+Candidate grouping has overhead: broad windows with many changed items can be
+slower than the old ordered scan. Full catalog pages and recently-added reads
+keep their existing query. Read-only sessions and the 30-second statement limit
+remain enforced.
+
+The optional PostgreSQL semantic fixture test uses CTE data without writing to
+the configured database: set `WAYWATCH_SILO_TEST_DSN` and run
+`go test ./internal/providers/silo -run TestCatalogPageChangedSinceFixture`.
+Keep connection credentials private.
