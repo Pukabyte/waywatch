@@ -39,7 +39,10 @@ type fakeSilo struct{}
 // server. It deliberately shares the pull fixture, while advertising Emby.
 type fakeEmby struct{ fakeSilo }
 
+type fakePlex struct{ fakeSilo }
+
 func (fakeEmby) Kind() providers.Kind { return providers.KindEmby }
+func (fakePlex) Kind() providers.Kind { return providers.KindPlex }
 
 func (fakeSilo) Kind() providers.Kind { return providers.KindSilo }
 func (fakeSilo) Info(context.Context) (providers.ServerInfo, error) {
@@ -84,6 +87,8 @@ func init() {
 		New: func(providers.Config) (providers.Provider, error) { return fakeSilo{}, nil }})
 	providers.Register(providers.Registration{Kind: providers.KindEmby, Name: "Emby (test)",
 		New: func(providers.Config) (providers.Provider, error) { return fakeEmby{}, nil }})
+	providers.Register(providers.Registration{Kind: providers.KindPlex, Name: "Plex (test)",
+		New: func(providers.Config) (providers.Provider, error) { return fakePlex{}, nil }})
 }
 
 // ---------------------------------------------------------------- harness

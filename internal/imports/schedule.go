@@ -11,7 +11,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
 
-// HistorySchedule controls automatic local Playback Reporting imports.
+// HistorySchedule controls automatic imports of recently finished plays.
 type HistorySchedule struct {
 	ServerID        int64  `json:"server_id"`
 	Enabled         bool   `json:"enabled"`
@@ -25,7 +25,9 @@ type HistorySchedule struct {
 func (s *Service) UseTracker(t *sessions.Tracker) { s.tracker = t }
 
 func (s *Service) ListHistorySchedules(ctx context.Context) ([]HistorySchedule, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT server_id,enabled,interval_seconds,time_zone,last_started_at,last_success_at,last_error FROM history_import_schedules ORDER BY server_id`)
+	// Start the least-recently-run schedule first so several due servers share
+	// the single import worker fairly.
+	rows, err := s.db.R.QueryContext(ctx, `SELECT server_id,enabled,interval_seconds,time_zone,last_started_at,last_success_at,last_error FROM history_import_schedules ORDER BY COALESCE(last_started_at,0),server_id`)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +43,8 @@ func (s *Service) ListHistorySchedules(ctx context.Context) ([]HistorySchedule, 
 	return out, rows.Err()
 }
 
-// SetHistorySchedule changes an explicitly enabled Emby-only schedule.
+// SetHistorySchedule changes an explicitly enabled schedule. Only providers
+// with a native server history reader are eligible.
 func (s *Service) SetHistorySchedule(ctx context.Context, x HistorySchedule) error {
 	if x.IntervalSeconds == 0 {
 		x.IntervalSeconds = 900
@@ -59,8 +62,10 @@ func (s *Service) SetHistorySchedule(ctx context.Context, x HistorySchedule) err
 	if err != nil {
 		return err
 	}
-	if srv.Provider != providers.KindEmby {
-		return inputErr("automatic history imports currently support Emby only")
+	switch srv.Provider {
+	case providers.KindEmby, providers.KindPlex, providers.KindSilo:
+	default:
+		return inputErr("automatic history imports support Emby, Plex and Silo only")
 	}
 	_, err = s.db.W.ExecContext(ctx, `INSERT INTO history_import_schedules(server_id,enabled,interval_seconds,time_zone,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(server_id) DO UPDATE SET enabled=excluded.enabled,interval_seconds=excluded.interval_seconds,time_zone=excluded.time_zone,updated_at=excluded.updated_at`, x.ServerID, x.Enabled, x.IntervalSeconds, x.TimeZone, s.now().UnixMilli())
 	return err
@@ -103,7 +108,7 @@ func (s *Service) anyActive() bool { s.mu.Lock(); defer s.mu.Unlock(); return s.
 func (s *Service) runSchedule(ctx context.Context, schedule HistorySchedule) {
 	serverID := schedule.ServerID
 	_, _ = s.db.W.ExecContext(ctx, `UPDATE history_import_schedules SET last_started_at=?,last_error='' WHERE server_id=?`, s.now().UnixMilli(), serverID)
-	err := s.runEmbySchedule(ctx, serverID, schedule.TimeZone)
+	err := s.runHistorySchedule(ctx, serverID, schedule.TimeZone)
 	if err != nil {
 		_, _ = s.db.W.ExecContext(ctx, `UPDATE history_import_schedules SET last_error=? WHERE server_id=?`, clean(err.Error(), 400), serverID)
 		s.log.Warn("automatic history import", "server_id", serverID, "err", err)
@@ -112,7 +117,7 @@ func (s *Service) runSchedule(ctx context.Context, schedule HistorySchedule) {
 	_, _ = s.db.W.ExecContext(ctx, `UPDATE history_import_schedules SET last_success_at=?,last_error='' WHERE server_id=?`, s.now().UnixMilli(), serverID)
 }
 
-func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone string) (runErr error) {
+func (s *Service) runHistorySchedule(ctx context.Context, serverID int64, timeZone string) (runErr error) {
 	imp, err := s.CreatePull(ctx, serverID, Options{TimeZone: timeZone, Since: s.now().Add(-7 * 24 * time.Hour).UnixMilli()}, "system")
 	if err != nil {
 		return err
@@ -157,7 +162,10 @@ func (s *Service) runEmbySchedule(ctx context.Context, serverID int64, timeZone 
 			}
 		}
 		if !matched {
-			return fmt.Errorf("no exact media-user mapping for %q", u.UserID)
+			// A server pull supplies the media server's own user id. Creating a
+			// previously unseen user preserves attribution without using a
+			// name-only match.
+			m.Users = append(m.Users, UserDecision{ServerKey: u.ServerKey, UserKey: u.UserKey, Action: ActionCreate})
 		}
 	}
 	if err = s.SetMapping(ctx, imp.ID, m, func(int64) bool { return true }); err != nil {
@@ -257,7 +265,13 @@ func (s *Service) removeUnsettled(ctx context.Context, id int64, active map[[2]s
 		if err := json.Unmarshal([]byte(data), &h); err != nil {
 			return err
 		}
-		if active[[2]string{normalizeID(user), item}] || h.StoppedAt.IsZero() || h.StoppedAt.After(s.now().Add(-2*time.Minute)) {
+		settled := s.now().Add(-2 * time.Minute)
+		// Plex's watch history has no stop time: viewedAt is a completed-watch
+		// event, not an in-progress session. It needs a short settling period.
+		// Other sources without a stop time still fail closed.
+		unsettled := h.Source == "plex-history" && h.StartedAt.After(settled) ||
+			h.Source != "plex-history" && (h.StoppedAt.IsZero() || h.StoppedAt.After(settled))
+		if active[[2]string{normalizeID(user), item}] || unsettled {
 			drop = append(drop, seq)
 		}
 	}

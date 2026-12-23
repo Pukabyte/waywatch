@@ -10,6 +10,10 @@ import (
 
 const historySource = "plex-history"
 
+// Keep full-history imports separate from catalog paging limits. Never report
+// a truncated history as a successful backfill.
+const historyMaxPages = 50_000
+
 // ImportHistory reads Plex's own view history (GET
 // /status/sessions/history/all, documented as showing every user's history to
 // an admin), newest first, page by page.
@@ -21,7 +25,7 @@ const historySource = "plex-history"
 // opts.Since is applied on the client: reading stops at the first entry older
 // than it.
 func (p *Provider) ImportHistory(ctx context.Context, opts providers.HistoryImportOptions, emit func(providers.HistoricalPlay) error) error {
-	for page := range maxPages {
+	for page := range historyMaxPages {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -54,7 +58,7 @@ func (p *Provider) ImportHistory(ctx context.Context, opts providers.HistoryImpo
 			return nil
 		}
 	}
-	return nil
+	return errors.New("plex: playback history has more pages than one import reads")
 }
 
 func historyPlay(m *metadataDTO) (providers.HistoricalPlay, error) {
