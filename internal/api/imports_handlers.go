@@ -18,7 +18,7 @@ func (s *Server) importRoutes() []route {
 	perm := P(auth.PermHistoryImport)
 	return []route{
 		{"GET", "/api/v1/imports/schedules", "Imports", "Automatic history import schedules", false, perm, s.listImportSchedules},
-		{"PATCH", "/api/v1/imports/schedules/{server}", "Imports", "Enable or change an automatic Emby history import schedule (recent seven days)", false, perm, s.updateImportSchedule},
+		{"PATCH", "/api/v1/imports/schedules/{server}", "Imports", "Enable or change an automatic Emby, Plex or Silo history import schedule (recent seven days)", false, perm, s.updateImportSchedule},
 		{"GET", "/api/v1/imports/sources", "Imports", "Supported sources, unsupported ones with the reason, servers that can provide history and the CSV fields", false, perm, s.importSources},
 		{"GET", "/api/v1/imports", "Imports", "Imports, newest first", false, perm, s.listImports},
 		{"POST", "/api/v1/imports/upload", "Imports", "Upload a file as a new import (?kind=&name=; the request body is the file, at most 1 GiB)", false, perm, s.uploadImport},

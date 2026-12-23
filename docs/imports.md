@@ -58,6 +58,38 @@ server can provide history:
 
 You can limit the read to plays since a date.
 
+## Automatic imports
+
+Emby, Plex and Silo can automatically import recently finished history. Enable
+the schedule for each server through the automatic import schedules API. Each
+run reads the previous seven days, uses source keys and probable-duplicate
+checks to avoid adding a play twice, and only links users with an exact server
+account-id match. A newly seen server account is added with its source id;
+name-only matches are never automatic. Active sessions are deferred until a
+later run. Plex treats its `viewedAt` event as a completed watch because Plex
+does not report a stop time there.
+
+The seven-day overlap bounds recurring source reads. It is not an archive
+backfill: use a manual server import with no **since** date for all retained
+history, or import a Tautulli `get_history` export for detailed Plex sessions.
+After more than seven days offline, or for a play that started outside the
+window and finished later, run another manual import to fill the gap.
+
+Schedules are opt-in, default to 900 seconds, and accept 300–86,400 seconds.
+For example, enable a server with:
+
+```http
+PATCH /api/v1/imports/schedules/1
+Content-Type: application/json
+
+{"enabled":true,"interval_seconds":900,"time_zone":"America/Los_Angeles"}
+```
+
+This API requires the same `history.import` permission and server access as
+manual imports. Scheduled imports never include client IP addresses. They use
+the server's saved connection, including its read-only local database when the
+provider supports it; Plex watch history uses the owner's API token.
+
 ## Time zones
 
 Playback Reporting stores local times of the media server host without a time
@@ -206,6 +238,8 @@ written to the audit log (`import.uploaded`, `import.pulled`,
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| GET | `/imports/schedules` | Automatic schedules, last success and last error |
+| PATCH | `/imports/schedules/{server}` | Enable or update an Emby, Plex or Silo schedule (`enabled`, `interval_seconds`, `time_zone`) |
 | GET | `/imports/sources` | Supported and unsupported sources, servers that can provide history, CSV fields |
 | GET | `/imports` | Imports, newest first |
 | POST | `/imports/upload?kind=&name=` | Upload a file |

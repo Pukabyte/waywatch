@@ -88,3 +88,29 @@ func TestImportHistorySinceAndPaging(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// A full backfill must not silently stop at the catalog's 400-page limit.
+func TestImportHistoryBeyondCatalogPageLimit(t *testing.T) {
+	f, srv := newFakePlex(t)
+	total := maxPages*pageSize + 1
+	pages, count := 0, 0
+	f.routes["/status/sessions/history/all"] = func(w http.ResponseWriter, r *http.Request) {
+		start, _ := strconv.Atoi(r.URL.Query().Get("X-Plex-Container-Start"))
+		pages++
+		w.Write([]byte(`{"MediaContainer":{"totalSize":` + strconv.Itoa(total) + `,"Metadata":[`))
+		for i := start; i < start+pageSize && i < total; i++ {
+			if i > start {
+				w.Write([]byte(","))
+			}
+			w.Write([]byte(`{"historyKey":"/h/` + strconv.Itoa(i) + `","ratingKey":"1","type":"movie","accountID":1,"viewedAt":1765000000}`))
+		}
+		w.Write([]byte(`]}}`))
+	}
+	err := newTestProvider(t, srv, testToken).ImportHistory(context.Background(), providers.HistoryImportOptions{}, func(providers.HistoricalPlay) error { count++; return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != total || pages != maxPages+1 {
+		t.Fatalf("rows=%d pages=%d, want %d/%d", count, pages, total, maxPages+1)
+	}
+}
