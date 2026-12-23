@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/itemtags"
 )
 
 // Library analytics that combine tracked items with playback history. A
@@ -172,15 +174,15 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 		w += ` AND COALESCE(i.added_at, i.first_seen_at) < ?`
 		args = append(append([]any{}, args...), cutoff)
 		if series {
-			never := w + ` AND (i.server_id, i.remote_id) NOT IN (SELECT e.server_id, e.parent_remote_id FROM ` + playedItems + ` x
-				JOIN library_items e ON e.server_id=x.server_id AND e.remote_id=x.item_remote_id AND e.item_type='episode')`
+			never := w + neverSeries
 			// A series row has no file; its size is that of its present episodes.
 			if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM((SELECT SUM(e.size_bytes) FROM library_items e
 				WHERE e.server_id=i.server_id AND e.parent_remote_id=i.remote_id AND e.item_type='episode' AND e.removed_at IS NULL)),0)
-				FROM library_items i WHERE `+never, args...).Scan(&res.Total, &res.SizeBytes); err != nil {
+				`+presentSeries+` WHERE `+never, args...).Scan(&res.Total, &res.SizeBytes); err != nil {
 				return nil, err
 			}
-			rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+itemJoins+` WHERE `+never+order+` LIMIT ?`, append(args, q.Limit)...)
+			rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, 0, 0, NULL, NULL`+strings.Replace(itemJoins, " FROM library_items i", presentSeries, 1)+
+				` WHERE `+never+order+` LIMIT ?`, append(args, q.Limit)...)
 			break
 		}
 		// Every item of that age, less the played ones, so only the played
@@ -216,6 +218,15 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 	}
 	return res, rows.Err()
 }
+
+// presentSeries reads the present series from an index that holds only movies
+// and series; SQLite would otherwise read every item of a server.
+const presentSeries = ` FROM library_items i INDEXED BY library_items_requestable`
+
+// neverSeries selects the series without a played episode. The IN repeats the
+// index's own condition, which is how SQLite knows that it applies.
+const neverSeries = ` AND i.item_type IN ('movie','series') AND (i.server_id, i.remote_id) NOT IN (SELECT e.server_id, e.parent_remote_id FROM ` + playedItems + ` x
+	JOIN library_items e ON e.server_id=x.server_id AND e.remote_id=x.item_remote_id AND e.item_type='episode')`
 
 // playedItems is every item with a finished play, once, read from the
 // plays_ended_item index.
@@ -290,7 +301,12 @@ type PopularResult struct {
 // an episode uses the episode's own tags, or its series' tags when the
 // episode has none (servers usually tag the series, not each episode).
 func (s *Service) Popular(ctx context.Context, f Filter, kind string, limit int) (*PopularResult, error) {
-	if kind != "genre" && kind != "actor" {
+	k := itemtags.Genre
+	switch kind {
+	case "genre":
+	case "actor":
+		k = itemtags.Actor
+	default:
 		return nil, badRequest("kind must be genre or actor")
 	}
 	if limit <= 0 {
@@ -301,24 +317,11 @@ func (s *Service) Popular(ctx context.Context, f Filter, kind string, limit int)
 	if res.Coverage, err = s.coverage(ctx, f); err != nil {
 		return nil, err
 	}
-	w, args := f.where("p.server_id")
-	from, to := f.playRange()
-	src := `WITH pl AS (SELECT i.id AS item_id, i.server_id, i.parent_remote_id, p.watched_ms FROM plays p
-			JOIN library_items i ON i.server_id=p.server_id AND i.remote_id=p.item_remote_id
-			WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND ` + w + `),
-		src AS (SELECT pl.watched_ms, CASE WHEN EXISTS (SELECT 1 FROM library_item_tags t WHERE t.item_id=pl.item_id AND t.kind=?)
-			THEN pl.item_id ELSE (SELECT s.id FROM library_items s WHERE s.server_id=pl.server_id AND s.remote_id=pl.parent_remote_id
-			AND pl.parent_remote_id<>'') END AS tag_item FROM pl)`
-	qargs := append(append([]any{from, to}, args...), kind)
-	if err := s.db.R.QueryRowContext(ctx, src+` SELECT COUNT(*) FROM src WHERE EXISTS (SELECT 1 FROM library_item_tags t
-		WHERE t.item_id=src.tag_item AND t.kind=?)`, append(qargs, kind)...).Scan(&res.Tagged); err != nil {
+	src, args := popularSource(f, k)
+	if err := s.db.R.QueryRowContext(ctx, src+` SELECT COUNT(*) FROM src WHERE `+itemtags.Has("src.tag_item", k), args...).Scan(&res.Tagged); err != nil {
 		return nil, err
 	}
-	// CROSS JOIN keeps SQLite from starting with every tag in the library,
-	// which takes minutes with a million items.
-	rows, err := s.db.R.QueryContext(ctx, src+` SELECT t.name, COUNT(*), COALESCE(SUM(src.watched_ms),0), COUNT(DISTINCT src.tag_item)
-		FROM src CROSS JOIN library_item_tags t ON t.item_id=src.tag_item AND t.kind=? GROUP BY t.name ORDER BY 2 DESC, 3 DESC, t.name LIMIT ?`,
-		append(qargs, kind, limit)...)
+	rows, err := s.db.R.QueryContext(ctx, src+popularRanking(k), append(args, limit)...)
 	if err != nil {
 		return nil, err
 	}
@@ -331,6 +334,25 @@ func (s *Service) Popular(ctx context.Context, f Filter, kind string, limit int)
 		res.Tags = append(res.Tags, t)
 	}
 	return res, rows.Err()
+}
+
+// popularSource defines src: the finished plays in the range of tracked
+// items, with the item whose names of this kind count.
+func popularSource(f Filter, kind int) (string, []any) {
+	w, args := f.where("p.server_id")
+	from, to := f.playRange()
+	return `WITH pl AS (SELECT i.id AS item_id, i.server_id, i.parent_remote_id, p.watched_ms FROM plays p
+			JOIN library_items i ON i.server_id=p.server_id AND i.remote_id=p.item_remote_id
+			WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND ` + w + `),
+		src AS (SELECT pl.watched_ms, CASE WHEN ` + itemtags.Has("pl.item_id", kind) + `
+			THEN pl.item_id ELSE (SELECT s.id FROM library_items s WHERE s.server_id=pl.server_id AND s.remote_id=pl.parent_remote_id
+			AND pl.parent_remote_id<>'') END AS tag_item FROM pl)`, append([]any{from, to}, args...)
+}
+
+// popularRanking ranks the names of src by plays, then watch time.
+func popularRanking(kind int) string {
+	return ` ` + itemtags.Ranked("src", "tag_item", kind, "COUNT(*)", "COALESCE(SUM(s.watched_ms),0)", "COUNT(DISTINCT s.tag_item)") +
+		` ORDER BY 2 DESC, 3 DESC, name LIMIT ?`
 }
 
 // ---------------------------------------------------------------- transcoding

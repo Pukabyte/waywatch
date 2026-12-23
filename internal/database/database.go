@@ -30,8 +30,34 @@ type DB struct {
 	R *sql.DB // read-only pool
 }
 
-func dsn(path string, readonly bool) string {
+// Option changes how Open sets up the database.
+type Option func(*options)
+
+type options struct{ cacheMB int }
+
+// WithCache sets the memory, in MiB, that the page caches of all connections
+// may use together. Without it every connection keeps SQLite's small default,
+// which is enough for tools and tests.
+func WithCache(totalMB int) Option { return func(o *options) { o.cacheMB = totalMB } }
+
+// cachePageBytes is the process memory one cached 4 KiB page really takes.
+// With its header a page is just over 4 KiB, which the SQLite driver's
+// allocator rounds up to 8 KiB, seven to a 64 KiB block. SQLite's own
+// accounting (a negative cache_size) leaves that out and would use more than
+// twice the memory asked for.
+const cachePageBytes = 64 << 10 / 7
+
+// cachePages is each connection's cache_size in pages: an equal share of the
+// total for the writer and every reader. 0 keeps SQLite's default.
+func (o options) cachePages() int {
+	return o.cacheMB << 20 / (1 + ReadConns()) / cachePageBytes
+}
+
+func dsn(path string, readonly bool, cachePages int) string {
 	q := url.Values{}
+	if cachePages > 0 {
+		q.Add("_pragma", fmt.Sprintf("cache_size(%d)", cachePages))
+	}
 	for _, p := range []string{
 		"journal_mode(WAL)",
 		"busy_timeout(10000)",
@@ -50,11 +76,15 @@ func dsn(path string, readonly bool) string {
 }
 
 // Open opens (creating if necessary) the database at path and migrates it.
-func Open(ctx context.Context, path string) (*DB, error) {
+func Open(ctx context.Context, path string, opts ...Option) (*DB, error) {
+	var o options
+	for _, opt := range opts {
+		opt(&o)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
-	w, err := sql.Open("sqlite", dsn(path, false))
+	w, err := sql.Open("sqlite", dsn(path, false, o.cachePages()))
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +99,7 @@ func Open(ctx context.Context, path string) (*DB, error) {
 		w.Close()
 		return nil, err
 	}
-	r, err := sql.Open("sqlite", dsn(path, true))
+	r, err := sql.Open("sqlite", dsn(path, true, o.cachePages()))
 	if err != nil {
 		w.Close()
 		return nil, err

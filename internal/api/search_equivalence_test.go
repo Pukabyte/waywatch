@@ -192,7 +192,7 @@ func TestHistorySearchMatchesLike(t *testing.T) {
 	rows.Close()
 	for _, p := range all {
 		var n int
-		if err := db.R.QueryRow(`SELECT COUNT(*) FROM plays_search WHERE plays_search MATCH ? AND rowid=?`, searchMatch(p.title), p.id).Scan(&n); err != nil || n != 1 {
+		if err := db.R.QueryRow(`SELECT COUNT(*) FROM plays_search WHERE plays_search MATCH ? AND rowid=?`, database.TrigramMatch(p.title), p.id).Scan(&n); err != nil || n != 1 {
 			t.Fatalf("play %d (%q) not in the search index: %d, %v", p.id, p.title, n, err)
 		}
 	}

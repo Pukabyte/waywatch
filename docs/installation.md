@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.23`); replace it with the version you want.
+pin the version (`0.1.0-beta.24`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.23
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.24
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -52,6 +52,7 @@ services:
       TZ: America/Chicago
       # WAYWATCH_BASE_URL: https://waywatch.example.com   # enables Secure cookies
       # WAYWATCH_TRUSTED_PROXIES: 172.16.0.0/12           # when behind a reverse proxy
+      # WAYWATCH_DB_CACHE_MB: 64                          # database cache; raise the memory limit with it
     read_only: true
     security_opt:
       - no-new-privileges:true
@@ -118,8 +119,9 @@ The example limits memory to 256 MB, which is plenty for a home server with
 a few media servers. Memory grows mainly with the number of concurrent
 streams, connected agents and the size of history exports and imports; if
 the container is killed for running out of memory (`docker inspect` shows
-`OOMKilled: true`), raise the limit. Waywatch has no memory or CPU settings of
-its own. Bound outbound requests with
+`OOMKilled: true`), raise the limit. The database cache takes up to 64 MB of
+it; `WAYWATCH_DB_CACHE_MB` changes that ([configuration.md](configuration.md)).
+If you raise it, raise the limit by as much. Bound outbound requests with
 `WAYWATCH_MAX_CONCURRENT_POLLS` if many servers are monitored.
 
 ### Image size
@@ -135,7 +137,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.23`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.24`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -150,7 +152,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.23
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.24
 ```
 
 Stopping the container (`docker stop`) sends `SIGTERM`; Waywatch finishes

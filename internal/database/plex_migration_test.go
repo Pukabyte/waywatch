@@ -11,7 +11,7 @@ import (
 // openRaw opens a writer connection without running migrations.
 func openRaw(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := sql.Open("sqlite", dsn(filepath.Join(t.TempDir(), "m.db"), false))
+	db, err := sql.Open("sqlite", dsn(filepath.Join(t.TempDir(), "m.db"), false, 0))
 	if err != nil {
 		t.Fatal(err)
 	}

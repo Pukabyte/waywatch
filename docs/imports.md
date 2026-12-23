@@ -67,7 +67,9 @@ checks to avoid adding a play twice, and only links users with an exact server
 account-id match. A newly seen server account is added with its source id;
 name-only matches are never automatic. Active sessions are deferred until a
 later run. Plex treats its `viewedAt` event as a completed watch because Plex
-does not report a stop time there.
+does not report a stop time there. That time is near the end of the play, so an
+entry is skipped when Waywatch already recorded the same user playing that item
+at that time.
 
 The seven-day overlap bounds recurring source reads. It is not an archive
 backfill: use a manual server import with no **since** date for all retained
@@ -165,6 +167,8 @@ response, the inner `data` object, or just the array of rows.
      started within the duplicate window (5 minutes by default, 0-120). These
      are typically plays Waywatch recorded live. They are skipped unless you
      turn that off. Plays from the same import are never counted.
+     Plex's own history has the time an item was marked watched, so its rows
+     also match a play that was going on at that time.
 5. **Import.** Plays are written in batches of 500 in the background. Progress
    is shown; you can leave the page.
 

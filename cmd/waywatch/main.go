@@ -86,7 +86,7 @@ func run() error {
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return fmt.Errorf("data directory: %w", err)
 	}
-	db, err := database.Open(ctx, cfg.DatabasePath())
+	db, err := database.Open(ctx, cfg.DatabasePath(), database.WithCache(cfg.DatabaseCacheMB))
 	if err != nil {
 		return err
 	}

@@ -542,13 +542,25 @@ func (s *Service) SetMapping(ctx context.Context, id int64, m Mapping, allowed f
 // probableDupSQL is true for an existing play (not from this import) on the
 // same server, of the same item (or title, when the source has no item id),
 // started within the window, by the same user (or any user when the source
-// recorded none). Parameters: server_id, window_ms, window_ms, import_id.
-const probableDupSQL = `EXISTS (SELECT 1 FROM plays p WHERE p.server_id=?
-	AND p.started_at BETWEEN r.started_at-? AND r.started_at+?
-	AND (p.import_id IS NULL OR p.import_id<>?)
+// recorded none).
+//
+// Plex's history has the time an item was marked watched, near the end of the
+// play, instead of the start. Such a row also matches a play of the item by
+// the same user that was going on at that time.
+//
+// r is an import row with its source as r.source. Parameters: server_id,
+// window_ms, import_id.
+const probableDupSQL = `(EXISTS (SELECT 1 FROM plays p WHERE p.server_id=?1
+	AND p.started_at BETWEEN r.started_at-?2 AND r.started_at+?2
+	AND (p.import_id IS NULL OR p.import_id<>?3)
 	AND ((r.item_id<>'' AND p.item_remote_id=r.item_id) OR (r.item_id='' AND p.title=r.title COLLATE NOCASE))
 	AND (r.user_key='' OR (r.user_name<>'' AND p.user_name=r.user_name COLLATE NOCASE)
-		OR (r.user_id<>'' AND p.media_user_id IN (SELECT mu.id FROM media_users mu WHERE mu.server_id=p.server_id AND mu.remote_id=r.user_id))))`
+		OR (r.user_id<>'' AND p.media_user_id IN (SELECT mu.id FROM media_users mu WHERE mu.server_id=p.server_id AND mu.remote_id=r.user_id))))
+	OR (r.source='plex-history' AND r.item_id<>'' AND EXISTS (SELECT 1 FROM plays p INDEXED BY plays_item
+		WHERE p.server_id=?1 AND p.item_remote_id=r.item_id AND p.started_at<=r.started_at+?2
+		AND COALESCE(p.stopped_at,p.last_seen_at)>=r.started_at-?2 AND (p.import_id IS NULL OR p.import_id<>?3)
+		AND ((r.user_name<>'' AND p.user_name=r.user_name COLLATE NOCASE)
+			OR p.media_user_id IN (SELECT mu.id FROM media_users mu WHERE mu.server_id=?1 AND mu.remote_id=r.user_id)))))`
 
 // Duplicates counts rows that duplicate existing history under the saved mapping.
 func (s *Service) Duplicates(ctx context.Context, id int64) (*Duplicates, error) {
@@ -564,10 +576,10 @@ func (s *Service) Duplicates(ctx context.Context, id int64) (*Duplicates, error)
 		}
 		var checked, existing, probable int64
 		err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*),
-			COALESCE(SUM(EXISTS (SELECT 1 FROM plays p WHERE p.server_id=? AND p.import_key=r.source_key)),0),
-			COALESCE(SUM(NOT EXISTS (SELECT 1 FROM plays p WHERE p.server_id=? AND p.import_key=r.source_key) AND `+probableDupSQL+`),0)
-			FROM import_rows r WHERE r.import_id=? AND r.server_key=?`,
-			*d.TargetServerID, *d.TargetServerID, *d.TargetServerID, window, window, id, id, d.ServerKey).Scan(&checked, &existing, &probable)
+			COALESCE(SUM(EXISTS (SELECT 1 FROM plays p WHERE p.server_id=?1 AND p.import_key=r.source_key)),0),
+			COALESCE(SUM(NOT EXISTS (SELECT 1 FROM plays p WHERE p.server_id=?1 AND p.import_key=r.source_key) AND `+probableDupSQL+`),0)
+			FROM (SELECT *, json_extract(data,'$.source') AS source FROM import_rows WHERE import_id=?3 AND server_key=?4) r`,
+			*d.TargetServerID, window, id, d.ServerKey).Scan(&checked, &existing, &probable)
 		if err != nil {
 			return nil, err
 		}

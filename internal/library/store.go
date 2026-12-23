@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/analytics"
+	"github.com/TaakoOfficial/waywatch/internal/itemtags"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
 
@@ -205,9 +206,44 @@ func (s *Service) savePage(ctx context.Context, serverID int64, st *SyncState, l
 	})
 }
 
+// pageTx prepares each statement once per page. Compiling the ones that write
+// an item, with the item triggers, takes longer than running them.
+type pageTx struct {
+	tx    *sql.Tx // closes the statements when it ends
+	stmts map[string]*sql.Stmt
+}
+
+func (p *pageTx) prepare(ctx context.Context, q string) (*sql.Stmt, error) {
+	if st := p.stmts[q]; st != nil {
+		return st, nil
+	}
+	st, err := p.tx.PrepareContext(ctx, q)
+	if err == nil {
+		p.stmts[q] = st
+	}
+	return st, err
+}
+
+func (p *pageTx) ExecContext(ctx context.Context, q string, args ...any) (sql.Result, error) {
+	st, err := p.prepare(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	return st.ExecContext(ctx, args...)
+}
+
+func (p *pageTx) QueryRowContext(ctx context.Context, q string, args ...any) *sql.Row {
+	st, err := p.prepare(ctx, q)
+	if err != nil {
+		return p.tx.QueryRowContext(ctx, q, args...) // returns the error in the row
+	}
+	return st.QueryRowContext(ctx, args...)
+}
+
 // upsertItems stores the valid items of a page and returns how many it stored.
 func upsertItems(ctx context.Context, tx *sql.Tx, serverID, gen int64, lib passLibrary, items []providers.LibraryItem, now int64, baseline bool) (int64, error) {
 	var seen int64
+	page := &pageTx{tx: tx, stmts: map[string]*sql.Stmt{}}
 	for i := range items {
 		it := &items[i]
 		if it.ID == "" || len(it.ID) > 200 {
@@ -217,7 +253,7 @@ func upsertItems(ctx context.Context, tx *sql.Tx, serverID, gen int64, lib passL
 		if libID == "" {
 			libID = it.LibraryID
 		}
-		if err := upsertItem(ctx, tx, serverID, gen, libID, it, now, baseline); err != nil {
+		if err := upsertItem(ctx, page, serverID, gen, libID, it, now, baseline); err != nil {
 			return seen, err
 		}
 		seen++
@@ -225,7 +261,7 @@ func upsertItems(ctx context.Context, tx *sql.Tx, serverID, gen int64, lib passL
 	return seen, nil
 }
 
-func upsertItem(ctx context.Context, tx *sql.Tx, serverID, gen int64, libID string, it *providers.LibraryItem, now int64, baseline bool) error {
+func upsertItem(ctx context.Context, tx *pageTx, serverID, gen int64, libID string, it *providers.LibraryItem, now int64, baseline bool) error {
 	hash := metaHash(libID, it)
 	var (
 		id        int64
@@ -276,9 +312,6 @@ func upsertItem(ctx context.Context, tx *sql.Tx, serverID, gen int64, libID stri
 			WHERE id=?`, args...); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM library_item_tags WHERE item_id=?`, id); err != nil {
-			return err
-		}
 	case removedAt == nil:
 		// The usual case in every complete pass. Not touching removed_at keeps
 		// SQLite from rewriting the item's entry in every partial index.
@@ -291,18 +324,15 @@ func upsertItem(ctx context.Context, tx *sql.Tx, serverID, gen int64, libID stri
 		}
 	}
 	if isNew || oldHash != hash {
-		for _, g := range it.Genres {
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO library_item_tags(item_id,kind,name) VALUES(?,'genre',?)`, id, cut(g, 100)); err != nil {
-				return err
-			}
+		genres, actors := make([]string, len(it.Genres)), make([]string, min(len(it.Actors), 20))
+		for i := range genres {
+			genres[i] = cut(it.Genres[i], 100)
 		}
-		for i, a := range it.Actors {
-			if i >= 20 {
-				break
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO library_item_tags(item_id,kind,name) VALUES(?,'actor',?)`, id, cut(a, 200)); err != nil {
-				return err
-			}
+		for i := range actors {
+			actors[i] = cut(it.Actors[i], 200)
+		}
+		if err := itemtags.Set(ctx, tx, id, isNew, genres, actors); err != nil {
+			return err
 		}
 	}
 	if !baseline {

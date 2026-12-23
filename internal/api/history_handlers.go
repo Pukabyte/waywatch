@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/auth"
+	"github.com/TaakoOfficial/waywatch/internal/database"
 )
 
 // HistoryRow is one play as returned by the API.
@@ -182,7 +183,7 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 		}
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
 		cond := `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`
-		if m := searchMatch(v); m != "" {
+		if m := database.TrigramMatch(v); m != "" {
 			// The trigram index (plays_search) narrows the candidates; the
 			// LIKE condition still decides, so results are unchanged. Plays
 			// not indexed yet wait in plays_search_queue and are always
@@ -205,29 +206,6 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 		}
 	}
 	return where, args, q.Get("include_active") != "1", nil
-}
-
-// searchMatch returns an FTS5 query for the plays_search trigram index
-// that every play whose text contains v matches: all of v's
-// three-character pieces (the index folds case, so it matches at least
-// what LIKE does). Text shorter than three characters has no pieces and
-// returns "": the search then reads every play, as before the index.
-func searchMatch(v string) string {
-	r := []rune(v)
-	if len(r) < 3 {
-		return ""
-	}
-	seen := map[string]bool{}
-	var parts []string
-	for i := 0; i+3 <= len(r); i++ {
-		t := string(r[i : i+3])
-		if seen[t] {
-			continue
-		}
-		seen[t] = true
-		parts = append(parts, `"`+strings.ReplaceAll(t, `"`, `""`)+`"`)
-	}
-	return strings.Join(parts, " AND ")
 }
 
 // filteredOnEnum reports whether the conditions filter on play method,
@@ -372,7 +350,7 @@ func (s *Server) listHistory(w http.ResponseWriter, r *http.Request) error {
 	var total int64
 	pageQ, pageArgs := `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE `+where+
 		` ORDER BY `+order+` LIMIT ? OFFSET ?`, append(args, limit, offset)
-	if searchMatch(strings.TrimSpace(r.URL.Query().Get("q"))) != "" {
+	if database.TrigramMatch(strings.TrimSpace(r.URL.Query().Get("q"))) != "" {
 		// Indexed text search: one pass over the matches gives both the
 		// total and the page, instead of reading every match twice.
 		var ids []int64

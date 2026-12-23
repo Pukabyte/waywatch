@@ -31,6 +31,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
+	"github.com/TaakoOfficial/waywatch/internal/itemtags"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 )
@@ -200,20 +201,28 @@ func (s *Service) pageSize(incremental bool) int {
 	return 100
 }
 
-// Start launches the scheduler. It stops when ctx ends; call Wait afterwards.
+// Start launches the scheduler, the search indexer and the upkeep of item names. They stop when ctx ends; call Wait afterwards.
 func (s *Service) Start(ctx context.Context) error {
 	if s.prov == nil {
 		return errors.New("library: no provider source")
 	}
-	s.wg.Add(1)
+	s.wg.Add(3)
 	go func() {
 		defer s.wg.Done()
 		s.loop(ctx)
 	}()
+	go func() {
+		defer s.wg.Done()
+		itemtags.Maintain(ctx, s.db, s.log)
+	}()
+	go func() {
+		defer s.wg.Done()
+		s.indexLoop(ctx)
+	}()
 	return nil
 }
 
-// Wait blocks until the scheduler has stopped.
+// Wait blocks until all that Start launched has stopped.
 func (s *Service) Wait() { s.wg.Wait() }
 
 // RunNow asks for a pass of serverID as soon as the job is free.

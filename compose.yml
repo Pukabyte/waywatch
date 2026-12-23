@@ -2,7 +2,7 @@
 # Usage: docker compose up -d, then open http://<host>:8181 and follow setup.
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.23
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.24
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -14,6 +14,7 @@ services:
       TZ: America/Chicago
       # WAYWATCH_BASE_URL: https://waywatch.example.com   # enables Secure cookies
       # WAYWATCH_TRUSTED_PROXIES: 172.16.0.0/12           # when behind a reverse proxy
+      # WAYWATCH_DB_CACHE_MB: 64                          # database cache; raise the memory limit with it
     # The image runs as UID 65532. If ./data is created by the host first,
     # make it writable: sudo chown -R 65532:65532 ./data
     read_only: true

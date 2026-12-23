@@ -2,12 +2,18 @@ package people
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/TaakoOfficial/waywatch/internal/itemtags"
 )
 
-func genreFixture(t *testing.T) (*fixture, int64) {
+// genreFixture stores the genres of items with an id up to old the way it was
+// done before migration 0029, as in a conversion that is not finished.
+func genreFixture(t *testing.T, old int64) (*fixture, int64) {
 	t.Helper()
 	f := newFixture(t)
 	exec := func(q string, args ...any) {
@@ -19,9 +25,17 @@ func genreFixture(t *testing.T) (*fixture, int64) {
 	item := func(id, server int64, remote, kind, parent string, genres ...string) {
 		exec(`INSERT INTO library_items(id,server_id,remote_id,item_type,parent_remote_id,first_seen_at,last_seen_at) VALUES(?,?,?,?,?,1,1)`,
 			id, server, remote, kind, parent)
-		exec(`INSERT INTO library_item_tags(item_id,kind,name) VALUES(?,'actor','Someone')`, id)
-		for _, g := range genres {
-			exec(`INSERT INTO library_item_tags(item_id,kind,name) VALUES(?,'genre',?)`, id, g)
+		if id <= old {
+			exec(`INSERT INTO library_item_tags(item_id,kind,name) VALUES(?,'actor','Someone')`, id)
+			for _, g := range genres {
+				exec(`INSERT INTO library_item_tags(item_id,kind,name) VALUES(?,'genre',?)`, id, g)
+			}
+			return
+		}
+		if err := f.db.Tx(context.Background(), func(tx *sql.Tx) error {
+			return itemtags.Set(context.Background(), tx, id, true, genres, []string{"Someone"})
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	item(1, 1, "film", "movie", "", "Drama", "Crime")
@@ -47,7 +61,13 @@ func genreFixture(t *testing.T) (*fixture, int64) {
 }
 
 func TestProfileGenres(t *testing.T) {
-	f, id := genreFixture(t)
+	for _, old := range []int64{0, 2, 3, 6} {
+		t.Run(fmt.Sprintf("%d items not converted", old), func(t *testing.T) { testProfileGenres(t, old) })
+	}
+}
+
+func testProfileGenres(t *testing.T, old int64) {
+	f, id := genreFixture(t, old)
 	pr, err := f.st.Profile(context.Background(), id, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +87,7 @@ func TestProfileGenres(t *testing.T) {
 
 // A person's page must read that person's items, never the whole library.
 func TestProfileGenresStartFromPlays(t *testing.T) {
-	f, _ := genreFixture(t)
+	f, _ := genreFixture(t, 0)
 	rows, err := f.db.R.Query(`EXPLAIN QUERY PLAN ` + genreQuery("(1,2)"))
 	if err != nil {
 		t.Fatal(err)
@@ -87,7 +107,9 @@ func TestProfileGenresStartFromPlays(t *testing.T) {
 	}
 	all := strings.Join(plan, "\n")
 	if !strings.Contains(all, "SEARCH li USING") || !strings.Contains(all, "(server_id=? AND remote_id=?)") ||
-		strings.Contains(all, "library_item_tags_name") || strings.Contains(all, "SCAN li") {
+		strings.Contains(all, "SCAN li ") || strings.Contains(all+"\n", "SCAN li\n") || strings.Contains(all, "SCAN n\n") ||
+		!strings.Contains(all, "SEARCH t USING PRIMARY KEY (item_id=? AND kind=?)") ||
+		!strings.Contains(all, "SEARCH o USING PRIMARY KEY (item_id=? AND kind=?)") {
 		t.Fatalf("plan reads the whole library:\n%s", all)
 	}
 }

@@ -510,8 +510,13 @@ func orderBy(sort string) (string, error) {
 // server or added index instead, which would mean sorting every match (it
 // does not change the value).
 func pageOf(where, order, limit string) string {
+	return pageFrom("library_items i", where, order, limit)
+}
+
+// pageFrom is pageOf choosing the ids from another FROM clause.
+func pageFrom(from, where, order, limit string) string {
 	where = strings.NewReplacer("i.server_id=", "+i.server_id=", "i.server_id IN", "+i.server_id IN", "COALESCE(", "+COALESCE(").Replace(where)
-	return ` FROM (SELECT i.id AS page_id FROM library_items i WHERE ` + where + order + ` ` + limit + `) x
+	return ` FROM (SELECT i.id AS page_id FROM ` + from + ` WHERE ` + where + order + ` ` + limit + `) x
 		CROSS JOIN library_items i ON i.id=x.page_id JOIN servers sv ON sv.id=i.server_id
 		LEFT JOIN libraries l ON l.server_id=i.server_id AND l.remote_id=i.library_remote_id` + order
 }
@@ -524,6 +529,9 @@ func (s *Service) Items(ctx context.Context, f Filter, q ItemQuery) ([]Item, int
 	}
 	if q.Type != "" && !slices.Contains(itemTypes, q.Type) {
 		return nil, 0, badRequest("unknown type")
+	}
+	if f.Scope != nil && len(f.Scope) == 0 {
+		return []Item{}, 0, nil // SQLite refuses the forced index of a search that can match nothing
 	}
 	if q.Limit <= 0 {
 		q.Limit = 50
@@ -542,7 +550,6 @@ func (s *Service) Items(ctx context.Context, f Filter, q ItemQuery) ([]Item, int
 		args = append(args, q.LibraryID)
 	}
 	v := strings.TrimSpace(q.Q)
-	from := " FROM library_items i"
 	var total int64
 	if !q.Removed && v == "" {
 		if err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(i.items),0) FROM library_totals i WHERE `+w, args...).Scan(&total); err != nil {
@@ -555,12 +562,30 @@ func (s *Service) Items(ctx context.Context, f Filter, q ItemQuery) ([]Item, int
 		w += " AND i.removed_at IS NULL"
 	}
 	if v != "" {
-		w += ` AND (i.title LIKE ? ESCAPE '\' OR i.parent_title LIKE ? ESCAPE '\')`
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+		like, escape := "%"+v+"%", ""
+		if strings.ContainsAny(v, `\%_`) {
+			// Only when needed: it slows a scan of a large library by about 4%.
+			like, escape = "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)+"%", ` ESCAPE '\'`
+		}
+		w += ` AND (i.title LIKE ?` + escape + ` OR i.parent_title LIKE ?` + escape + `)`
 		args = append(args, like, like)
+		if !q.Removed && q.Type != string(providers.ItemSeries) {
+			ids, ok, err := s.searchIDs(ctx, v, like, w, args)
+			if err != nil {
+				return nil, 0, err
+			}
+			if ok {
+				total = int64(len(ids))
+				if int64(q.Offset) >= total {
+					return []Item{}, total, nil
+				}
+				items, err := s.readItems(ctx, pageFrom(idList, "1", order, "LIMIT ? OFFSET ?"), []any{jsonIDs(ids), q.Limit, q.Offset})
+				return items, total, err
+			}
+		}
 	}
 	if q.Removed || v != "" {
-		count := from
+		count := " FROM library_items i"
 		if !q.Removed && q.Type != string(providers.ItemSeries) {
 			// Holds both titles, so the search does not read the items themselves.
 			count += " INDEXED BY library_items_by_title"
@@ -572,20 +597,26 @@ func (s *Service) Items(ctx context.Context, f Filter, q ItemQuery) ([]Item, int
 	if total == 0 || int64(q.Offset) >= total {
 		return []Item{}, total, nil
 	}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+pageOf(w, order, "LIMIT ? OFFSET ?"), append(args, q.Limit, q.Offset)...)
+	items, err := s.readItems(ctx, pageOf(w, order, "LIMIT ? OFFSET ?"), append(args, q.Limit, q.Offset))
+	return items, total, err
+}
+
+// readItems reads the items of a FROM clause built by pageOf or pageFrom.
+func (s *Service) readItems(ctx context.Context, from string, args []any) ([]Item, error) {
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+from, args...)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
 	defer rows.Close()
 	out := []Item{}
 	for rows.Next() {
 		it, err := scanItem(rows)
 		if err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		out = append(out, it)
 	}
-	return out, total, rows.Err()
+	return out, rows.Err()
 }
 
 // ---------------------------------------------------------------- changes

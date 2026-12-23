@@ -211,7 +211,7 @@ func (cs *commitState) prepare(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	// Same predicate as the preview, over a one-row "r".
-	cs.probable, err = tx.PrepareContext(ctx, `SELECT `+probableDupSQL+` FROM (SELECT ? AS started_at, ? AS item_id, ? AS title, ? AS user_key, ? AS user_name, ? AS user_id) r`)
+	cs.probable, err = tx.PrepareContext(ctx, `SELECT `+probableDupSQL+` FROM (SELECT ?4 AS started_at, ?5 AS item_id, ?6 AS title, ?7 AS user_key, ?8 AS user_name, ?9 AS user_id, ?10 AS source) r`)
 	return err
 }
 
@@ -269,8 +269,8 @@ func (cs *commitState) one(ctx context.Context, tx *sql.Tx, serverKey, uKey, key
 		return nil
 	}
 	if cs.imp.Mapping.SkipProbableDuplicates {
-		if err := cs.probable.QueryRowContext(ctx, *target, cs.window, cs.window, cs.imp.ID,
-			h.StartedAt.UnixMilli(), h.Item.ID, h.Item.Title, uKey, h.UserName, h.UserID).Scan(&dup); err != nil {
+		if err := cs.probable.QueryRowContext(ctx, *target, cs.window, cs.imp.ID,
+			h.StartedAt.UnixMilli(), h.Item.ID, h.Item.Title, uKey, h.UserName, h.UserID, h.Source).Scan(&dup); err != nil {
 			return err
 		}
 		if dup {

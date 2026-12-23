@@ -653,7 +653,7 @@ before and after migration 0026, single runs:
 | Items by date added, title or size | about 5 s | 1.5 to 3 ms |
 | Items by size, one server | 1.45 s | 1.5 ms |
 | Items, page 1,000 | 6.1 s | 45 ms |
-| Item search | 4.7 s | 0.65 s |
+| Item search (see [item search](#item-search)) | 4.7 s | 0.65 s |
 | Most watched | 0.67 s | 0.2 to 0.26 s |
 | Never watched | 44.3 s | 0.16 s |
 | Cold content | 10.2 s | 0.76 s |
@@ -701,12 +701,194 @@ The cost, on the same data (one run, database `synchronous=NORMAL`):
 | New item | 85 µs | 282 µs |
 
 A page of 100 new items therefore takes about 20 ms more to save, against the
-0.5 s pause between pages. Item search still reads every matching title, and
-duplicates every movie and episode, so those two keep growing with the
+0.5 s pause between pages. Finding
+duplicates still reads every movie and episode, so it keeps growing with the
 library.
 
 ```sh
 WAYWATCH_BENCH_ITEMS=1000000 go test ./internal/library -run '^$' -bench Library -benchtime 3x
+```
+
+### Library database size
+
+Migration 0029 stores each genre and actor name once (`library_names`) and
+only numbers per item (`library_item_names`). It also drops three indexes:
+two that newer indexes had replaced, and one over the names of all items.
+Measured with 1,043,568 items, each with three genres and twelve actors out of
+160,000 people:
+
+| | Before | After |
+|---|---:|---:|
+| Genres and actors | 933 MiB | 198 MiB |
+| Database, compacted | 1,437 MiB | 670 MiB |
+| Popular genres | 0.76 s | 0.59 s |
+| Popular actors | 1.48 s | 0.89 s |
+| Page of 100 items, unchanged | 7.0 ms | 7.0 ms |
+| Page of 100 items, all changed | 102 ms | 103 ms |
+| Page of 100 items, all new | 102 ms | 96 ms |
+| Deleting 100 items | 46 ms | 11 ms |
+
+The popular lists are averages of two runs, saved pages medians of nine and
+deletes of three, old and new in turn on a busy machine; the differences for
+saved pages are noise. The other Libraries page queries take the same time as
+before.
+
+**The upgrade** starts in 2 to 4 s at this size. The names are then moved in the
+background, in batches of about 60 ms with a pause as long after each. That took
+about ten minutes here; a slow disk needs longer. Pages and syncs work normally
+meanwhile and show the same results, though popular genres and actors are
+slower until it is done. A restart continues where it stopped. The file does not
+grow, because the new rows use the space the old ones free, and the write-ahead
+log stayed below 30 MiB. Half of the
+other writes went through at once and 99% waited less than 0.2 s; the longest
+waited 3.4 s, on a disk that was busy with other work.
+
+**The file keeps its size** until you choose **Compact database** under Settings
+→ Privacy & data retention ([privacy.md](privacy.md#disk-space)). Do that after
+the log says that library genres and actors are smaller now; before that there is
+less to gain.
+
+A name that no item has any more is removed by a daily check, on the second day
+it is found unused. The check reads every item's names, in short steps: 12 s of
+background reading at this size.
+
+### Item search
+
+Item search (`q`) matches a substring of the title or the series title.
+Migration 0030 adds a trigram index of the item titles (`library_search`) and
+a list of the distinct series titles (`library_search_parents`). They find the
+candidates, and the original `LIKE` condition checks each one, so results,
+order and totals are those of the scan. `internal/library/search_test.go`
+compares the two.
+
+Measured with 1,018,568 items, 25,598 series and generated titles of 15.5
+characters on average. Medians of three runs (ten for the last two
+rows), sorted by date added, with other work on the machine:
+
+| Search | Matches | Before | After |
+|---|---:|---:|---:|
+| Word that is not there | 0 | 484 ms | 8 ms |
+| Two words | 100 | 7.0 s | 39 ms |
+| One word | 4,654 | 624 ms | 75 ms |
+| One word | 10,886 | 700 ms | 188 ms |
+| Part of common words | 14,382 | 556 ms | 226 ms |
+| `Episode 1` (scan) | 52,057 | 672 ms | 679 ms |
+| `the` (scan) | 289,401 | 620 ms | 617 ms |
+
+Reading many candidates one by one would be slower than the scan, so the scan
+still runs when more than one item in 25 (at most 20,000; three quarters of
+that by title) is a candidate. Finding that out takes up to about 30 ms, most
+of it won back by a simpler `LIKE` in the scan: in ten alternating runs these
+two and `ing` were between 1 and 17 ms slower than before (3% at most). The
+scan also serves text of one or two characters, series and removed items. The
+`items/search` benchmark went from 655 ms to 88 ms.
+
+Size was the reason for this layout. The same titles indexed in other ways:
+
+| Index | Size |
+|---|---:|
+| Item titles, `detail=none` (used) | 16.8 MiB |
+| Item and series title of every item, `detail=none` | 26.8 MiB |
+| Item titles, `detail=full` | 43.4 MiB |
+| Item and series title of every item, `detail=column` | 73.6 MiB |
+
+The list of series titles takes 0.45 MiB. Together that is 3% of that database
+(579 MiB).
+
+New, renamed and deleted items are queued (`library_search_queue`) and indexed
+in batches of 2,000 every minute; searches check queued items too. The
+migration only queues the existing items: 1.4 to 4.5 s for the million. The
+index is then built in the background in about 25 s, in batches that hold the
+writer for 15 ms (median; 0.4 s at most). Until few enough are left, searches
+use the scan.
+
+Saving a page of 100 items, before and after. The trigger only queues, and
+each statement is now prepared once per page rather than once per item, which
+saves more than the trigger costs:
+
+| Page of 100 | Before | After |
+|---|---:|---:|
+| Seen again, unchanged | 9.3 ms | 3.3 ms |
+| Metadata changed | 58 ms | 16 ms |
+| Renamed | 61 ms | 13 ms |
+| New | 10.3 ms | 3.7 ms |
+
+## Database cache
+
+`WAYWATCH_DB_CACHE_MB` is the memory the page caches of all database
+connections (one writer, two to four readers) may use together; each gets an
+equal share. Until 0.1.0-beta.23 every connection had SQLite's default of
+2,000 KiB.
+
+The setting counts real memory. A cached 4 KiB page takes 9.1 KiB of the
+process, because the SQLite driver's allocator rounds a page and its header up
+to 8 KiB and fits seven in a 64 KiB block. SQLite's own `cache_size` in KiB
+does not count that: 64 MiB for each of five connections measured 620 MiB, not
+320.
+
+Memory with every connection's cache full, 1,000,000 items (593 MB database),
+five connections. Windows is the working set, Linux the resident memory (RSS)
+in a container limited to 256 MB. The process itself is about 15 MB of it.
+
+| Total | Windows | Linux | Windows, after the readers closed |
+|---|---:|---:|---:|
+| Before (SQLite's default) | 38 MiB | 38 MiB | 22 MiB |
+| 32 MB | 47 MiB | not measured | 23 MiB |
+| **64 MB (default)** | 75 MiB | 75 MiB | 25 to 30 MiB |
+| 128 MB | 131 MiB | 132 MiB | 40 MiB |
+| 256 MB | 244 MiB | 244 MiB | 60 MiB |
+| 700 MB (`cache_size` of 64 MiB each) | 634 MiB | not measured | 135 MiB |
+
+Speed on the same data, with a commit before every query, because a commit
+empties the readers' caches. Each cell is the median of four processes run in
+alternating order (each the median of three to five runs):
+
+| Windows | Before | 32 MB | **64 MB** | 128 MB | 256 MB | 700 MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Popular actors | 360 ms | 278 ms | 223 ms | 153 ms | 154 ms | 150 ms |
+| Popular genres | 327 ms | 265 ms | 206 ms | 162 ms | 169 ms | 159 ms |
+| Transcoding | 320 ms | 268 ms | 224 ms | 168 ms | 165 ms | 162 ms |
+| Recommendations | 298 ms | 255 ms | 215 ms | 172 ms | 179 ms | 173 ms |
+| Cold content | 590 ms | 527 ms | 505 ms | 525 ms | 528 ms | 393 ms |
+| Duplicates | 1.70 s | 1.69 s | 1.60 s | 1.65 s | 1.62 s | 1.46 s |
+
+| Linux | Before | 32 MB | **64 MB** | 128 MB | 256 MB | 700 MB |
+|---|---:|---:|---:|---:|---:|---:|
+| Popular actors | 126 ms | 127 ms | 122 ms | 137 ms | 117 ms | 121 ms |
+| Popular genres | 144 ms | 125 ms | 128 ms | 137 ms | 135 ms | 124 ms |
+| Cold content | 331 ms | 315 ms | 322 ms | 347 ms | 333 ms | 367 ms |
+| Duplicates | 1.22 s | 1.17 s | 1.18 s | 1.25 s | 1.24 s | 1.29 s |
+
+| Read from the file | Before | 32 MB | **64 MB** | 128 MB |
+|---|---:|---:|---:|---:|
+| Popular actors | 50 MB | 32 MB | 17 MB | 0 MB |
+| Popular genres | 38 MB | 25 MB | 12 MB | 0 MB |
+| Saving 100 changed items | 10.5 MB | not measured | 5.5 MB | 5.2 MB |
+| Saving 100 unchanged items | 0.05 MB | 0.05 MB | 0.05 MB | 0.04 MB |
+
+So most of the gain is on Windows, where reading a page the system already
+holds in memory is expensive. On Linux (a container on the same machine, with
+the file on a local volume) the differences are within noise, and the cache
+mainly saves reads. Slow or network disks were not measured.
+
+64 MB is the default because it saves about two thirds of those reads and half
+of the reads of a sync that changes items, for at most 37 MB more memory than
+before. 128 MB is faster still on Windows, but adds up to 93 MB, too much for
+the 256 MB container limit in `compose.yml` once a sync or an export runs as
+well. Past 128 MB little improves until the cache holds most of the tables a
+query reads.
+
+Readers unused for 5 minutes close, which frees their caches; with a shorter
+timeout set for the test, memory fell as shown above. The writer stays open
+and keeps its share, at most 13 MB of the default.
+
+To compare totals, keep the seeded database and run one size per process: the
+connections of a process share one pool of pages, so several sizes open at
+once in one process all look alike.
+
+```sh
+WAYWATCH_BENCH_LIBRARY_DB=/tmp/library.db WAYWATCH_BENCH_ITEMS=1000000 WAYWATCH_DB_CACHE_MB=128 \
+  go test ./internal/library -run '^$' -bench '^BenchmarkLibrary$' -benchtime 3x
 ```
 
 ## Load tests

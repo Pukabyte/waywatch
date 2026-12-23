@@ -271,3 +271,63 @@ func TestAutomaticProviderSchedulesCommitOnceAndDedupesRepeat(t *testing.T) {
 		}
 	}
 }
+
+// Plex reports when an item was marked watched, which is near the end of the
+// play. A play Waywatch recorded live must not be imported a second time.
+func TestPlexHistorySkipsPlaysRecordedLive(t *testing.T) {
+	e := newTestEnv(t)
+	plex := newHistoryServer(t, e, "Plex", providers.KindPlex)
+	user, other := e.mediaUser(plex, "7", "Viewer"), e.mediaUser(plex, "8", "Other")
+	start := e.svc.now().Add(-5 * time.Hour)
+	live := func(u int64, item string, from, to time.Time) {
+		t.Helper()
+		if _, err := e.db.W.Exec(`INSERT INTO plays(server_id,media_user_id,item_type,item_remote_id,title,state,started_at,last_seen_at,stopped_at)
+			VALUES(?,?,'movie',?,'Movie','ended',?,?,?)`, plex, u, item, from.UnixMilli(), to.UnixMilli(), to.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live(user, "10", start, start.Add(2*time.Hour))
+	live(other, "11", start, start.Add(2*time.Hour))
+	live(user, "12", start, start.Add(30*time.Minute))
+	watched := start.Add(108 * time.Minute)
+	play := func(item string, at time.Time) providers.HistoricalPlay {
+		return providers.HistoricalPlay{Key: "plex:" + item, Source: "plex-history", UserID: "7",
+			Item: providers.MediaItem{ID: item, Title: "Movie"}, StartedAt: at, StartApprox: true}
+	}
+	pullFake.mu.Lock()
+	pullFake.plays = []providers.HistoricalPlay{
+		play("10", watched), // the live play
+		play("11", watched), // only somebody else watched it live
+		play("12", watched), // a later play of the same item
+		play("13", watched), // not seen live
+	}
+	pullFake.mu.Unlock()
+
+	imp, err := e.svc.CreatePull(e.ctx, plex, Options{}, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imp = e.wait(imp.ID, StatusReady)
+	p, err := e.svc.Preview(e.ctx, imp.ID, allowAll)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := Mapping{DuplicateWindowMinutes: 5, SkipProbableDuplicates: true, DefaultUserAction: ActionSkip,
+		Servers: []ServerDecision{{ServerKey: p.Servers[0].ServerKey, TargetServerID: &plex}},
+		Users:   []UserDecision{{ServerKey: p.Users[0].ServerKey, UserKey: p.Users[0].UserKey, Action: ActionMap, MediaUserID: &user}}}
+	if err := e.svc.SetMapping(e.ctx, imp.ID, m, allowAll); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := e.svc.Duplicates(e.ctx, imp.ID); err != nil || d.Checked != 4 || d.Probable != 1 {
+		t.Fatalf("duplicates = %+v, %v", d, err)
+	}
+	if err := e.svc.Commit(e.ctx, imp.ID, allowAll); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(imp.ID, StatusCommitted)
+	for item, want := range map[string]int64{"10": 1, "11": 2, "12": 2, "13": 1} {
+		if got := e.count(`SELECT count(*) FROM plays WHERE server_id=? AND item_remote_id=?`, plex, item); got != want {
+			t.Errorf("item %s has %d plays, want %d", item, got, want)
+		}
+	}
+}

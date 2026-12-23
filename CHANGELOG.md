@@ -5,6 +5,30 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.24] - 2026-12-23
+
+### Added
+
+- Automatic history imports now work for Plex and Silo as well as Emby. They are off until you enable them per server through the API, see `docs/imports.md`. Servers that are due take turns, and accounts not seen before are added by their exact id. Thanks to Pukabyte.
+- `WAYWATCH_DB_CACHE_MB` (or `--db-cache-mb`) sets how much memory the database cache may use in total, from 16 to 1024 MB. The new default is 64 MB; before, it was about 22 MB. Large libraries read less from disk, and on Windows their genre, actor and recommendation lists load about a third faster. On Linux the difference is small. Waywatch can use up to about 40 MB more memory while busy; to keep the earlier use, set it to 22.
+
+### Changed
+
+- The database of a large library is much smaller. Each genre and actor name is now stored once instead of once per item: with a million items and fifteen names each, a 1.4 GB database becomes 670 MB. Popular genres and actors load faster too. After the upgrade Waywatch converts the existing names in the background, which can take five to ten minutes, or longer on a slow disk, for a library that size, and keeps working normally meanwhile. When the log says it is done, use Compact database under Settings > Privacy & data retention to give the space back to the disk. See `docs/performance.md`.
+
+### Fixed
+
+- Plex history imports no longer add a second play for something Waywatch already recorded live. Plex reports when an item was marked watched, near the end of the play, and only plays that started within five minutes of that were recognised.
+- A full Plex history import no longer stops silently after 400 pages. Thanks to Pukabyte.
+- Searching the Libraries page is much faster on very large libraries. With a million items, a search for a title took 0.5 s or more, and several seconds for some; most now take 10 to 230 ms. Searches of one or two characters, very common words, series and removed items still read the titles as before. Results are the same.
+- Library syncs save new and changed items in about a third of the time.
+- Searching the library with an account that has access to no server gives an empty list instead of an error.
+
+### Upgrading
+
+- Back up first: beta.23 cannot open the database once beta.24 has upgraded it.
+- The library search index is built in the background after the first start (about half a minute for a million items). Until then searches work at the earlier speed. It adds about 17 MB per million items to the database.
+
 ## [0.1.0-beta.23] - 2026-12-22
 
 ### Added

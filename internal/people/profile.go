@@ -8,6 +8,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/TaakoOfficial/waywatch/internal/itemtags"
 )
 
 // Totals are combined over the accounts a caller may see.
@@ -163,14 +165,13 @@ func genreQuery(in string) string {
 	return `WITH played AS MATERIALIZED (SELECT server_id, item_remote_id, COUNT(*) AS plays, COALESCE(SUM(watched_ms),0) AS watched
 			FROM plays WHERE state='ended' AND item_remote_id<>'' AND media_user_id IN ` + in + ` GROUP BY server_id, item_remote_id),
 		tagged AS MATERIALIZED (SELECT p.plays, p.watched,
-			CASE WHEN EXISTS (SELECT 1 FROM library_item_tags t WHERE t.item_id=li.id AND t.kind='genre') THEN li.id
+			CASE WHEN ` + itemtags.Has("li.id", itemtags.Genre) + ` THEN li.id
 			ELSE (SELECT s.id FROM library_items s WHERE li.parent_remote_id<>'' AND s.server_id=li.server_id AND s.remote_id=li.parent_remote_id)
 			END AS tag_item
 			FROM played p CROSS JOIN library_items li ON li.server_id=p.server_id AND li.remote_id=p.item_remote_id)
-		SELECT * FROM (SELECT t.name, SUM(g.plays), SUM(g.watched) FROM tagged g
-			CROSS JOIN library_item_tags t ON t.item_id=g.tag_item AND t.kind='genre' GROUP BY t.name ORDER BY 2 DESC, t.name LIMIT 10)
+		SELECT * FROM (` + itemtags.Ranked("tagged", "tag_item", itemtags.Genre, "SUM(s.plays)", "SUM(s.watched)") + ` ORDER BY 2 DESC, name LIMIT 10)
 		UNION ALL SELECT NULL, COALESCE(SUM(g.plays),0), COALESCE(SUM(g.watched),0) FROM tagged g
-			WHERE EXISTS (SELECT 1 FROM library_item_tags t WHERE t.item_id=g.tag_item AND t.kind='genre')`
+			WHERE ` + itemtags.Has("g.tag_item", itemtags.Genre)
 }
 
 func (s *Store) genres(ctx context.Context, pr *Profile, in string, args []any) error {

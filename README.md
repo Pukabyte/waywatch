@@ -68,7 +68,7 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.23`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.24`): the
 `latest` tag only follows final releases.
 
 ```sh
@@ -105,6 +105,7 @@ Builds from source are for development; to run Waywatch, use the image. See
 | `WAYWATCH_SECURE_COOKIES` | — | from base URL | Force the Secure cookie flag |
 | `WAYWATCH_POLL_INTERVAL` | `--poll-interval` | `10s` | Base polling interval while streams are active |
 | `WAYWATCH_MAX_CONCURRENT_POLLS` | `--max-concurrent-polls` | `8` | Bound on simultaneous outbound requests |
+| `WAYWATCH_DB_CACHE_MB` | `--db-cache-mb` | `64` | Memory for the database cache in total, 16 to 1024 MB |
 | `WAYWATCH_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn`, `error` |
 | `WAYWATCH_LOG_FORMAT` | `--log-format` | `text` | `text` or `json` |
 | `WAYWATCH_SECRET_KEY` | — | generated `secret.key` | Base64 32-byte key for credential encryption |

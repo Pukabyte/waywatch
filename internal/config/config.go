@@ -48,9 +48,20 @@ type Config struct {
 	// LibraryIncrementalInterval is the time between quick library syncs
 	// (only items changed since the last one); negative turns them off.
 	LibraryIncrementalInterval time.Duration
+	// DatabaseCacheMB is the memory, in MiB, that the database page caches of
+	// all connections may use together.
+	DatabaseCacheMB int
 	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
 	DevFrontendURL string
 }
+
+// Limits of DatabaseCacheMB. The minimum is a little below what SQLite's own
+// default comes to. More than the maximum has no measured use.
+const (
+	minDatabaseCacheMB     = 16
+	defaultDatabaseCacheMB = 64
+	maxDatabaseCacheMB     = 1024
+)
 
 // DatabasePath returns the SQLite database file path.
 func (c *Config) DatabasePath() string { return filepath.Join(c.DataDir, "waywatch.db") }
@@ -71,6 +82,7 @@ func Load(args []string) (*Config, error) {
 		DevFrontendURL:     env("WAYWATCH_DEV_FRONTEND_URL", ""),
 		PollInterval:       10 * time.Second,
 		MaxConcurrentPolls: 8,
+		DatabaseCacheMB:    defaultDatabaseCacheMB,
 	}
 	level := env("WAYWATCH_LOG_LEVEL", "info")
 	proxies := env("WAYWATCH_TRUSTED_PROXIES", "")
@@ -88,6 +100,13 @@ func Load(args []string) (*Config, error) {
 			return nil, fmt.Errorf("WAYWATCH_MAX_CONCURRENT_POLLS: %w", err)
 		}
 		c.MaxConcurrentPolls = n
+	}
+	if v := os.Getenv("WAYWATCH_DB_CACHE_MB"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_DB_CACHE_MB: %w", err)
+		}
+		c.DatabaseCacheMB = n
 	}
 	c.LibrarySyncInterval = 6 * time.Hour
 	if v := os.Getenv("WAYWATCH_LIBRARY_SYNC_INTERVAL"); v != "" {
@@ -116,6 +135,7 @@ func Load(args []string) (*Config, error) {
 	fs.StringVar(&proxies, "trusted-proxies", proxies, "comma-separated CIDRs of trusted reverse proxies")
 	fs.DurationVar(&c.PollInterval, "poll-interval", c.PollInterval, "base provider polling interval")
 	fs.IntVar(&c.MaxConcurrentPolls, "max-concurrent-polls", c.MaxConcurrentPolls, "maximum simultaneous provider requests")
+	fs.IntVar(&c.DatabaseCacheMB, "db-cache-mb", c.DatabaseCacheMB, "memory for the database cache in MB, shared by all connections (16 to 1024)")
 	fs.DurationVar(&c.LibrarySyncInterval, "library-sync-interval", c.LibrarySyncInterval, "time between library item syncs of a server (0 = off)")
 	fs.StringVar(&c.DevFrontendURL, "dev-frontend-url", c.DevFrontendURL, "development only: proxy UI requests to this Vite dev server")
 	if err := fs.Parse(args); err != nil {
@@ -173,6 +193,9 @@ func Load(args []string) (*Config, error) {
 	}
 	if c.MaxConcurrentPolls < 1 {
 		return nil, errors.New("max concurrent polls must be at least 1")
+	}
+	if c.DatabaseCacheMB < minDatabaseCacheMB || c.DatabaseCacheMB > maxDatabaseCacheMB {
+		return nil, fmt.Errorf("database cache must be between %d and %d MB", minDatabaseCacheMB, maxDatabaseCacheMB)
 	}
 	if c.LibrarySyncInterval != 0 && c.LibrarySyncInterval < 15*time.Minute {
 		return nil, errors.New("library sync interval must be 0 (off) or at least 15m")

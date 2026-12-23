@@ -219,10 +219,13 @@ do. `/items`, `/watch` and `/cold` take `sort`, a column with `_asc` or `_desc`.
 
 ## Storage and retention
 
-Tracked items are stored in `library_items` (with genres and cast in
-`library_item_tags`), changes in `library_item_events`, and the sync state in
-`library_sync` and `library_sync_libraries`. Nothing about viewers is stored
-here; file paths are never requested or stored.
+Tracked items are stored in `library_items`. Genre and actor names are stored
+once each in `library_names`, and `library_item_names` says which item has
+which (after an upgrade some may still be in the older `library_item_tags`;
+see [performance.md](performance.md#library-database-size)). Changes are in
+`library_item_events`, and the sync state in `library_sync` and
+`library_sync_libraries`. Nothing about viewers is stored here; file paths are
+never requested or stored.
 
 Two retention policies apply (Settings → Privacy & data retention):
 
