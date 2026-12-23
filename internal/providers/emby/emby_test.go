@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -417,6 +418,33 @@ func TestPausedOutputRetention(t *testing.T) {
 	seeked.PlayState.PositionTicks += 31_000 * ticksPerMS
 	if got := p.mapSessions([]sessionInfo{seeked})[0]; got.Output != nil || got.OutputLastReported {
 		t.Fatalf("seeked play reused output: %+v", got)
+	}
+}
+
+// A recorded Emby transcode without subtitles has no SubtitleStreamIndex.
+func TestPausedOutputRetentionWithoutSubtitles(t *testing.T) {
+	var all []sessionInfo
+	if err := json.Unmarshal(fixture(t, "live_sessions_transcode.json"), &all); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(all, func(s sessionInfo) bool { return s.TranscodingInfo != nil })
+	if i < 0 || all[i].PlayState.SubtitleStreamIndex != nil {
+		t.Fatal("fixture no longer holds a transcode without a subtitle index")
+	}
+	p := newFake(t).provider(t, testKey)
+	fresh := p.mapSessions(all[i : i+1])[0]
+	paused := all[i]
+	paused.PlayState.IsPaused = true
+	paused.TranscodingInfo = nil
+	got := p.mapSessions([]sessionInfo{paused})[0]
+	if fresh.Output == nil || got.Output == nil || !got.OutputLastReported || *got.Output != *fresh.Output {
+		t.Fatalf("retained output = %+v, want %+v", got.Output, fresh.Output)
+	}
+	// Turning subtitles on changes what is delivered.
+	index := 3
+	paused.PlayState.SubtitleStreamIndex = &index
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("changed subtitles reused output: %+v", got)
 	}
 }
 

@@ -98,6 +98,8 @@ const (
 
 // outputIdentity pins retained delivery data to one exact play configuration.
 // Missing server identity means no reuse: a wrong output is worse than none.
+// Emby omits a stream index when nothing is selected, such as subtitles that
+// are off, so an absent index is part of the identity and not a reason to skip.
 type outputIdentity struct {
 	sessionID, itemID, userID, deviceID, mediaSourceID string
 	method                                             providers.PlayMethod
@@ -126,7 +128,7 @@ func outputID(s *sessionInfo, method providers.PlayMethod, source providers.Stre
 		id.subtitleKnown, id.subtitleIndex = true, *s.PlayState.SubtitleStreamIndex
 	}
 	if id.sessionID == "" || id.itemID == "" || id.userID == "" || id.deviceID == "" || id.mediaSourceID == "" ||
-		!id.audioKnown || !id.subtitleKnown || id.method != providers.MethodTranscode || id.source == (providers.StreamInfo{}) {
+		id.method != providers.MethodTranscode || id.source == (providers.StreamInfo{}) {
 		return outputIdentity{}, false
 	}
 	return id, true
