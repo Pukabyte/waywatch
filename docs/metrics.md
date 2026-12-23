@@ -145,3 +145,16 @@ incomplete, and why.
 | Coverage | For play-derived figures: plays in the range, and how many belong to a tracked item. Plays of live TV, of items removed before tracking began and of servers that cannot list items are not counted. |
 
 "Plays" means ended plays that started within the range, as everywhere else.
+
+### Emby delivered stream details while paused
+
+Emby may report `PlayMethod=Transcode` but omit `TranscodingInfo`, especially
+while paused. The source format alone does not establish the delivered format.
+Waywatch retains previously reported output details only for the same paused
+playback and labels them **last reported** (`output_last_reported` in live
+session responses). It does not reuse transcoder speed, progress or CPU values.
+
+Retained details are bounded, discarded when the playback context changes, and
+kept in memory only. If Waywatch never observed the delivered details, or they
+have expired, they remain unknown and the session explains why. A restart cannot
+recover details Emby has not reported again.

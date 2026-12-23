@@ -257,7 +257,7 @@
 					<table class="w-full text-xs">
 						<caption class="sr-only">Stream details: source and delivered</caption>
 						<thead>
-							<tr class="text-subtle"><th scope="col" class="pb-1 text-left font-normal"></th><th scope="col" class="pb-1 text-left font-normal">Source</th><th scope="col" class="pb-1 text-left font-normal">Delivered</th></tr>
+							<tr class="text-subtle"><th scope="col" class="pb-1 text-left font-normal"></th><th scope="col" class="pb-1 text-left font-normal">Source</th><th scope="col" class="pb-1 text-left font-normal">Delivered{s.output_last_reported ? ' (last reported)' : ''}</th></tr>
 						</thead>
 						<tbody class="num text-fg">
 							{#each [
@@ -280,6 +280,11 @@
 							{/each}
 						</tbody>
 					</table>
+					{#if s.output_last_reported}
+						<p class="mt-2 text-subtle">Last values reported by Emby. Current delivered details are unavailable for this paused session.</p>
+					{:else if s.provider === 'emby' && s.method === 'transcode' && !s.output}
+						<p class="mt-2 text-subtle">Emby reports transcoding but has not supplied delivered stream details.</p>
+					{/if}
 				</section>
 				<section>
 					<h4 class="eyebrow mb-2">Session</h4>

@@ -16880,6 +16880,9 @@
         "output": {
           "$ref": "#/components/schemas/providers.StreamInfo"
         },
+        "output_last_reported": {
+          "type": "boolean"
+        },
         "paused_ms": {
           "type": "integer"
         },

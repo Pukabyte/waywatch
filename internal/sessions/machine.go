@@ -415,7 +415,10 @@ func applySessionFields(p *Play, s providers.Session) {
 	p.State = s.State
 	p.Method = s.Method
 	p.Source = s.Source
-	p.Output = s.Output
+	// Retained paused output is a UI annotation, not a fresh provider report.
+	if !s.OutputLastReported {
+		p.Output = s.Output
+	}
 	p.Transcode = s.Transcode
 	p.SubtitleBurnIn = s.SubtitleBurnIn
 }

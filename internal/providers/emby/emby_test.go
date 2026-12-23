@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"net/http"
@@ -313,6 +314,149 @@ func TestSessionsMapping(t *testing.T) {
 	}
 	if tc.SubtitleBurnIn == nil || !*tc.SubtitleBurnIn {
 		t.Errorf("SubtitleBurnIn = %v, want true", tc.SubtitleBurnIn)
+	}
+}
+
+func TestPausedOutputRetention(t *testing.T) {
+	var all []sessionInfo
+	if err := json.Unmarshal(fixture(t, "sessions.synthesized.json"), &all); err != nil {
+		t.Fatal(err)
+	}
+	raw := all[1:2]
+	p := newFake(t).provider(t, testKey)
+	clock := mustTime("2026-12-20T12:00:00Z")
+	p.now = func() time.Time { return clock }
+
+	fresh := p.mapSessions(raw)
+	if len(fresh) != 1 || fresh[0].Output == nil || fresh[0].OutputLastReported {
+		t.Fatalf("fresh output = %+v", fresh)
+	}
+	paused := raw[0]
+	paused.TranscodingInfo = nil
+	retained := p.mapSessions([]sessionInfo{paused})[0]
+	if retained.Output == nil || !retained.OutputLastReported || retained.Output.VideoCodec != "h264" {
+		t.Fatalf("retained output = %+v", retained)
+	}
+	if retained.Transcode != nil || retained.SubtitleBurnIn != nil {
+		t.Fatal("retained output also reused volatile transcode details")
+	}
+	emptyReport := paused
+	emptyReport.TranscodingInfo = &transcodingInfo{}
+	if got := p.mapSessions([]sessionInfo{emptyReport})[0]; got.Output == nil || !got.OutputLastReported {
+		t.Fatal("empty delivered report did not retain last known details")
+	}
+	retained.Output.VideoCodec = "changed"
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output == nil || got.Output.VideoCodec != "h264" {
+		t.Fatalf("cache leaked mutable output: %+v", got.Output)
+	}
+
+	noPrior := newFake(t).provider(t, testKey)
+	noPrior.now = p.now
+	if got := noPrior.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("missing prior report reused output: %+v", got)
+	}
+
+	if got := noPrior.mapSessions([]sessionInfo{emptyReport})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatal("empty report fabricated delivered details")
+	}
+
+	changed := paused
+	changed.PlayState.MediaSourceID = "other-source"
+	if got := p.mapSessions([]sessionInfo{changed})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("changed identity reused output: %+v", got)
+	}
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("identity change left old cache: %+v", got)
+	}
+
+	// Refill, then make the retention expire and ensure it cannot return.
+	p.mapSessions(raw)
+	clock = clock.Add(outputRetentionTTL + time.Second)
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("expired output retained: %+v", got)
+	}
+
+	// Refill, then resume without data; later pauses must not reuse it.
+	clock = clock.Add(time.Second)
+	p.mapSessions(raw)
+	resumed := paused
+	resumed.PlayState.IsPaused = false
+	if got := p.mapSessions([]sessionInfo{resumed})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("resumed output retained: %+v", got)
+	}
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("resumed play cache survived: %+v", got)
+	}
+
+	// Unknown identity and vanished sessions invalidate cache conservatively.
+	p.mapSessions(raw)
+	unknown := paused
+	unknown.PlayState.MediaSourceID = ""
+	if got := p.mapSessions([]sessionInfo{unknown})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("unknown identity reused output: %+v", got)
+	}
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("unknown identity left cache: %+v", got)
+	}
+	p.mapSessions(raw)
+	unknownSelection := paused
+	unknownSelection.PlayState.AudioStreamIndex = nil
+	if got := p.mapSessions([]sessionInfo{unknownSelection})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("unknown stream selection reused output: %+v", got)
+	}
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("unknown stream selection left cache: %+v", got)
+	}
+	p.mapSessions(raw)
+	p.mapSessions(nil)
+	if got := p.mapSessions([]sessionInfo{paused})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("vanished session cache survived: %+v", got)
+	}
+	p.mapSessions(raw)
+	seeked := paused
+	seeked.PlayState.PositionTicks += 31_000 * ticksPerMS
+	if got := p.mapSessions([]sessionInfo{seeked})[0]; got.Output != nil || got.OutputLastReported {
+		t.Fatalf("seeked play reused output: %+v", got)
+	}
+}
+
+func TestPausedOutputRetentionConcurrentMapping(t *testing.T) {
+	var all []sessionInfo
+	if err := json.Unmarshal(fixture(t, "sessions.synthesized.json"), &all); err != nil {
+		t.Fatal(err)
+	}
+	fresh := all[1:2]
+	paused := fresh[0]
+	paused.TranscodingInfo = nil
+	p := newFake(t).provider(t, testKey)
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for n := 0; n < 50; n++ {
+				p.mapSessions(fresh)
+				p.mapSessions([]sessionInfo{paused})
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+func TestPausedOutputRetentionBounded(t *testing.T) {
+	var all []sessionInfo
+	if err := json.Unmarshal(fixture(t, "sessions.synthesized.json"), &all); err != nil {
+		t.Fatal(err)
+	}
+	raw := make([]sessionInfo, maxOutputSamples+1)
+	for i := range raw {
+		raw[i] = all[1]
+		raw[i].ID = fmt.Sprintf("session-%d", i)
+	}
+	p := newFake(t).provider(t, testKey)
+	p.mapSessions(raw)
+	if len(p.output) != maxOutputSamples {
+		t.Fatalf("cache length = %d, want %d", len(p.output), maxOutputSamples)
 	}
 }
 

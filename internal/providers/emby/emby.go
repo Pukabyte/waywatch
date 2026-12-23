@@ -52,6 +52,9 @@ type Provider struct {
 
 	speedMu sync.Mutex
 	speed   map[string]speedSample
+
+	outputMu sync.Mutex
+	output   map[string]outputSample
 }
 
 // Compile-time checks for the optional interfaces this adapter implements.
@@ -102,6 +105,7 @@ func New(cfg providers.Config) (providers.Provider, error) {
 		now:           time.Now,
 		pingInterval:  30 * time.Second,
 		speed:         map[string]speedSample{},
+		output:        map[string]outputSample{},
 	}, nil
 }
 

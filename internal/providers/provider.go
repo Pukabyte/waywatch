@@ -420,9 +420,12 @@ type Session struct {
 	Method     PlayMethod `json:"method"`
 	Source     StreamInfo `json:"source"`
 	// Output is set when the server reports what is being delivered.
-	Output         *StreamInfo    `json:"output,omitempty"`
-	Transcode      *TranscodeInfo `json:"transcode,omitempty"`
-	SubtitleBurnIn *bool          `json:"subtitle_burn_in,omitempty"`
+	Output *StreamInfo `json:"output,omitempty"`
+	// OutputLastReported marks output retained from the same paused Emby play
+	// after Emby omitted TranscodingInfo. It is not fresh pipeline telemetry.
+	OutputLastReported bool           `json:"output_last_reported,omitempty"`
+	Transcode          *TranscodeInfo `json:"transcode,omitempty"`
+	SubtitleBurnIn     *bool          `json:"subtitle_burn_in,omitempty"`
 }
 
 // User is a media server account.

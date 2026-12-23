@@ -26,7 +26,7 @@ func (p *Provider) Sessions(ctx context.Context) ([]providers.Session, error) {
 }
 
 // mapSessions converts a full session list (from REST or a WebSocket
-// "Sessions" push) and prunes transcode-speed samples for vanished sessions.
+// "Sessions" push) and prunes transient samples for vanished sessions.
 func (p *Provider) mapSessions(raw []sessionInfo) []providers.Session {
 	now := p.now()
 	out := make([]providers.Session, 0, len(raw))
@@ -49,6 +49,7 @@ func (p *Provider) mapSessions(raw []sessionInfo) []providers.Session {
 		}
 	}
 	p.speedMu.Unlock()
+	p.pruneOutput(seen, now)
 	return out
 }
 
@@ -86,7 +87,123 @@ func (p *Provider) mapSession(s *sessionInfo, now time.Time) providers.Session {
 		out.Output = mapOutput(ti, out.Source)
 		out.SubtitleBurnIn = burnIn(ti)
 	}
+	p.retainPausedOutput(s, &out, now)
 	return out
+}
+
+const (
+	outputRetentionTTL = 30 * time.Minute
+	maxOutputSamples   = 256
+)
+
+// outputIdentity pins retained delivery data to one exact play configuration.
+// Missing server identity means no reuse: a wrong output is worse than none.
+type outputIdentity struct {
+	sessionID, itemID, userID, deviceID, mediaSourceID string
+	method                                             providers.PlayMethod
+	audioKnown, subtitleKnown                          bool
+	audioIndex, subtitleIndex                          int
+	source                                             providers.StreamInfo
+}
+
+type outputSample struct {
+	identity outputIdentity
+	output   providers.StreamInfo
+	at       time.Time
+	position int64
+}
+
+func outputID(s *sessionInfo, method providers.PlayMethod, source providers.StreamInfo) (outputIdentity, bool) {
+	id := outputIdentity{sessionID: s.ID, userID: s.UserID, deviceID: s.DeviceID, mediaSourceID: s.PlayState.MediaSourceID,
+		method: method, source: source}
+	if s.NowPlayingItem != nil {
+		id.itemID = s.NowPlayingItem.ID
+	}
+	if s.PlayState.AudioStreamIndex != nil {
+		id.audioKnown, id.audioIndex = true, *s.PlayState.AudioStreamIndex
+	}
+	if s.PlayState.SubtitleStreamIndex != nil {
+		id.subtitleKnown, id.subtitleIndex = true, *s.PlayState.SubtitleStreamIndex
+	}
+	if id.sessionID == "" || id.itemID == "" || id.userID == "" || id.deviceID == "" || id.mediaSourceID == "" ||
+		!id.audioKnown || !id.subtitleKnown || id.method != providers.MethodTranscode || id.source == (providers.StreamInfo{}) {
+		return outputIdentity{}, false
+	}
+	return id, true
+}
+
+func usefulOutput(out *providers.StreamInfo) bool {
+	return out != nil && *out != (providers.StreamInfo{})
+}
+
+// retainPausedOutput uses only Emby's last reported delivery description. It
+// never recreates a pipeline from source metadata or transcode counters.
+func (p *Provider) retainPausedOutput(s *sessionInfo, out *providers.Session, now time.Time) {
+	if !usefulOutput(out.Output) {
+		out.Output = nil
+	}
+	id, valid := outputID(s, out.Method, out.Source)
+	if !valid {
+		if s.ID != "" {
+			p.outputMu.Lock()
+			delete(p.output, speedKey(s))
+			p.outputMu.Unlock()
+		}
+		return
+	}
+	key := speedKey(s)
+	p.outputMu.Lock()
+	defer p.outputMu.Unlock()
+	if usefulOutput(out.Output) {
+		if _, exists := p.output[key]; !exists && len(p.output) >= maxOutputSamples {
+			p.dropOldestOutput()
+		}
+		p.output[key] = outputSample{identity: id, output: *out.Output, at: now, position: out.PositionMS}
+		return
+	}
+	// A resumed play without TranscodingInfo must not carry paused output.
+	if out.State != providers.StatePaused {
+		delete(p.output, key)
+		return
+	}
+	prev, ok := p.output[key]
+	if !ok || prev.identity != id || now.Sub(prev.at) < 0 || now.Sub(prev.at) > outputRetentionTTL || significantSeek(prev.position, out.PositionMS) {
+		delete(p.output, key)
+		return
+	}
+	cached := prev.output // value copy; callers cannot mutate cache.
+	out.Output, out.OutputLastReported = &cached, true
+}
+
+func (p *Provider) dropOldestOutput() {
+	var oldestKey string
+	var oldest time.Time
+	for key, sample := range p.output {
+		if oldestKey == "" || sample.at.Before(oldest) {
+			oldestKey, oldest = key, sample.at
+		}
+	}
+	if oldestKey != "" {
+		delete(p.output, oldestKey)
+	}
+}
+
+func significantSeek(old, current int64) bool {
+	const seekTolerance = 30_000
+	if old > current {
+		return old-current > seekTolerance
+	}
+	return current-old > seekTolerance
+}
+
+func (p *Provider) pruneOutput(seen map[string]bool, now time.Time) {
+	p.outputMu.Lock()
+	defer p.outputMu.Unlock()
+	for key, sample := range p.output {
+		if !seen[key] || now.Sub(sample.at) < 0 || now.Sub(sample.at) > outputRetentionTTL {
+			delete(p.output, key)
+		}
+	}
 }
 
 // mapMethod maps Emby's PlayMethod enum. When PlayMethod is absent the

@@ -238,6 +238,7 @@ export interface LiveSession {
 	method: PlayMethod;
 	source: StreamInfo;
 	output?: StreamInfo;
+	output_last_reported?: boolean;
 	transcode?: TranscodeInfo;
 	subtitle_burn_in?: boolean;
 	server_id: number;
