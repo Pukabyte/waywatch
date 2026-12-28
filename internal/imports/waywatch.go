@@ -26,6 +26,7 @@ type waywatchRow struct {
 	ServerName       string          `json:"server_name"`
 	Provider         string          `json:"provider"`
 	UserName         string          `json:"user_name"`
+	ProfileName      string          `json:"profile_name"`
 	ItemID           string          `json:"item_id"`
 	ItemType         string          `json:"item_type"`
 	Title            string          `json:"title"`
@@ -135,6 +136,9 @@ func (w waywatchRow) play() (providers.HistoricalPlay, error) {
 	}
 	if w.StreamResolution != "" {
 		extra["stream_resolution"] = w.StreamResolution
+	}
+	if w.ProfileName != "" {
+		extra["profile"] = w.ProfileName
 	}
 	if w.EndReason != "" {
 		extra["end_reason"] = w.EndReason
@@ -340,7 +344,7 @@ func waywatchCSVRow(get func(string) string) (waywatchRow, error) {
 	if v := get("outcome"); v != "" {
 		w.Outcome = &v
 	}
-	w.ServerName, w.Provider, w.UserName = get("server"), get("provider"), get("user")
+	w.ServerName, w.Provider, w.UserName, w.ProfileName = get("server"), get("provider"), get("user"), get("profile")
 	w.ItemType, w.Title, w.SeriesTitle = get("type"), get("title"), get("series")
 	w.Client, w.DeviceName, w.IPAddress = get("client"), get("device"), get("ip_address")
 	w.PlayMethod, w.VideoDecision, w.AudioDecision = get("play_method"), get("video_decision"), get("audio_decision")

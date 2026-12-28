@@ -49,6 +49,15 @@ or removing the device from the list deletes that browser's entry.
 Subscriptions that the push service reports as expired are deleted
 automatically. Deleting the channel stops all sending.
 
+### Badge packs
+
+When an administrator sets a badge pack ([appearance.md](appearance.md#quality-badges)),
+the Waywatch server downloads the pack once from its address, and its images from
+the addresses in the pack as they are first shown. Those hosts see the address of
+the Waywatch server and which badge images it asks for, and nothing about viewers
+or titles. Browsers get the images from Waywatch. Only public `https` addresses
+are contacted. Off by default.
+
 ## What is stored, and where
 
 Everything lives in one SQLite database, `waywatch.db`, in the data directory
@@ -56,9 +65,9 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 
 | Data | Table | Contains |
 | --- | --- | --- |
-| Playback history | `plays` | Who played what, when, on which device and client, how (direct play, transcode), progress, and the client IP address the media server reported |
+| Playback history | `plays` | Who played what (including the Silo profile), when, on which device and client, how (direct play, transcode), progress, and the client IP address the media server reported |
 | Event timelines | `play_events` | Start, pause, resume, seek, stop and similar events of each play |
-| Media users | `media_users` | Each server's user accounts: id, name, admin and disabled flags, first and last seen |
+| Media users | `media_users` | Each server's user accounts: id, name, admin and disabled flags, first and last seen, and, only if an administrator enters it or turns on reading it, an email address and a WHMCS client ID. Email addresses are off by default, shown only to accounts that manage users, and for Plex servers are read from plex.tv ([users.md](users.md#contact-details)). Backups contain them |
 | People, labels and groups | `people`, `labels`, `media_user_labels`, `media_users.person_id`, `media_users.auto_linked`, `people_link_ignores` | Names and notes of linked people, which accounts are linked (and whether Waywatch linked them itself), the accounts an administrator unlinked (never linked automatically again), and the labels and groups assigned to accounts. Accounts with the same name on different servers are linked automatically unless an administrator turns that off in Settings; no outside service is involved and only names already stored are compared ([users.md](users.md)) |
 | Devices | `devices` | Client devices: name, client, version, last user. No IP addresses |
 | Libraries | `libraries`, `library_snapshots` | Library names and item counts, one count per library per day |
@@ -68,7 +77,7 @@ Everything lives in one SQLite database, `waywatch.db`, in the data directory
 | Browser push | `push_subscriptions`, `settings` | Per account, each browser that turned on notifications: a label such as "Firefox on Linux", the push service host, and, encrypted, its push address and keys. The instance's VAPID key pair, with the private key encrypted |
 | Waywatch accounts | `accounts`, `auth_sessions`, `api_tokens` | Local accounts (Argon2id password hashes), sign-ins with their IP address and browser, hashed API tokens |
 | Audit log | `audit_log` | Administrative actions with the account and IP address that made them |
-| Settings | `settings` | Privacy and retention choices |
+| Settings | `settings` | Privacy and retention choices, and the badge pack |
 | Imports | `imports`, `import_rows`, `data/imports/` | Import records (source, counts, who ran it), and while an import is unfinished, its uploaded file and parsed rows. Client IP addresses are imported only when chosen; see [imports.md](imports.md#privacy) |
 | Reports | `reports`, `report_runs` | Report definitions, and each run's status, error and per-channel results |
 | Diagnostics | `diag_play_samples`, `diag_endpoints`, `diag_endpoint_results`, `diag_endpoint_groups`, `diag_endpoint_group_members`, `diag_comparisons`, `diag_comparison_points` | Transcoder measurements per play (no user names or addresses), endpoint tests and their results, endpoint groups and their comparisons |

@@ -68,6 +68,7 @@ func (p *Provider) mapSession(s *sessionInfo, now time.Time) providers.Session {
 		IsRemote:      remote,
 		LastActivity:  s.LastActivityDate.Time,
 		Item:          mapItem(it),
+		Release:       releaseOf(s),
 		State:         providers.StatePlaying,
 		PositionMS:    s.PlayState.PositionTicks / ticksPerMS,
 		Method:        mapMethod(s.PlayState.PlayMethod, s.TranscodingInfo),
@@ -89,6 +90,20 @@ func (p *Provider) mapSession(s *sessionInfo, now time.Time) providers.Session {
 	}
 	p.retainPausedOutput(s, &out, now)
 	return out
+}
+
+// releaseOf reads the name of the version being played, else of the item.
+func releaseOf(s *sessionInfo) string {
+	it := s.NowPlayingItem
+	if ms := s.PlayState.MediaSource; ms != nil && ms.Path != "" {
+		return providers.ReleaseTags(ms.Path)
+	}
+	for i := range it.MediaSources {
+		if ms := &it.MediaSources[i]; ms.ID == s.PlayState.MediaSourceID && ms.Path != "" {
+			return providers.ReleaseTags(ms.Path)
+		}
+	}
+	return providers.ReleaseTags(it.Path)
 }
 
 const (

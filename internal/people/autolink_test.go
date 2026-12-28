@@ -170,15 +170,15 @@ func TestProfileAndDirectoryScope(t *testing.T) {
 	if _, err := f.st.Profile(ctx, pid, []int64{}); err != ErrNotFound {
 		t.Fatalf("empty scope: %v", err)
 	}
-	items, total, err := f.st.Directory(ctx, nil, "", 0, "", 50, 0)
+	items, total, err := f.st.Directory(ctx, nil, "", false, 0, "", 50, 0)
 	if err != nil || total != 3 || len(items) != 3 { // alice person, bob, carol
 		t.Fatalf("directory %d %v", total, err)
 	}
-	if items, total, _ = f.st.Directory(ctx, []int64{2}, "ali", 0, "", 50, 0); total != 1 || len(items[0].Accounts) != 1 {
+	if items, total, _ = f.st.Directory(ctx, []int64{2}, "ali", false, 0, "", 50, 0); total != 1 || len(items[0].Accounts) != 1 {
 		t.Fatalf("scoped directory %d", total)
 	}
 	names := func(sort string) []string {
-		items, _, err := f.st.Directory(ctx, nil, "", 0, sort, 50, 0)
+		items, _, err := f.st.Directory(ctx, nil, "", false, 0, sort, 50, 0)
 		if err != nil {
 			t.Fatalf("%s: %v", sort, err)
 		}
@@ -190,7 +190,7 @@ func TestProfileAndDirectoryScope(t *testing.T) {
 	}
 	for _, key := range []string{"name", "plays", "watched"} {
 		var prev *DirectoryEntry
-		items, _, err := f.st.Directory(ctx, nil, "", 0, key+"_asc", 50, 0)
+		items, _, err := f.st.Directory(ctx, nil, "", false, 0, key+"_asc", 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func TestProfileAndDirectoryScope(t *testing.T) {
 	if up, down := names("name_asc"), names("name_desc"); up[0] != down[2] || up[2] != down[0] {
 		t.Errorf("name order: %v and %v", up, down)
 	}
-	if _, _, err := f.st.Directory(ctx, nil, "", 0, "secret_asc", 50, 0); err != ErrSort {
+	if _, _, err := f.st.Directory(ctx, nil, "", false, 0, "secret_asc", 50, 0); err != ErrSort {
 		t.Errorf("unknown sort: %v", err)
 	}
 }

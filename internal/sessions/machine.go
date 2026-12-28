@@ -112,12 +112,15 @@ type PlayEvent struct {
 
 // Play is the in-memory state of one tracked playback.
 type Play struct {
-	DBID     int64 // assigned by the store; 0 until persisted
-	ServerID int64
+	DBID int64 // assigned by the store; 0 until persisted
+	// MediaUserID is the media_users row, assigned by the store with DBID.
+	MediaUserID int64
+	ServerID    int64
 
 	SessionID     string
 	UserID        string
 	UserName      string
+	ProfileName   string
 	DeviceID      string
 	DeviceName    string
 	Client        string
@@ -406,7 +409,7 @@ func (m *Machine) start(now time.Time, s providers.Session) *Play {
 
 func applySessionFields(p *Play, s providers.Session) {
 	p.SessionID = s.ID
-	p.UserID, p.UserName = s.UserID, s.UserName
+	p.UserID, p.UserName, p.ProfileName = s.UserID, s.UserName, s.ProfileName
 	p.DeviceID, p.DeviceName = s.DeviceID, s.DeviceName
 	p.Client, p.ClientVersion = s.Client, s.ClientVersion
 	if s.RemoteAddress != "" {

@@ -13,9 +13,11 @@
 	import PrivacySection from '#lib/components/settings/PrivacySection.svelte';
 	import MetricsSection from '#lib/components/settings/MetricsSection.svelte';
 	import AppearanceSection from '#lib/components/settings/AppearanceSection.svelte';
+	import BadgePackSection from '#lib/components/settings/BadgePackSection.svelte';
 	import AboutSection from '#lib/components/settings/AboutSection.svelte';
 	import RuleEnforcementSection from '#lib/components/settings/RuleEnforcementSection.svelte';
 
+	import ContactsSection from '#lib/components/settings/ContactsSection.svelte';
 	import PeopleSection from '#lib/components/settings/PeopleSection.svelte';
 	import StatusPageSection from '#lib/components/settings/StatusPageSection.svelte';
 
@@ -35,7 +37,7 @@
 		{ id: 'privacy', label: 'Privacy & data retention', icon: 'eye-off', perm: 'settings.manage' },
 		{ id: 'metrics', label: 'Metrics', icon: 'chart', perm: 'settings.manage' },
 		{ id: 'enforcement', label: 'Rule enforcement', icon: 'zap', perm: 'settings.manage' },
-		{ id: 'people', label: 'Linked people', icon: 'link', perm: 'users.manage' },
+		{ id: 'people', label: 'People & contacts', icon: 'link', perm: 'users.manage' },
 		{ id: 'status-page', label: 'Status page', icon: 'globe', perm: 'settings.manage' },
 		{ id: 'appearance', label: 'Appearance', icon: 'sun' },
 		{ id: 'about', label: 'About', icon: 'info' }
@@ -91,11 +93,17 @@
 		{:else if active === 'enforcement'}
 			<RuleEnforcementSection />
 		{:else if active === 'people'}
-			<PeopleSection />
+			<div class="space-y-5">
+				<PeopleSection />
+				<ContactsSection />
+			</div>
 		{:else if active === 'status-page'}
 			<StatusPageSection />
 		{:else if active === 'appearance'}
-			<AppearanceSection />
+			<div class="space-y-5">
+				<AppearanceSection />
+				{#if can('settings.manage')}<BadgePackSection />{/if}
+			</div>
 		{:else}
 			<AboutSection />
 		{/if}

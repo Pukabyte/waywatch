@@ -48,7 +48,7 @@ The rules that keep it safe:
   deleted) is never linked automatically again. Linking it by hand lifts that.
 - A person holds at most 50 accounts; a name that would exceed it is skipped.
 
-Turn it off under **Settings → Linked people** (administrators without a
+Turn it off under **Settings → People & contacts** (administrators without a
 server restriction; on by default). Turning it off keeps existing links;
 turning it on links matching accounts right away. Each automatic link is
 recorded in the audit log as `person.auto_created` and `person.auto_linked`
@@ -104,8 +104,8 @@ confirm it, and the confirmation names every account that will be linked.
 - At most 50 suggestions are shown. A suggestion you do not want stays in the
   list; there is no dismissal yet.
 
-E-mail addresses are not used. Jellyfin and Emby do not report them to
-Waywatch; Silo does, but Waywatch does not store them.
+E-mail addresses are never used to suggest or link accounts, also when
+Waywatch knows them (see [Contact details](#contact-details)).
 
 ### What linking changes
 
@@ -139,6 +139,75 @@ changes.
 
 At most 200 labels and groups exist in total and an account carries at most
 50, so these tables cannot grow without bound and have no retention policy.
+
+## Opening a profile
+
+A viewer's name opens their profile (`/users/{id}`) wherever Waywatch shows it
+with a play: Top users on the dashboard and in Analytics, Now Playing, Recently
+watched, Live Activity and its event list, History and Devices. A name is plain
+text for accounts without `users.view`, and for viewers a media server reported
+without an account.
+
+## Profiles inside an account
+
+Silo accounts can hold several household profiles. Waywatch shows the profile a
+play was started from after the account's name, as in `bob (Kids)`, in Now
+Playing, Live Activity, History and the history export. Statistics and people
+still count accounts. Plays recorded live before this was added have no profile;
+imported Silo history keeps the one it came with.
+
+On Plex, each Plex Home user is an account of its own, so it already appears as
+the viewer. Emby and Jellyfin have no profiles inside an account.
+
+## Contact details
+
+**Contact details…** on a user's page holds an email address and, when WHMCS is
+set up, a WHMCS client ID. Neither is sent to the media server.
+
+### Email addresses
+
+An address can be typed on each user's page. Waywatch can also read them from
+the media servers: turn on **Settings → People & contacts → Read email addresses
+from the media servers**. It is off by default. Turning it on reads every
+connected server at once and names the ones that failed; after that it repeats
+with the account sync (every six hours and when a server reconnects).
+
+| Server | Where addresses come from |
+| --- | --- |
+| Silo | `GET /api/v2/admin/users` on the server |
+| Plex | **plex.tv**, not your server, which does not know them: `GET /api/users` (people you share with) and `GET /users/account` (you), sent with the server's token over a connection that always checks certificates. These are the requests Tautulli uses; Plex does not document them. Managed home users have no address |
+| Emby | Only accounts linked to Emby Connect, and only when the linked name is an address |
+| Jellyfin | None. Jellyfin has no email field, so type them |
+
+> [!note] Verification
+> Tested with fixtures only. Not yet verified against plex.tv, Emby Connect or
+> a live Silo server.
+
+A typed address is never replaced by one from a server. Turning the switch off
+deletes the addresses that were read and keeps typed ones. **Forget user…**
+deletes the address of that account; while the switch is on, the next sync reads
+it again.
+
+Only accounts with `users.manage` see addresses, and only they can find a user by
+address in the search of the Users page. For everyone else the API returns none.
+
+### WHMCS clients
+
+Enter the address of your WHMCS admin area under **Settings → People &
+contacts**, for example `https://billing.example.com/admin` (use your own folder
+if you renamed `admin`). Then:
+
+- give an account its client ID with **Contact details…**, for that account or
+  for all linked accounts of the person;
+- **WHMCS client …** on the user's or person's page opens that client in WHMCS;
+- searching the Users page for a client ID finds its accounts.
+
+Waywatch only builds the link and never contacts WHMCS, so it needs no API
+credentials and stores nothing but the number. The link is
+`{admin address}/clientssummary.php?userid={id}`. If your client pages have
+another address, or you use other billing software, enter the full address with
+`{id}` where the client ID belongs. Clear the address to hide everything about
+WHMCS; client IDs are kept.
 
 ## Enabling and disabling accounts on the server
 
@@ -188,6 +257,7 @@ account list from each server every six hours and when the server reconnects.
 | See people, labels and groups | `users.view` | An account limited to some servers sees only the accounts on those servers. A person with no account there does not appear, and combined totals cover only the visible accounts, so it cannot tell that a person has accounts elsewhere. Label member counts also count only visible accounts |
 | Create, rename, link, unlink and delete people; see suggestions | `users.manage` | Accounts limited to specific servers are refused: a person spans every server |
 | Create, change, delete and assign labels and groups | `users.manage` | Accounts limited to specific servers are refused: labels and groups span every server |
+| Set an account's email address or WHMCS client ID | `users.manage` | Allowed for accounts on servers in the caller's scope; setting all linked accounts at once, and the settings, need an account without a server restriction |
 | Enable or disable an account on its server | `users.manage` | Allowed for accounts on servers in the caller's scope |
 
 `users.manage` is part of the built-in **admin** role only.
@@ -199,7 +269,8 @@ Every change is recorded in the audit log (**Settings → Audit log**):
 `person.unlinked` (one entry per account, including the accounts unlinked when
 a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 `media_user.labels_set` (with the labels before and after),
-`media_user.disabled` and `media_user.enabled`.
+`media_user.email_set` (without the address), `media_user.whmcs_set`,
+`whmcs.settings_updated`, `media_user.disabled` and `media_user.enabled`.
 
 ## API
 
@@ -210,7 +281,7 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 | `GET /api/v1/people/suggestions` | `users.manage`, unscoped |
 | `GET /api/v1/people/directory` (`server_id`, `q`, `label_id`, `sort`, `limit`, `offset`): one entry per person plus one per unlinked account | `users.view` |
 | `GET /api/v1/people/{id}/profile`: combined totals, servers, devices, clients, types, genres and recent plays | `users.view` |
-| `GET /api/v1/people/settings`, `PUT /api/v1/people/settings` (`auto_link`) | `users.view`; `users.manage`, unscoped |
+| `GET /api/v1/people/settings`, `PUT /api/v1/people/settings` (`auto_link`, `server_emails`) | `users.view`; `users.manage`, unscoped |
 | `GET /api/v1/people/{id}` | `users.view` |
 | `PATCH /api/v1/people/{id}` (`name`, `notes`) | `users.manage`, unscoped |
 | `DELETE /api/v1/people/{id}` | `users.manage`, unscoped |
@@ -221,6 +292,9 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 | `PATCH /api/v1/labels/{id}` | `users.manage`, unscoped |
 | `DELETE /api/v1/labels/{id}` | `users.manage`, unscoped |
 | `PUT /api/v1/users/{id}/labels` (`label_ids`) | `users.manage`, unscoped |
+| `PUT /api/v1/users/{id}/email` (`email`) | `users.manage`, server in scope |
+| `PUT /api/v1/users/{id}/whmcs` (`client_id`, `all_linked`) | `users.manage`, server in scope |
+| `GET /api/v1/whmcs/settings`, `PUT /api/v1/whmcs/settings` (`admin_url`) | `users.manage`; `PUT` unscoped |
 | `POST /api/v1/users/{id}/disable`, `POST /api/v1/users/{id}/enable` (`confirm: true`) | `users.manage`, server in scope |
 
 `GET /api/v1/users` also accepts `person_id`, `label_id`, `linked=0|1` and

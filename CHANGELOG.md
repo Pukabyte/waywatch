@@ -5,6 +5,21 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.28] - 2026-12-28
+
+### Added
+
+- Select a viewer's name to open their profile: in Top users on the dashboard and in Analytics, Now Playing, Recently watched, Live Activity, History and Devices.
+- The Silo profile a viewer watches from is shown after their name, as in `bob (Kids)`, in Now Playing, Live Activity, History and the history export. On Plex, Home users already appear as separate users; Emby and Jellyfin have no profiles inside an account.
+- Email addresses on user profiles. Type them, or turn on **Settings → People & contacts → Read email addresses from the media servers** (off by default). Silo reports them, Plex addresses are read from plex.tv, Emby has them only for some Emby Connect accounts, and Jellyfin has none. Only accounts that manage users see them.
+- Link users to clients in WHMCS. Set your WHMCS admin address, give a user a client ID, and open the client from the user's page or find the user by client ID. Waywatch never contacts WHMCS. See `docs/users.md`.
+- Quality badges from a badge pack of your choice, such as 4K, Dolby Vision, Remux and Atmos, on live streams, play details and library items. Paste the address of a pack in the Nuvio format in **Settings → Appearance → Quality badges**. Off until you do. See `docs/appearance.md`.
+
+### Changed
+
+- Top users in Analytics is a list with watch time instead of a chart with a separate table.
+- Settings → Linked people is now called People & contacts.
+
 ## [0.1.0-beta.27] - 2026-12-23
 
 ### Changed

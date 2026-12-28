@@ -851,6 +851,92 @@
         }
       }
     },
+    "GET /api/v1/badges": {
+      "handler": "matchBadges",
+      "query": [
+        {
+          "name": "resolution",
+          "type": "string"
+        },
+        {
+          "name": "video",
+          "type": "string"
+        },
+        {
+          "name": "hdr",
+          "type": "string"
+        },
+        {
+          "name": "audio",
+          "type": "string"
+        },
+        {
+          "name": "channels",
+          "type": "string"
+        },
+        {
+          "name": "release",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/api.badgeOut"
+                },
+                "type": "array"
+              },
+              "rev": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/badges/images/{rev}/{n}": {
+      "handler": "badgeImage",
+      "path_params": {
+        "n": "string",
+        "rev": "string"
+      },
+      "responses": {
+        "200": {
+          "content_type": "*/*"
+        }
+      }
+    },
+    "GET /api/v1/badges/settings": {
+      "handler": "getBadgeSettings",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/api.badgeOut"
+                },
+                "type": "array"
+              },
+              "loaded_at": {},
+              "skipped": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/dashboard": {
       "handler": "getDashboard",
       "responses": {
@@ -903,6 +989,12 @@
                     },
                     "last_seen_at": {
                       "type": "integer"
+                    },
+                    "last_user_id": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
                     },
                     "last_user_name": {
                       "type": "string"
@@ -2888,6 +2980,9 @@
             "properties": {
               "auto_link": {
                 "type": "boolean"
+              },
+              "server_emails": {
+                "type": "boolean"
               }
             },
             "type": "object"
@@ -2966,6 +3061,12 @@
           "content_type": "application/json",
           "schema": {
             "properties": {
+              "emails": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Email"
+                },
+                "type": "array"
+              },
               "profile": {
                 "$ref": "#/components/schemas/people.Profile"
               },
@@ -2974,6 +3075,9 @@
                   "$ref": "#/components/schemas/api.HistoryRow"
                 },
                 "type": "array"
+              },
+              "whmcs_link": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -4156,6 +4260,12 @@
                 },
                 "type": "array"
               },
+              "emails": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Email"
+                },
+                "type": "array"
+              },
               "management": {
                 "$ref": "#/components/schemas/api.Management"
               },
@@ -4193,6 +4303,9 @@
               },
               "user": {
                 "$ref": "#/components/schemas/api.MediaUser"
+              },
+              "whmcs_link": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -4218,6 +4331,22 @@
                   "$ref": "#/components/schemas/geo.SeenPlace"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/whmcs/settings": {
+      "handler": "getWHMCSSettings",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "admin_url": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -6322,6 +6451,46 @@
         }
       }
     },
+    "PUT /api/v1/badges/settings": {
+      "handler": "updateBadgeSettings",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/api.badgeOut"
+                },
+                "type": "array"
+              },
+              "loaded_at": {},
+              "skipped": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "PUT /api/v1/dashboard": {
       "handler": "putDashboard",
       "request_body": {},
@@ -6365,6 +6534,12 @@
                 "boolean",
                 "null"
               ]
+            },
+            "server_emails": {
+              "type": [
+                "boolean",
+                "null"
+              ]
             }
           },
           "type": "object"
@@ -6378,8 +6553,53 @@
               "auto_link": {
                 "type": "boolean"
               },
+              "email_failures": {
+                "items": {
+                  "$ref": "#/components/schemas/api.emailFailure"
+                },
+                "type": "array"
+              },
+              "emails": {
+                "type": "integer"
+              },
               "linked": {
                 "type": "integer"
+              },
+              "server_emails": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/users/{id}/email": {
+      "handler": "setUserEmail",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "email": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "email": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -6416,6 +6636,75 @@
                   "$ref": "#/components/schemas/people.LabelRef"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/users/{id}/whmcs": {
+      "handler": "setUserWHMCS",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "all_linked": {
+              "type": "boolean"
+            },
+            "client_id": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "accounts": {
+                "type": "integer"
+              },
+              "client_id": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/whmcs/settings": {
+      "handler": "updateWHMCSSettings",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "admin_url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "admin_url": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -7021,6 +7310,9 @@
         "play_method": {
           "type": "string"
         },
+        "profile_name": {
+          "type": "string"
+        },
         "provider": {
           "type": "string"
         },
@@ -7162,6 +7454,12 @@
         },
         "watched_ms": {
           "type": "integer"
+        },
+        "whmcs_client_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -7218,6 +7516,26 @@
       },
       "type": "object"
     },
+    "api.badgeOut": {
+      "properties": {
+        "border": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string"
+        },
+        "fill": {
+          "type": "string"
+        },
+        "image": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "api.confirmBody": {
       "properties": {
         "confirm": {
@@ -7232,6 +7550,17 @@
           "type": "string"
         },
         "username": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "api.emailFailure": {
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "server_name": {
           "type": "string"
         }
       },
@@ -14131,6 +14460,12 @@
         },
         "watched_ms": {
           "type": "integer"
+        },
+        "whmcs_client_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "type": "object"
@@ -14199,6 +14534,20 @@
           "type": "integer"
         },
         "watched_ms": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.Email": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "manual": {
+          "type": "boolean"
+        },
+        "user_id": {
           "type": "integer"
         }
       },
@@ -16883,6 +17232,9 @@
           "format": "date-time",
           "type": "string"
         },
+        "media_user_id": {
+          "type": "integer"
+        },
         "method": {
           "enum": [
             "direct_play",
@@ -16911,7 +17263,13 @@
         "position_ms": {
           "type": "integer"
         },
+        "profile_name": {
+          "type": "string"
+        },
         "provider": {
+          "type": "string"
+        },
+        "release": {
           "type": "string"
         },
         "remote_address": {

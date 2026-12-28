@@ -111,6 +111,7 @@ func (s *Server) table() []route {
 	rt = append(rt, s.pushRoutes()...)
 	rt = append(rt, s.dashboardRoutes()...)
 	rt = append(rt, s.peopleRoutes()...)
+	rt = append(append(rt, s.whmcsRoutes()...), s.badgeRoutes()...)
 	rt = append(rt, s.libraryRoutes()...)
 	rt = append(append(rt, s.requestRoutes()...), s.haRoutes()...)
 	return rt

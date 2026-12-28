@@ -9,6 +9,7 @@
 	import Poster from '../../Poster.svelte';
 	import ErrorState from '../../ErrorState.svelte';
 	import Empty from '../../Empty.svelte';
+	import UserLink from '../../people/UserLink.svelte';
 	import WidgetCard from '../WidgetCard.svelte';
 
 	let { item, title }: WidgetProps = $props();
@@ -33,15 +34,13 @@
 		<ul class="divide-y divide-line/60">
 			{#each rows as h (h.id)}
 				{@const t = itemTitles(h)}
-				<li>
-					<a href={resolve('history') + `?play=${h.id}`} class="flex items-center gap-3.5 px-pad py-2.5 transition-colors hover:bg-hover">
-						<Poster serverId={h.server_id} itemId={h.item_id} type={h.item_type} width={96} class="aspect-[2/3] w-8 shrink-0 rounded shadow-sm ring-1 ring-white/10" />
-						<div class="min-w-0 flex-1">
-							<p class="truncate text-sm font-medium text-fg">{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</p>
-							<p class="truncate text-xs text-muted">{h.user_name} · <span class="num">{relativeTime(h.stopped_at ?? h.started_at, clock.now)}</span></p>
-						</div>
-						<span class="num shrink-0 text-xs text-muted">{formatDuration(h.watched_ms)}</span>
-					</a>
+				<li class="relative flex items-center gap-3.5 px-pad py-2.5 transition-colors hover:bg-hover">
+					<Poster serverId={h.server_id} itemId={h.item_id} type={h.item_type} width={96} class="aspect-[2/3] w-8 shrink-0 rounded shadow-sm ring-1 ring-white/10" />
+					<div class="min-w-0 flex-1">
+						<p class="text-sm font-medium text-fg"><a class="block truncate leading-6 after:absolute after:inset-0" href={resolve('history') + `?play=${h.id}`}>{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</a></p>
+						<p class="truncate text-xs leading-6 text-muted"><UserLink id={h.media_user_id} name={h.user_name} profile={h.profile_name} class="relative z-10 inline-block max-w-full truncate align-bottom leading-6" /> · <span class="num">{relativeTime(h.stopped_at ?? h.started_at, clock.now)}</span></p>
+					</div>
+					<span class="num shrink-0 text-xs text-muted">{formatDuration(h.watched_ms)}</span>
 				</li>
 			{/each}
 		</ul>

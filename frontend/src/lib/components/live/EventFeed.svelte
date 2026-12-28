@@ -3,6 +3,7 @@
 	import { clock } from '../../clock.svelte.ts';
 	import { live } from '../../live.svelte.ts';
 	import { formatDuration, relativeTime } from '../../format.ts';
+	import UserLink from '../people/UserLink.svelte';
 	import Icon, { type IconName } from '../Icon.svelte';
 
 	interface Props {
@@ -36,7 +37,7 @@
 					<Icon name={m.icon} size={14} class="mt-0.5 {m.cls}" />
 					<div class="min-w-0 flex-1">
 						<p class="truncate text-fg">
-							<span class="font-medium">{e.play.user_name || 'Someone'}</span>
+							<UserLink id={e.play.media_user_id} name={e.play.user_name || 'Someone'} profile={e.play.profile_name} class="font-medium" />
 							<span class="text-muted">{m.verb}</span>
 							{e.play.series_title ? `${e.play.series_title} · ${e.play.title}` : e.play.title}
 						</p>

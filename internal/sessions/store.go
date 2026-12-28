@@ -25,6 +25,9 @@ type Store struct {
 	// AfterUserSync, when set, runs after each successful account sync of a
 	// server (automatic people linking).
 	AfterUserSync func(ctx context.Context)
+	// SyncEmails, when set, runs with each inventory sync and stores account
+	// email addresses if an administrator turned that on.
+	SyncEmails func(ctx context.Context, serverID int64, prov providers.Provider)
 	// AddressFilter, when set, is applied to client IP addresses before they
 	// are stored or shown live (privacy: truncate or drop). It must be
 	// idempotent and safe for concurrent use.
@@ -130,6 +133,8 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 			if err != nil {
 				return err
 			}
+			p.MediaUserID, _ = userID.(int64)
+			ch.Live.MediaUserID = p.MediaUserID
 			deviceID, newDevice, err := upsertDevice(q, serverID, p, userID)
 			if err != nil {
 				return err
@@ -332,7 +337,7 @@ func streamCols(p *Play) []any {
 }
 
 func insertPlay(q *txStmts, serverID int64, p *Play, userID, deviceID any) (int64, error) {
-	args := []any{serverID, p.SessionID, userID, deviceID, p.UserName,
+	args := []any{serverID, p.SessionID, userID, deviceID, p.UserName, p.ProfileName,
 		p.Item.ID, string(p.Item.Type), p.Item.Title, p.Item.SeriesTitle, nullableInt(p.Item.SeasonNumber), nullableInt(p.Item.EpisodeNumber), nullableInt(p.Item.Year), p.Item.LibraryID,
 		p.Client, p.DeviceName, p.ClientVersion, p.RemoteAddress, nullableBool(p.IsRemote),
 		p.StartedAt.UnixMilli(), ms(p.StoppedAt), p.LastSeenAt.UnixMilli(), positive(p.Item.DurationMS),
@@ -341,7 +346,7 @@ func insertPlay(q *txStmts, serverID int64, p *Play, userID, deviceID any) (int6
 	args = append(args, playStateCols(p)...)
 	var id int64
 	err := q.queryRow(`INSERT INTO plays(
-		server_id,remote_session_id,media_user_id,device_id,user_name,
+		server_id,remote_session_id,media_user_id,device_id,user_name,profile_name,
 		item_remote_id,item_type,title,series_title,season_number,episode_number,year,library_remote_id,
 		client,device_name,app_version,ip_address,is_remote,
 		started_at,stopped_at,last_seen_at,media_duration_ms,
@@ -351,7 +356,7 @@ func insertPlay(q *txStmts, serverID int64, p *Play, userID, deviceID any) (int6
 		stream_video_codec,stream_audio_codec,stream_width,stream_height,stream_bitrate,
 		subtitle_codec,subtitle_burn_in,
 		est_bytes,state,outcome,end_reason,completion_pct,provenance)
-		VALUES(?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?,?,?,?,?)
+		VALUES(?,?,?,?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?,?, ?,?,?,?, ?,?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,?, ?,?,?,?,?,?)
 		RETURNING id`, args, &id)
 	return id, err
 }
@@ -379,14 +384,14 @@ func playStateCols(p *Play) []any {
 }
 
 func updatePlay(q *txStmts, p *Play, userID, deviceID any) error {
-	args := []any{p.SessionID, userID, deviceID, p.UserName, p.Client, p.DeviceName, p.ClientVersion, p.RemoteAddress, nullableBool(p.IsRemote),
+	args := []any{p.SessionID, userID, deviceID, p.UserName, p.ProfileName, p.Client, p.DeviceName, p.ClientVersion, p.RemoteAddress, nullableBool(p.IsRemote),
 		ms(p.StoppedAt), p.LastSeenAt.UnixMilli(), positive(p.Item.DurationMS),
 		p.LastPositionMS, p.MaxPositionMS, p.WatchedMS, p.PausedMS, p.PauseCount, p.SeekCount}
 	args = append(args, streamCols(p)...)
 	args = append(args, playStateCols(p)...)
 	args = append(args, p.DBID)
 	return q.exec(`UPDATE plays SET
-		remote_session_id=?, media_user_id=?, device_id=?, user_name=?, client=?, device_name=?, app_version=?, ip_address=?, is_remote=?,
+		remote_session_id=?, media_user_id=?, device_id=?, user_name=?, profile_name=?, client=?, device_name=?, app_version=?, ip_address=?, is_remote=?,
 		stopped_at=?, last_seen_at=?, media_duration_ms=?,
 		last_position_ms=?, max_position_ms=?, watched_ms=?, paused_ms=?, pause_count=?, seek_count=?,
 		play_method=?, video_decision=?, audio_decision=?, transcode_reasons=?, hw_accel=?, container=?,
@@ -399,7 +404,7 @@ func updatePlay(q *txStmts, p *Play, userID, deviceID any) error {
 
 // LoadActive returns plays of serverID that were active when Waywatch stopped.
 func (s *Store) LoadActive(ctx context.Context, serverID int64) ([]*Play, error) {
-	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, p.remote_session_id, COALESCE(u.remote_id,''), p.user_name, COALESCE(d.remote_id,''),
+	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, COALESCE(p.media_user_id,0), p.remote_session_id, COALESCE(u.remote_id,''), p.user_name, p.profile_name, COALESCE(d.remote_id,''),
 		p.device_name, p.client, p.app_version, p.ip_address, p.item_remote_id, p.item_type, p.title, p.series_title,
 		p.season_number, p.episode_number, p.year, p.library_remote_id, COALESCE(p.media_duration_ms,0),
 		p.started_at, p.last_seen_at, p.start_position_ms, p.last_position_ms, p.max_position_ms, p.watched_ms, p.paused_ms,
@@ -416,7 +421,7 @@ func (s *Store) LoadActive(ctx context.Context, serverID int64) ([]*Play, error)
 		var season, episode, year sql.NullInt64
 		var started, lastSeen int64
 		var itemType, state, method string
-		if err := rows.Scan(&p.DBID, &p.SessionID, &p.UserID, &p.UserName, &p.DeviceID, &p.DeviceName, &p.Client, &p.ClientVersion,
+		if err := rows.Scan(&p.DBID, &p.MediaUserID, &p.SessionID, &p.UserID, &p.UserName, &p.ProfileName, &p.DeviceID, &p.DeviceName, &p.Client, &p.ClientVersion,
 			&p.RemoteAddress, &p.Item.ID, &itemType, &p.Item.Title, &p.Item.SeriesTitle, &season, &episode, &year, &p.Item.LibraryID,
 			&p.Item.DurationMS, &started, &lastSeen, &p.StartPositionMS, &p.LastPositionMS, &p.MaxPositionMS, &p.WatchedMS, &p.PausedMS,
 			&p.PauseCount, &p.SeekCount, &state, &method); err != nil {

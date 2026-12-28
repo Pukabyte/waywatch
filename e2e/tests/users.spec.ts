@@ -57,6 +57,20 @@ async function manualLinking({ page, adminApi, anonContext }: { page: Page; admi
 	await expect(link).toBeHidden();
 	await expect(page.getByRole('heading', { name: `Linked person: ${person}` })).toBeVisible();
 
+	// Contact details: a typed address, and a WHMCS client opened by link.
+	await adminApi.json('PUT', '/api/v1/whmcs/settings', { admin_url: 'https://billing.example.test/admin' });
+	await page.reload();
+	await settled(page, 'bob');
+	await page.getByRole('button', { name: 'Contact details…' }).click();
+	const contact = page.getByRole('dialog', { name: 'Contact details for bob' });
+	await contact.getByLabel('Email address').fill('bob@example.test');
+	await contact.getByLabel('WHMCS client ID').fill('4242');
+	await contact.getByRole('button', { name: 'Save' }).click();
+	await expect(contact).toBeHidden();
+	await expect(page.getByRole('link', { name: 'bob@example.test' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'WHMCS client 4242' })).toHaveAttribute('href', 'https://billing.example.test/admin/clientssummary.php?userid=4242');
+	await adminApi.json('PUT', '/api/v1/whmcs/settings', { admin_url: '' });
+
 	// Add bob on server B from the People page. Same-name accounts are only suggested.
 	await page.goto('/users/people');
 	await settled(page, 'People');

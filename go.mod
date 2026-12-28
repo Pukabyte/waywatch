@@ -6,6 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/coder/websocket v1.8.16
+	github.com/dlclark/regexp2 v1.12.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/oschwald/maxminddb-golang/v2 v2.10.0
 	golang.org/x/crypto v0.61.0

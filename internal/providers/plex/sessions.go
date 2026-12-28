@@ -50,7 +50,11 @@ func (p *Provider) Sessions(ctx context.Context) ([]providers.Session, error) {
 		if s.Method != providers.MethodDirectPlay && s.Method != providers.MethodUnknown && string(m.RatingKey) != "" {
 			// The session's Media is the delivered output; read the source.
 			if med := p.sessionSource(ctx, m); med != nil {
-				s.Source = streamInfo(med, selectedPart(med))
+				part := selectedPart(med)
+				s.Source = streamInfo(med, part)
+				if part != nil && part.File != "" {
+					s.Release = providers.ReleaseTags(part.File)
+				}
 			}
 			if t := m.TranscodeSession; t != nil {
 				if s.Source.VideoCodec == "" {
@@ -175,6 +179,9 @@ func mapSession(m *metadataDTO) providers.Session {
 	med := selectedMedia(m)
 	part := selectedPart(med)
 	s.Method = playMethod(part, m.TranscodeSession)
+	if part != nil {
+		s.Release = providers.ReleaseTags(part.File)
+	}
 	if s.Method == providers.MethodDirectPlay {
 		if med != nil {
 			s.Source = streamInfo(med, part)

@@ -179,6 +179,7 @@ func mapSession(s *sessionDTO) providers.Session {
 		IsRemote:      isRemoteIP(s.RemoteEndPoint),
 		LastActivity:  s.LastActivityDate.Time,
 		Item:          mapItem(it),
+		Release:       providers.ReleaseTags(it.Path),
 		State:         providers.StateUnknown,
 		Method:        providers.MethodUnknown,
 	}

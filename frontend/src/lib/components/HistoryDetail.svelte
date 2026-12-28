@@ -24,7 +24,9 @@
 	import MethodBadge from './MethodBadge.svelte';
 	import Notice from './Notice.svelte';
 	import Poster from './Poster.svelte';
+	import UserLink from './people/UserLink.svelte';
 	import ProviderBadge from './ProviderBadge.svelte';
+	import QualityBadges from './QualityBadges.svelte';
 
 	interface Props {
 		playId: number | null;
@@ -126,14 +128,11 @@
 					{#if p.state !== 'ended'}<span class="badge text-ok">In progress</span>{/if}
 				</p>
 				<p class="text-muted">
-					{#if p.media_user_id}
-						<a class="link font-medium" href={resolve(`users/${p.media_user_id}`)}>{p.user_name}</a>
-					{:else}
-						<span class="font-medium text-fg">{p.user_name}</span>
-					{/if}
+					<UserLink id={p.media_user_id} name={p.user_name} profile={p.profile_name} class="font-medium text-fg" />
 					on {p.server_name}
 				</p>
 				<p class="text-muted">{p.client}{p.device_name ? ` · ${p.device_name}` : ''}</p>
+				<QualityBadges resolution={p.source_resolution} video={p.source_video_codec} />
 				{#if p.ip_address}<p class="font-mono text-xs text-subtle">{p.ip_address}</p>{/if}
 			</div>
 		</div>

@@ -59,7 +59,7 @@ export class DemoStream {
 
 	#playEvent(): void {
 		const hist = handle('GET', '/api/v1/history', { limit: 40 }).body as {
-			items: { id: number; server_id: number; server_name: string; user_name: string; title: string; series_title: string; item_type: string; client: string; device_name: string; play_method: string; watched_ms: number; outcome: string | null; completion_pct: number | null }[];
+			items: { id: number; server_id: number; server_name: string; media_user_id: number | null; user_name: string; title: string; series_title: string; item_type: string; client: string; device_name: string; play_method: string; watched_ms: number; outcome: string | null; completion_pct: number | null }[];
 		};
 		const r = hist.items[Math.floor(Math.random() * hist.items.length)];
 		if (!r) return;
@@ -71,6 +71,7 @@ export class DemoStream {
 				play_id: r.id,
 				server_id: r.server_id,
 				server_name: r.server_name,
+				media_user_id: r.media_user_id ?? undefined,
 				user_name: r.user_name,
 				title: r.title,
 				series_title: r.series_title || undefined,

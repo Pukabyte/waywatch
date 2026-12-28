@@ -13,6 +13,7 @@
 	import Poster from '../../Poster.svelte';
 	import MethodBadge from '../../MethodBadge.svelte';
 	import Empty from '../../Empty.svelte';
+	import UserLink from '../../people/UserLink.svelte';
 	import WidgetCard from '../WidgetCard.svelte';
 
 	let { item, title }: WidgetProps = $props();
@@ -51,14 +52,14 @@
 					{/if}
 					<Poster serverId={x.server_id} itemId={x.item.image_item_id || x.item.id} type={x.item.type} width={120} class="aspect-[2/3] w-11 shrink-0 rounded-md shadow-md ring-1 ring-white/10" />
 					<div class="min-w-0 flex-1">
-						<p class="truncate text-sm font-semibold tracking-tight text-fg">
+						<p class="text-sm font-semibold tracking-tight text-fg">
 							<a
-								class="after:absolute after:inset-0 hover:underline"
+								class="block truncate leading-6 after:absolute after:inset-0 hover:underline"
 								href={resolve('activity') + '?session=' + encodeURIComponent(`${x.server_id}:${x.id}`)}
 								title="Show this stream's details"
 							>{t.primary}{t.secondary ? ` · ${t.secondary}` : ''}</a>
 						</p>
-						<p class="truncate text-xs text-muted">{x.user_name} · {x.client} · {x.server_name}</p>
+						<p class="truncate text-xs leading-6 text-muted"><UserLink id={x.media_user_id} name={x.user_name} profile={x.profile_name} class="relative z-10 inline-block max-w-full truncate align-bottom leading-6" /> · {x.client} · {x.server_name}</p>
 						<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fg/10" aria-hidden="true">
 							{#if pct !== null}<div class="h-full rounded-full {x.state === 'paused' ? 'bg-subtle' : 'bg-gradient-to-r from-accent/70 to-accent'}" style="width: {pct}%"></div>{/if}
 						</div>

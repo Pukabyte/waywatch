@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
@@ -335,8 +336,19 @@ func (cs *commitState) createUser(ctx context.Context, tx *sql.Tx, serverID int6
 	return id, nil
 }
 
+// importedProfile is the profile name to store for a play. Silo's history
+// gives the profile's UUID when it has no name.
+func importedProfile(name string) string {
+	if uuidRE.MatchString(name) {
+		return ""
+	}
+	return clean(name, 100)
+}
+
+var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
+
 const insertPlaySQL = `INSERT INTO plays(
-	server_id,remote_session_id,media_user_id,user_name,
+	server_id,remote_session_id,media_user_id,user_name,profile_name,
 	item_remote_id,item_type,title,series_title,season_number,episode_number,year,library_remote_id,
 	client,device_name,app_version,ip_address,
 	started_at,stopped_at,last_seen_at,media_duration_ms,
@@ -345,7 +357,7 @@ const insertPlaySQL = `INSERT INTO plays(
 	source_video_codec,source_audio_codec,source_width,source_height,source_bitrate,source_hdr,
 	stream_video_codec,stream_audio_codec,stream_width,stream_height,stream_bitrate,
 	subtitle_codec,state,outcome,end_reason,completion_pct,source,provenance,import_key,import_id)
-	VALUES(?,'',?,?, ?,?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,'ended',?,'imported',?,?,?,?,?)
+	VALUES(?,'',?,?,?, ?,?,?,?,?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?,?, ?,?,?,?,?, ?,'ended',?,'imported',?,?,?,?,?)
 	ON CONFLICT(server_id,import_key) DO NOTHING`
 
 func nullPositive(v int64) any {
@@ -461,7 +473,7 @@ func (cs *commitState) playArgs(serverID int64, mediaUserID any, userName, key s
 	pb, _ := json.Marshal(prov)
 
 	return []any{
-		serverID, mediaUserID, userName,
+		serverID, mediaUserID, userName, importedProfile(h.Extra["profile"]),
 		clean(h.Item.ID, 200), string(h.Item.Type), h.Item.Title, h.Item.SeriesTitle, nullIntPtr(h.Item.SeasonNumber), nullIntPtr(h.Item.EpisodeNumber), nullIntPtr(h.Item.Year), clean(h.Item.LibraryID, 200),
 		h.Client, h.DeviceName, clean(h.ClientVersion, 100), addr,
 		h.StartedAt.UnixMilli(), stopped, lastSeen, nullPositive(h.Item.DurationMS),

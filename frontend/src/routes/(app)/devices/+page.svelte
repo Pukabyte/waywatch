@@ -14,6 +14,7 @@
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
+	import UserLink from '#lib/components/people/UserLink.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 
 	const devices = new Async<{ items: Device[] }>();
@@ -138,7 +139,7 @@
 								{#if prov}<ProviderBadge provider={prov} />{/if}
 							</span>
 						</td>
-						<td class="text-muted">{d.last_user_name || '—'}</td>
+						<td class="text-muted">{#if d.last_user_name}<UserLink id={d.last_user_id} name={d.last_user_name} />{:else}—{/if}</td>
 						<td class="whitespace-nowrap text-muted" title={d.last_seen_at ? new Date(d.last_seen_at).toLocaleString() : undefined}>
 							{relativeTime(d.last_seen_at, clock.now)}
 						</td>
@@ -158,7 +159,7 @@
 					{d.client}{d.app_version ? ` ${d.app_version}` : ''} · {d.server_name}
 				</p>
 				<p class="num mt-1.5 text-xs text-muted">
-					{d.last_user_name ? `${d.last_user_name} · ` : ''}seen {relativeTime(d.last_seen_at, clock.now)} · {formatNumber(d.plays)} plays
+					{#if d.last_user_name}<UserLink id={d.last_user_id} name={d.last_user_name} /> · {/if}seen {relativeTime(d.last_seen_at, clock.now)} · {formatNumber(d.plays)} plays
 				</p>
 			</li>
 		{/each}

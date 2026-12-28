@@ -105,6 +105,7 @@ func run() error {
 	sessStore.AddressFilter = privacySvc.IngestAddress // IP storage setting
 	autoLink := people.AutoLinkJob(db, log)
 	sessStore.AfterUserSync = autoLink
+	sessStore.SyncEmails = people.EmailSyncJob(db, log)
 	tracker := sessions.NewTracker(srvStore, sessStore, hub, log, sessions.DefaultConfig(), cfg.PollInterval, cfg.MaxConcurrentPolls)
 	retentionMgr := retention.NewManager(db, log)
 

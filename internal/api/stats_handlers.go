@@ -166,6 +166,7 @@ type MediaUser struct {
 	WatchedMS      int64   `json:"watched_ms"`
 	LastActivityAt *int64  `json:"last_activity_at"`
 	FirstSeenAt    int64   `json:"first_seen_at"`
+	WHMCSClientID  *int64  `json:"whmcs_client_id"`
 	// Labels and groups of the account; omitted when it has none.
 	Labels []people.LabelRef `json:"labels,omitempty"`
 }
@@ -174,14 +175,14 @@ const mediaUserColumns = `SELECT u.id,u.server_id,s.name,s.provider,u.remote_id,
 	(SELECT display_name FROM people WHERE id=u.person_id),
 	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
-	u.last_activity_at,u.first_seen_at`
+	u.last_activity_at,u.first_seen_at,u.whmcs_client_id`
 
 const mediaUserSelect = mediaUserColumns + ` FROM media_users u JOIN servers s ON s.id=u.server_id`
 
 func scanMediaUser(row interface{ Scan(...any) error }) (MediaUser, error) {
 	var u MediaUser
 	err := row.Scan(&u.ID, &u.ServerID, &u.ServerName, &u.Provider, &u.RemoteID, &u.Name, &u.IsAdmin, &u.IsDisabled, &u.PersonID,
-		&u.PersonName, &u.Plays, &u.WatchedMS, &u.LastActivityAt, &u.FirstSeenAt)
+		&u.PersonName, &u.Plays, &u.WatchedMS, &u.LastActivityAt, &u.FirstSeenAt, &u.WHMCSClientID)
 	return u, err
 }
 
@@ -215,8 +216,15 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 		args = append(args, n)
 	}
 	if v := strings.TrimSpace(r.URL.Query().Get("q")); v != "" {
-		where += ` AND u.name LIKE ? ESCAPE '\'`
-		args = append(args, "%"+strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v)+"%")
+		client, _ := strconv.ParseInt(v, 10, 64) // also a WHMCS client ID
+		where += ` AND (u.name LIKE ? ESCAPE '\' OR u.whmcs_client_id=?`
+		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+		args = append(args, like, client)
+		if p.Can(auth.PermUsersManage) { // addresses are searched only for callers who may see them
+			where += ` OR u.email LIKE ? ESCAPE '\'`
+			args = append(args, like)
+		}
+		where += ")"
 	}
 	if id, set, err := parseID(r, "person_id"); err != nil {
 		return err
@@ -386,7 +394,15 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	return ok(w, map[string]any{"user": u, "stats": st, "devices": devices, "clients": clients, "recent": recent,
+	emails, err := s.visibleEmails(r, id)
+	if err != nil {
+		return err
+	}
+	whmcs, err := s.peopleStore().WHMCSClientLink(ctx)
+	if err != nil {
+		return err
+	}
+	return ok(w, map[string]any{"user": u, "whmcs_link": whmcs, "emails": emails, "stats": st, "devices": devices, "clients": clients, "recent": recent,
 		"person": person, "management": s.userManagement(ctx, u.ServerID, u.IsAdmin)})
 }
 
@@ -453,7 +469,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
 		where += " AND d.server_id=?"
 		args = append(args, n)
 	}
-	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT d.id,d.server_id,s.name,d.remote_id,d.name,d.client,d.app_version,COALESCE(u.name,''),
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT d.id,d.server_id,s.name,d.remote_id,d.name,d.client,d.app_version,d.last_user_id,COALESCE(u.name,''),
 		d.first_seen_at,d.last_seen_at,(SELECT COUNT(*) FROM plays p WHERE p.device_id=d.id AND p.state='ended')
 		FROM devices d JOIN servers s ON s.id=d.server_id LEFT JOIN media_users u ON u.id=d.last_user_id
 		WHERE `+where+` ORDER BY d.last_seen_at DESC LIMIT 5000`, args...)
@@ -469,6 +485,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
 		Name         string `json:"name"`
 		Client       string `json:"client"`
 		AppVersion   string `json:"app_version"`
+		LastUserID   *int64 `json:"last_user_id"`
 		LastUserName string `json:"last_user_name"`
 		FirstSeenAt  int64  `json:"first_seen_at"`
 		LastSeenAt   int64  `json:"last_seen_at"`
@@ -477,7 +494,7 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) error {
 	out := []device{}
 	for rows.Next() {
 		var d device
-		if err := rows.Scan(&d.ID, &d.ServerID, &d.ServerName, &d.RemoteID, &d.Name, &d.Client, &d.AppVersion, &d.LastUserName,
+		if err := rows.Scan(&d.ID, &d.ServerID, &d.ServerName, &d.RemoteID, &d.Name, &d.Client, &d.AppVersion, &d.LastUserID, &d.LastUserName,
 			&d.FirstSeenAt, &d.LastSeenAt, &d.Plays); err != nil {
 			return err
 		}

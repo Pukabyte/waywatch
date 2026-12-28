@@ -995,3 +995,12 @@ func TestRedactNeverLeaksKey(t *testing.T) {
 		t.Errorf("redact = %v", err)
 	}
 }
+
+func TestUserEmailsFromConnect(t *testing.T) {
+	f := newFake(t)
+	f.json("GET", "/Users/Query", []byte(`{"Items":[{"Id":"a","Name":"al","ConnectUserName":"al@example.test"},{"Id":"b","Name":"bo","ConnectUserName":"bo_connect"},{"Id":"c","Name":"cy"}],"TotalRecordCount":3}`))
+	got, err := f.provider(t, testKey).UserEmails(context.Background())
+	if err != nil || len(got) != 1 || got["a"] != "al@example.test" {
+		t.Fatalf("emails = %v %v", got, err)
+	}
+}

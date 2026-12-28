@@ -10,6 +10,7 @@
 	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Pagination from '../Pagination.svelte';
+	import QualityBadges from '../QualityBadges.svelte';
 
 	const LIMIT = 50;
 	let q = $state('');
@@ -122,7 +123,7 @@
 								<span class="block text-xs font-normal text-subtle">{ITEM_TYPE_LABELS[it.type] ?? it.type}</span>
 							</th>
 							<td class="text-muted">{it.library_name || '—'}<span class="block text-xs text-subtle">{it.server_name}</span></td>
-							<td class="text-muted">{format(it)}</td>
+							<td class="text-muted">{format(it)}<QualityBadges class="mt-1" resolution={it.resolution} video={it.video_codec} hdr={it.hdr} audio={it.audio_codecs?.[0]} /></td>
 							<td class="num text-right">{it.runtime_ms ? formatDuration(it.runtime_ms) : '—'}</td>
 							<td class="num text-right">{it.size_bytes == null ? 'Not reported' : formatBytes(it.size_bytes)}</td>
 							<td class="text-muted">{formatDate(removed ? it.removed_at : (it.added_at ?? it.first_seen_at))}</td>

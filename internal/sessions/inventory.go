@@ -69,6 +69,9 @@ func (s *Store) SyncInventory(ctx context.Context, serverID int64, prov provider
 			s.AfterUserSync(ctx)
 		}
 	}
+	if s.SyncEmails != nil { // also for servers that cannot list their users
+		s.SyncEmails(ctx, serverID, prov)
+	}
 	if found == nil {
 		if _, err := s.db.W.ExecContext(ctx, `UPDATE servers SET inventory_baseline_at=? WHERE id=? AND inventory_baseline_at IS NULL`, now, serverID); err != nil {
 			return err

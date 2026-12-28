@@ -26,6 +26,7 @@ type HistoryRow struct {
 	Provider         string          `json:"provider"`
 	MediaUserID      *int64          `json:"media_user_id"`
 	UserName         string          `json:"user_name"`
+	ProfileName      string          `json:"profile_name,omitempty"`
 	ItemID           string          `json:"item_id"`
 	ItemType         string          `json:"item_type"`
 	Title            string          `json:"title"`
@@ -57,7 +58,7 @@ type HistoryRow struct {
 	Source           string          `json:"source"`
 }
 
-const historyCols = `p.id,p.server_id,s.name,s.provider,p.media_user_id,p.user_name,p.item_remote_id,p.item_type,p.title,p.series_title,
+const historyCols = `p.id,p.server_id,s.name,s.provider,p.media_user_id,p.user_name,p.profile_name,p.item_remote_id,p.item_type,p.title,p.series_title,
 	p.season_number,p.episode_number,p.year,p.client,p.device_name,p.ip_address,p.started_at,p.stopped_at,p.media_duration_ms,
 	p.watched_ms,p.paused_ms,p.completion_pct,p.play_method,p.video_decision,p.audio_decision,p.transcode_reasons,
 	p.source_width,p.source_height,p.stream_width,p.stream_height,p.source_video_codec,p.stream_video_codec,p.est_bytes,p.state,p.outcome,p.end_reason,p.source`
@@ -68,7 +69,7 @@ func scanHistory(rows *sql.Rows, ip func(string) string) (HistoryRow, error) {
 	var h HistoryRow
 	var reasons string
 	var sw, sh, ow, oh sql.NullInt64
-	err := rows.Scan(&h.ID, &h.ServerID, &h.ServerName, &h.Provider, &h.MediaUserID, &h.UserName, &h.ItemID, &h.ItemType, &h.Title,
+	err := rows.Scan(&h.ID, &h.ServerID, &h.ServerName, &h.Provider, &h.MediaUserID, &h.UserName, &h.ProfileName, &h.ItemID, &h.ItemType, &h.Title,
 		&h.SeriesTitle, &h.SeasonNumber, &h.EpisodeNumber, &h.Year, &h.Client, &h.DeviceName, &h.IPAddress, &h.StartedAt, &h.StoppedAt,
 		&h.DurationMS, &h.WatchedMS, &h.PausedMS, &h.CompletionPct, &h.PlayMethod, &h.VideoDecision, &h.AudioDecision, &reasons,
 		&sw, &sh, &ow, &oh, &h.SourceVideoCodec, &h.StreamVideoCodec, &h.EstBytes, &h.State, &h.Outcome, &h.EndReason, &h.Source)
@@ -503,7 +504,7 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"id", "server", "provider", "user", "type", "title", "series", "season", "episode", "year", "client", "device", "ip_address",
 		"started_at_utc", "stopped_at_utc", "media_duration_s", "watched_s", "paused_s", "completion_pct", "play_method", "video_decision", "audio_decision",
-		"transcode_reasons", "source_resolution", "stream_resolution", "source_video_codec", "stream_video_codec", "estimated_bytes", "outcome", "end_reason", "source"})
+		"transcode_reasons", "source_resolution", "stream_resolution", "source_video_codec", "stream_video_codec", "estimated_bytes", "outcome", "end_reason", "source", "profile"})
 	for rows.Next() {
 		h, err := scanHistory(rows, ip)
 		if err != nil {
@@ -518,7 +519,7 @@ func (s *Server) exportHistory(w http.ResponseWriter, r *http.Request) error {
 			optInt(h.SeasonNumber), optInt(h.EpisodeNumber), optInt(h.Year), csvSafe(h.Client), csvSafe(h.DeviceName), csvSafe(h.IPAddress),
 			isoMS(&h.StartedAt), isoMS(h.StoppedAt), optSec(h.DurationMS), fmt.Sprint(h.WatchedMS / 1000), fmt.Sprint(h.PausedMS / 1000),
 			optFloat(h.CompletionPct), csvSafe(h.PlayMethod), csvSafe(h.VideoDecision), csvSafe(h.AudioDecision), csvSafe(string(h.TranscodeReasons)), csvSafe(h.SourceResolution),
-			csvSafe(h.StreamResolution), csvSafe(h.SourceVideoCodec), csvSafe(h.StreamVideoCodec), optInt(h.EstBytes), csvSafe(optStr(h.Outcome)), csvSafe(h.EndReason), csvSafe(h.Source),
+			csvSafe(h.StreamResolution), csvSafe(h.SourceVideoCodec), csvSafe(h.StreamVideoCodec), optInt(h.EstBytes), csvSafe(optStr(h.Outcome)), csvSafe(h.EndReason), csvSafe(h.Source), csvSafe(h.ProfileName),
 		})
 	}
 	cw.Flush()

@@ -49,6 +49,7 @@ type SessionSpec struct {
 	Client         string  `json:"client"`
 	Device         string  `json:"device"`
 	RemoteAddress  string  `json:"remote_address"`
+	File           string  `json:"file"` // path of the played file
 }
 
 // Message is one DisplayMessage command a fake server received.
@@ -402,6 +403,7 @@ func itemDTO(sp SessionSpec, runtime int64) map[string]any {
 		"MediaType":      "Video",
 		"DateCreated":    "2026-03-02T11:15:42.0000000Z",
 		"Container":      "mkv",
+		"Path":           sp.File,
 		"RunTimeTicks":   runtime,
 		"ProductionYear": sp.Year,
 		"ImageTags":      map[string]string{"Primary": fakeID("tag", id)},

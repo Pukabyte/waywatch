@@ -74,6 +74,7 @@ type Account struct {
 	Plays          int64  `json:"plays"`
 	WatchedMS      int64  `json:"watched_ms"`
 	LastActivityAt *int64 `json:"last_activity_at"`
+	WHMCSClientID  *int64 `json:"whmcs_client_id"`
 }
 
 // Person is a set of linked accounts. Plays and WatchedMS are combined over
@@ -108,11 +109,11 @@ func scopeCond(scope []int64, col string) (string, []any) {
 const accountCols = `u.id,u.server_id,s.name,s.provider,u.name,u.is_admin,u.is_disabled,u.auto_linked,
 	(SELECT COUNT(*) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
 	(SELECT COALESCE(SUM(watched_ms),0) FROM plays p WHERE p.media_user_id=u.id AND p.state='ended'),
-	u.last_activity_at`
+	u.last_activity_at,u.whmcs_client_id`
 
 func scanAccount(row interface{ Scan(...any) error }, extra ...any) (Account, error) {
 	var a Account
-	dst := append([]any{&a.ID, &a.ServerID, &a.ServerName, &a.Provider, &a.Name, &a.IsAdmin, &a.IsDisabled, &a.AutoLinked, &a.Plays, &a.WatchedMS, &a.LastActivityAt}, extra...)
+	dst := append([]any{&a.ID, &a.ServerID, &a.ServerName, &a.Provider, &a.Name, &a.IsAdmin, &a.IsDisabled, &a.AutoLinked, &a.Plays, &a.WatchedMS, &a.LastActivityAt, &a.WHMCSClientID}, extra...)
 	return a, row.Scan(dst...)
 }
 

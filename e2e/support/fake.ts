@@ -21,6 +21,8 @@ export interface SessionSpec {
 	client?: string;
 	device?: string;
 	remote_address?: string;
+	/** Path of the played file. */
+	file?: string;
 }
 
 export interface FakeCommands {

@@ -187,7 +187,8 @@ type partDTO struct {
 	ID        flexString  `json:"id"`
 	Container string      `json:"container"`
 	Decision  string      `json:"decision"` // directplay, transcode, none
-	Size      flexInt     `json:"size"`     // bytes
+	File      string      `json:"file"`
+	Size      flexInt     `json:"size"` // bytes
 	Selected  *flexBool   `json:"selected"`
 	Stream    []streamDTO `json:"Stream"`
 }

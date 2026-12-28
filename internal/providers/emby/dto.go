@@ -82,6 +82,7 @@ type playState struct {
 type mediaSource struct {
 	ID           string        `json:"Id"`
 	Container    string        `json:"Container"`
+	Path         string        `json:"Path"`
 	Bitrate      int64         `json:"Bitrate"`
 	RunTimeTicks int64         `json:"RunTimeTicks"`
 	MediaStreams []mediaStream `json:"MediaStreams"`
@@ -102,6 +103,7 @@ type baseItem struct {
 	ProductionYear        *int              `json:"ProductionYear"`
 	RunTimeTicks          int64             `json:"RunTimeTicks"`
 	Container             string            `json:"Container"`
+	Path                  string            `json:"Path"`
 	Bitrate               int64             `json:"Bitrate"`
 	Width                 int               `json:"Width"`
 	Height                int               `json:"Height"`

@@ -31,6 +31,7 @@ export interface PersonAccount {
 	plays: number;
 	watched_ms: number;
 	last_activity_at: number | null;
+	whmcs_client_id?: number | null;
 }
 
 /** A person; plays and watch time are combined over the accounts listed. */
@@ -59,6 +60,30 @@ export interface Suggestion {
 	}[];
 }
 
+export interface UserEmail {
+	user_id: number;
+	address: string;
+	/** Typed in Waywatch rather than read from the media server. */
+	manual: boolean;
+}
+
+/** The client's page in WHMCS, or null without a client or a set-up WHMCS. */
+export function whmcsHref(link: string, clientId: number | null | undefined): string | null {
+	return link && clientId ? link.replaceAll('{id}', String(clientId)) : null;
+}
+
+/** Distinct WHMCS clients of a person's accounts, in account order. */
+export function whmcsClients(accounts: readonly PersonAccount[]): number[] {
+	return [...new Set(accounts.map((a) => a.whmcs_client_id).filter((c): c is number => Boolean(c)))];
+}
+
+/** A typed client ID: null when empty, undefined when it is not a valid number. */
+export function parseClientId(s: string): number | null | undefined {
+	const t = s.trim();
+	if (!t) return null;
+	return /^\d{1,12}$/.test(t) && Number(t) > 0 ? Number(t) : undefined;
+}
+
 export interface Management {
 	available: boolean;
 	reason?: string;
@@ -68,6 +93,7 @@ export interface Management {
 export interface PeopleUser extends MediaUser {
 	person_id: number | null;
 	person_name: string | null;
+	whmcs_client_id?: number | null;
 	labels?: LabelRef[];
 }
 
@@ -90,6 +116,10 @@ export interface PeopleUserProfile {
 	recent: HistoryRow[];
 	person: Person | null;
 	management: Management;
+	/** At most one, and only for callers who manage users. */
+	emails: UserEmail[];
+	/** A client's page in WHMCS with {id} for the client ID; empty when not set up. */
+	whmcs_link: string;
 }
 
 /**
@@ -240,6 +270,8 @@ export interface PersonProfile {
 		genre_plays: number;
 	};
 	recent: HistoryRow[];
+	emails: UserEmail[];
+	whmcs_link: string;
 }
 
 /** Where a users-list row leads: the person page, or the account page for an unlinked account. */

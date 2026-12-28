@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/itemtags"
@@ -316,7 +317,7 @@ func directoryOrder(sortBy string) (func(a, b DirectoryEntry) int, error) {
 // by sortBy (see directoryOrder; empty is newest activity first). q matches the person's name or any of its account names.
 // labelID, when non-zero, keeps entries with at least one account carrying
 // that label. Returns the page and the total.
-func (s *Store) Directory(ctx context.Context, scope []int64, q string, labelID int64, sortBy string, limit, offset int) ([]DirectoryEntry, int, error) {
+func (s *Store) Directory(ctx context.Context, scope []int64, q string, byEmail bool, labelID int64, sortBy string, limit, offset int) ([]DirectoryEntry, int, error) {
 	order, err := directoryOrder(sortBy)
 	if err != nil {
 		return nil, 0, err
@@ -351,12 +352,22 @@ func (s *Store) Directory(ctx context.Context, scope []int64, q string, labelID 
 		return nil, 0, err
 	}
 	if q = strings.ToLower(strings.TrimSpace(q)); q != "" {
+		// Addresses are searched only for callers who may see them.
+		emailed := map[int64]bool{}
+		if byEmail {
+			ids, err := s.usersByEmail(ctx, q)
+			if err != nil {
+				return nil, 0, err
+			}
+			emailed = ids
+		}
+		client, _ := strconv.ParseInt(q, 10, 64) // also a WHMCS client ID
 		entries = filterEntries(entries, func(e DirectoryEntry) bool {
 			if strings.Contains(strings.ToLower(e.Name), q) {
 				return true
 			}
 			for _, a := range e.Accounts {
-				if strings.Contains(strings.ToLower(a.Name), q) {
+				if strings.Contains(strings.ToLower(a.Name), q) || emailed[a.ID] || (a.WHMCSClientID != nil && *a.WHMCSClientID == client) {
 					return true
 				}
 			}

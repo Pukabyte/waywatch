@@ -46,6 +46,7 @@ func mapSession(s playbackSession) providers.Session {
 		ID:            s.SessionID,
 		UserID:        s.UserID,
 		UserName:      s.Username,
+		ProfileName:   s.ProfileName,
 		DeviceID:      s.DeviceID,
 		DeviceName:    display(firstNonEmpty(s.DevicePlatform, s.ClientLabel, s.ClientName)),
 		Client:        display(firstNonEmpty(s.ClientName, s.ClientLabel)),

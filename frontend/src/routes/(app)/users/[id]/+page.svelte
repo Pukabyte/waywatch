@@ -19,10 +19,11 @@
 		relativeTime
 	} from '#lib/format.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import { combinedCaption, managesPeople, managesServerAccounts, type PeopleUserProfile as UserProfile } from '#lib/people.ts';
+	import { combinedCaption, managesPeople, managesServerAccounts, whmcsHref, type PeopleUserProfile as UserProfile } from '#lib/people.ts';
 	import LabelChips from '#lib/components/people/LabelChips.svelte';
 	import UserLabelsDialog from '#lib/components/people/UserLabelsDialog.svelte';
 	import LinkToPersonDialog from '#lib/components/people/LinkToPersonDialog.svelte';
+	import ContactDialog from '#lib/components/people/ContactDialog.svelte';
 	import AccountStatusDialog from '#lib/components/people/AccountStatusDialog.svelte';
 	import ConfirmDialog from '#lib/components/people/ConfirmDialog.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -57,6 +58,9 @@
 	let linkOpen = $state(false);
 	let statusOpen = $state(false);
 	let unlinkOpen = $state(false);
+	let contactOpen = $state(false);
+	const email = $derived(p?.emails[0] ?? null);
+	const clientHref = $derived(p ? whmcsHref(p.whmcs_link, p.user.whmcs_client_id) : null);
 	const managePeople = $derived(managesPeople(session.principal));
 	const manageAccount = $derived(managesServerAccounts(session.principal));
 	const thisAccount = $derived(p?.person?.accounts.find((a) => a.id === p.user.id));
@@ -104,11 +108,18 @@
 			{#if p.user.is_admin}<span class="badge text-info">Admin</span>{/if}
 			{#if p.user.is_disabled}<span class="badge text-subtle">Disabled</span>{/if}
 			<span class="text-subtle">· Active {relativeTime(p.user.last_activity_at, clock.now)} · First seen {formatDate(p.user.first_seen_at)}</span>
+			{#if email}<a class="link" href="mailto:{email.address}">{email.address}</a>{/if}
 			<LabelChips labels={p.user.labels} />
 		</div>
 		{#snippet actions()}
 			{#if can('history.view')}
 				<a class="btn" href={historyHref}><Icon name="history" size={14} /> All history for this user</a>
+			{/if}
+			{#if clientHref}
+				<a class="btn" href={clientHref} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} /> WHMCS client {p.user.whmcs_client_id}</a>
+			{/if}
+			{#if manageAccount}
+				<button type="button" class="btn" onclick={() => (contactOpen = true)}>Contact details…</button>
 			{/if}
 			{#if managePeople}
 				<button type="button" class="btn" onclick={() => (labelsOpen = true)}>Labels…</button>
@@ -310,6 +321,18 @@
 				action={unlinkSelf}
 			/>
 		{/if}
+	{/if}
+	{#if manageAccount}
+		<ContactDialog
+			bind:open={contactOpen}
+			userId={p.user.id}
+			userName={p.user.name}
+			{email}
+			clientId={p.user.whmcs_client_id ?? null}
+			whmcs={p.whmcs_link !== ''}
+			linkedClients={managePeople ? (p.person?.accounts ?? []).map((a) => a.whmcs_client_id ?? null) : []}
+			onsaved={load}
+		/>
 	{/if}
 	{#if manageAccount && p.management.available}
 		<AccountStatusDialog

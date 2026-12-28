@@ -23,9 +23,11 @@
 	import { neverShrink } from '../../never-shrink.ts';
 	import type { LiveSession, StreamInfo } from '../../types.ts';
 	import Icon from '../Icon.svelte';
+	import UserLink from '../people/UserLink.svelte';
 	import MethodBadge from '../MethodBadge.svelte';
 	import Poster from '../Poster.svelte';
 	import ProviderBadge from '../ProviderBadge.svelte';
+	import QualityBadges from '../QualityBadges.svelte';
 
 	interface Props {
 		session: LiveSession;
@@ -134,9 +136,9 @@
 			</div>
 
 			<p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-				<a class="inline-flex items-center gap-1 font-medium text-fg hover:underline" href={resolve('users') + '?q=' + encodeURIComponent(s.user_name)}>
-					<Icon name="user" size={12} class="text-subtle" />{s.user_name || 'Unknown user'}
-				</a>
+				<span class="inline-flex items-center gap-1">
+					<Icon name="user" size={12} class="text-subtle" /><UserLink id={s.media_user_id} name={s.user_name || 'Unknown user'} profile={s.profile_name} class="font-medium text-fg" />
+				</span>
 				<span aria-hidden="true" class="text-subtle">·</span>
 				<span class="truncate">{s.client}{s.device_name ? ` on ${s.device_name}` : ''}</span>
 			</p>
@@ -187,6 +189,9 @@
 
 	<!-- Stream summary -->
 	<div class="mt-3 space-y-1.5 px-pad text-xs">
+		{#if !isAudio}
+			<QualityBadges resolution={srcRes} video={src.video_codec} hdr={src.hdr} audio={src.audio_codec} channels={src.audio_channels} release={s.release} />
+		{/if}
 		<div class="flex flex-wrap items-center gap-1.5">
 			<MethodBadge method={s.method} />
 			{#if delivery.length}<span class="text-muted">{delivery.join(' · ')}</span>{/if}

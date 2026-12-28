@@ -57,6 +57,9 @@ func TestSessionsDirectPlayMovie(t *testing.T) {
 	if s.Source.VideoCodec != "h264" {
 		t.Errorf("mutating output changed source: %+v", s.Source)
 	}
+	if s.Release != "1080p.WEB-DL.H.264-GRP" {
+		t.Errorf("release = %q", s.Release)
+	}
 }
 
 func TestSessionsDirectPlaySparseOutput(t *testing.T) {
@@ -123,6 +126,9 @@ func TestSessionsTranscodeEpisode(t *testing.T) {
 	}
 	if n := f.count("/library/metadata/4001"); n != 1 {
 		t.Errorf("metadata fetched %d times, want 1", n)
+	}
+	if s.Release != "WEBDL-2160p][EAC3 Atmos 5.1]" {
+		t.Errorf("release = %q", s.Release)
 	}
 }
 

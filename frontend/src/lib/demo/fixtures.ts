@@ -404,6 +404,7 @@ export function liveSessions(d: DemoData, now: number): LiveSession[] {
 		out.push({
 			id: `demo-session-${i + 1}`,
 			user_id: String(user.id),
+			media_user_id: user.id,
 			user_name: user.name,
 			device_id: slot.device.id,
 			device_name: slot.device.name,

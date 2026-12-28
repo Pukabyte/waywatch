@@ -22,7 +22,7 @@
 		plural,
 		relativeTime
 	} from '#lib/format.ts';
-	import { combinedCaption, genreCoverage, type PersonProfile } from '#lib/people.ts';
+	import { combinedCaption, genreCoverage, whmcsClients, whmcsHref, type PersonProfile } from '#lib/people.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -30,6 +30,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
+	import UserLink from '#lib/components/people/UserLink.svelte';
 	import PlacesCard from '#lib/components/people/PlacesCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 
@@ -47,6 +48,8 @@
 	const notFound = $derived(data.error instanceof ApiError && data.error.status === 404);
 	const pr = $derived(data.data?.profile);
 	const person = $derived(pr?.person);
+	const emails = $derived([...new Set((data.data?.emails ?? []).map((e) => e.address))]);
+	const clients = $derived(data.data?.whmcs_link && person ? whmcsClients(person.accounts) : []);
 	const recent = $derived(data.data?.recent ?? []);
 	const scoped = $derived(session.principal?.server_scope != null);
 	const maxDevice = $derived(Math.max(1, ...(pr?.devices ?? []).map((d) => d.plays)));
@@ -87,11 +90,15 @@
 				<span class="inline-flex items-center gap-1"><span>{s.server_name}</span><ProviderBadge provider={s.provider} /></span>
 			{/each}
 			<span class="text-subtle">· Last seen {relativeTime(person.last_activity_at, clock.now)}{#if pr.totals.first_play_at} · First play {formatDate(pr.totals.first_play_at)}{/if}</span>
+			{#each emails as address (address)}<a class="link" href="mailto:{address}">{address}</a>{/each}
 		</div>
 		{#snippet actions()}
 			{#if can('history.view')}
 				<a class="btn" href={historyHref}><Icon name="history" size={14} /> Combined history</a>
 			{/if}
+			{#each clients as c (c)}
+				<a class="btn" href={whmcsHref(data.data?.whmcs_link ?? '', c)} target="_blank" rel="noopener noreferrer"><Icon name="external" size={14} /> WHMCS client {c}</a>
+			{/each}
 			<a class="btn" href={resolve('users/people')}><Icon name="link" size={14} /> Manage links</a>
 		{/snippet}
 	</PageHeader>
@@ -263,7 +270,7 @@
 										</span>
 									</a>
 								</td>
-								<td class="text-muted">{r.user_name} <span class="text-subtle">· {r.server_name}</span></td>
+								<td class="text-muted"><UserLink id={r.media_user_id} name={r.user_name} profile={r.profile_name} /> <span class="text-subtle">· {r.server_name}</span></td>
 								<td><MethodBadge method={r.play_method} /></td>
 								<td class="num text-right">{formatDuration(r.watched_ms)}</td>
 								<td class="whitespace-nowrap text-muted" title={formatDateTime(r.started_at)}>{relativeTime(r.started_at, clock.now)}</td>

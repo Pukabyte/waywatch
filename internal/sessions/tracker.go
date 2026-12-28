@@ -24,6 +24,7 @@ type LiveSession struct {
 	ServerName   string    `json:"server_name"`
 	Provider     string    `json:"provider"`
 	PlayID       int64     `json:"play_id,omitempty"`
+	MediaUserID  int64     `json:"media_user_id,omitempty"` // Waywatch's id of the user
 	StartedAt    time.Time `json:"started_at,omitzero"`
 	WatchedMS    int64     `json:"watched_ms"`
 	PausedMS     int64     `json:"paused_ms"`
@@ -596,7 +597,7 @@ func (w *worker) liveFromMachine(sessions []providers.Session) []LiveSession {
 		ls := LiveSession{Session: s, ServerID: w.id, ServerName: w.srv.Name, Provider: string(w.srv.Provider)}
 		if p, ok := w.machine.active[playKey(s.ID, s.Item.ID)]; ok {
 			ls.PlayID, ls.StartedAt, ls.WatchedMS, ls.PausedMS = p.DBID, p.StartedAt, p.WatchedMS, p.PausedMS
-			ls.StallSuspect = p.stallSuspected
+			ls.MediaUserID, ls.StallSuspect = p.MediaUserID, p.stallSuspected
 		}
 		out = append(out, ls)
 	}
@@ -726,7 +727,9 @@ type PlaySummary struct {
 	PlayID      int64    `json:"play_id"`
 	ServerID    int64    `json:"server_id"`
 	ServerName  string   `json:"server_name"`
+	MediaUserID int64    `json:"media_user_id,omitempty"`
 	UserName    string   `json:"user_name"`
+	ProfileName string   `json:"profile_name,omitempty"`
 	Title       string   `json:"title"`
 	SeriesTitle string   `json:"series_title,omitempty"`
 	ItemType    string   `json:"item_type"`
@@ -744,7 +747,7 @@ type PlaySummary struct {
 }
 
 func playSummary(p *Play, s *servers.Server) PlaySummary {
-	return PlaySummary{PlayID: p.DBID, ServerID: s.ID, ServerName: s.Name, UserName: p.UserName, Title: p.Item.Title,
+	return PlaySummary{PlayID: p.DBID, ServerID: s.ID, ServerName: s.Name, MediaUserID: p.MediaUserID, UserName: p.UserName, ProfileName: p.ProfileName, Title: p.Item.Title,
 		SeriesTitle: p.Item.SeriesTitle, ItemType: string(p.Item.Type), Client: p.Client, DeviceName: p.DeviceName,
 		Method: string(p.Method), WatchedMS: p.WatchedMS, Outcome: string(p.Outcome), Completion: p.CompletionPct(),
 		Source: p.Source, Output: p.Output, Transcode: p.Transcode, SubtitleBurnIn: p.SubtitleBurnIn}

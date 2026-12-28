@@ -146,7 +146,7 @@ const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', '
 function dimensionKey(r: HistoryRow, dim: Dimension): [string, string] | null {
 	switch (dim) {
 		case 'user':
-			return [r.user_name, r.user_name];
+			return [String(r.media_user_id ?? 0), r.user_name];
 		case 'server':
 			return [String(r.server_id), r.server_name];
 		case 'provider':
@@ -592,7 +592,9 @@ const GET: [RegExp, Handler][] = [
 				user: u,
 				...userDetail(d, u),
 				person: u.person_id ? personOf(d, u.person_id) : null,
-				management: { available: false, reason: 'This is a demo.' }
+				management: { available: false, reason: 'This is a demo.' },
+				emails: [],
+				whmcs_link: ''
 			});
 		}
 	],
@@ -630,7 +632,10 @@ const GET: [RegExp, Handler][] = [
 		}
 	],
 	[/^\/api\/v1\/people\/suggestions$/, () => ok({ items: [], limit: 50 })],
-	[/^\/api\/v1\/people\/settings$/, () => ok({ auto_link: true })],
+	[/^\/api\/v1\/people\/settings$/, () => ok({ auto_link: true, server_emails: false })],
+	[/^\/api\/v1\/whmcs\/settings$/, () => ok({ admin_url: '' })],
+	[/^\/api\/v1\/badges$/, () => ok({ rev: '', items: [] })],
+	[/^\/api\/v1\/badges\/settings$/, () => ok({ url: '', loaded_at: null, skipped: 0, items: [] })],
 	[
 		/^\/api\/v1\/people\/(\d+)\/profile$/,
 		(d, m) => {
@@ -687,7 +692,9 @@ const GET: [RegExp, Handler][] = [
 					genres: [],
 					genre_plays: 0
 				},
-				recent: rows.slice(0, 10)
+				recent: rows.slice(0, 10),
+				emails: [],
+				whmcs_link: ''
 			});
 		}
 	],
@@ -766,6 +773,7 @@ const GET: [RegExp, Handler][] = [
 					name: e.row.device_name,
 					client: e.row.client,
 					app_version: '',
+					last_user_id: e.row.media_user_id,
 					last_user_name: e.row.user_name,
 					first_seen_at: e.first,
 					last_seen_at: e.last,

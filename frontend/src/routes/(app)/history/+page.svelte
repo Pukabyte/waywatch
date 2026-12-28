@@ -29,6 +29,7 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
+	import UserLink from '#lib/components/people/UserLink.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import HistoryDetail from '#lib/components/HistoryDetail.svelte';
@@ -301,7 +302,7 @@
 		</div>
 	</div>
 </td>
-							<td class="whitespace-nowrap">{h.user_name}</td>
+							<td class="whitespace-nowrap"><UserLink id={h.media_user_id} name={h.user_name} profile={h.profile_name} /></td>
 							<td class="max-w-[10rem]"><span class="block truncate text-muted">{h.server_name}</span> <ProviderBadge provider={h.provider} class="mt-0.5" /></td>
 							<td class="max-w-[12rem] truncate text-muted">{h.client}{h.device_name ? ` · ${h.device_name}` : ''}</td>
 							<td><MethodBadge method={h.play_method} /></td>
@@ -342,7 +343,7 @@
 						</span>
 						{#if isImportedSource(h.source)}<span class="badge mt-1 text-info">Imported</span>{/if}
 						<span class="mt-1 block text-xs text-muted">
-							{h.user_name} · {h.server_name} · <span class="num">{relativeTime(h.started_at, clock.now)}</span> · <span class="num">{formatDuration(h.watched_ms)}</span>
+							{h.user_name}{h.profile_name ? ` (${h.profile_name})` : ''} · {h.server_name} · <span class="num">{relativeTime(h.started_at, clock.now)}</span> · <span class="num">{formatDuration(h.watched_ms)}</span>
 							{#if h.outcome} · {humanize(h.outcome)}{/if}
 						</span>
 					</button>

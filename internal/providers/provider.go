@@ -146,6 +146,14 @@ type UserLister interface {
 	Users(ctx context.Context) ([]User, error)
 }
 
+// UserEmailer reports the email addresses of the server's accounts by account
+// id. Accounts without one are left out. It is only called after an
+// administrator turned it on (docs/users.md), and may ask the vendor's account
+// service instead of the server.
+type UserEmailer interface {
+	UserEmails(ctx context.Context) (map[string]string, error)
+}
+
 // UserManager can enable or disable a server user account.
 type UserManager interface {
 	SetUserDisabled(ctx context.Context, userID string, disabled bool) error
@@ -423,9 +431,12 @@ type TranscodeInfo struct {
 
 // Session is one active playback session.
 type Session struct {
-	ID            string    `json:"id"`
-	UserID        string    `json:"user_id"`
-	UserName      string    `json:"user_name"`
+	ID       string `json:"id"`
+	UserID   string `json:"user_id"`
+	UserName string `json:"user_name"`
+	// ProfileName is the profile inside the account, on servers that have
+	// them (Silo).
+	ProfileName   string    `json:"profile_name,omitempty"`
 	DeviceID      string    `json:"device_id"`
 	DeviceName    string    `json:"device_name"`
 	Client        string    `json:"client"`
@@ -450,6 +461,9 @@ type Session struct {
 	OutputLastReported bool           `json:"output_last_reported,omitempty"`
 	Transcode          *TranscodeInfo `json:"transcode,omitempty"`
 	SubtitleBurnIn     *bool          `json:"subtitle_burn_in,omitempty"`
+	// Release is ReleaseTags of the file being played, when the server
+	// reports its name.
+	Release string `json:"release,omitempty"`
 }
 
 // User is a media server account.

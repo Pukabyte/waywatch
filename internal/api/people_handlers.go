@@ -29,8 +29,8 @@ func (s *Server) peopleRoutes() []route {
 		{"GET", "/api/v1/people", "Users", "Linked people with their accounts and combined totals (accounts in the caller's server scope only)", false, view, s.listPeople},
 		{"POST", "/api/v1/people", "Users", "Create a person and link accounts to it (unscoped accounts only)", false, manage, s.createPerson},
 		{"GET", "/api/v1/people/suggestions", "Users", "Accounts with the same name on different servers, as link suggestions to confirm (unscoped accounts only)", false, manage, s.personSuggestions},
-		{"GET", "/api/v1/people/settings", "Users", "Whether accounts with the same name on different servers are linked automatically", false, view, s.getPeopleSettings},
-		{"PUT", "/api/v1/people/settings", "Users", "Turn automatic linking on or off (body: auto_link; unscoped accounts only). Turning it on links matching accounts now", false, manage, s.updatePeopleSettings},
+		{"GET", "/api/v1/people/settings", "Users", "Whether accounts with the same name on different servers are linked automatically, and whether account email addresses are read from the media servers", false, view, s.getPeopleSettings},
+		{"PUT", "/api/v1/people/settings", "Users", "Turn automatic linking (auto_link) or reading account email addresses from the media servers (server_emails) on or off (unscoped accounts only). Turning one on applies it now; turning server_emails off deletes the addresses that were read", false, manage, s.updatePeopleSettings},
 		{"GET", "/api/v1/people/directory", "Users", "The users list: one entry per person (with its accounts) plus one per unlinked account (server_id, q, label_id, sort=activity|plays|watched|name with _asc or _desc, limit, offset)", false, view, s.peopleDirectory},
 		{"GET", "/api/v1/people/{id}/profile", "Users", "A person's combined activity: totals, per-server breakdown, devices, clients, types, genres and recent plays (accounts in the caller's server scope only)", false, view, s.personProfile},
 		{"GET", "/api/v1/people/{id}", "Users", "One person with its accounts and combined totals", false, view, s.getPerson},
@@ -45,6 +45,7 @@ func (s *Server) peopleRoutes() []route {
 		{"DELETE", "/api/v1/labels/{id}", "Users", "Delete a label or group; accounts keep everything else (unscoped accounts only)", false, manage, s.deleteLabel},
 		{"PUT", "/api/v1/users/{id}/labels", "Users", "Replace an account's labels and group (body: label_ids; unscoped accounts only)", false, manage, s.setUserLabels},
 
+		{"PUT", "/api/v1/users/{id}/email", "Users", "Set an account's email address in Waywatch (body: email; empty removes the typed address)", false, manage, s.setUserEmail},
 		{"POST", "/api/v1/users/{id}/disable", "Users", "Disable the account on its media server (body: confirm=true; needs the user_management capability)", false, manage, s.disableMediaUser},
 		{"POST", "/api/v1/users/{id}/enable", "Users", "Enable the account on its media server again (body: confirm=true; needs the user_management capability)", false, manage, s.enableMediaUser},
 	}

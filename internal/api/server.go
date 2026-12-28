@@ -20,6 +20,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/analytics"
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/backup"
+	"github.com/TaakoOfficial/waywatch/internal/badges"
 	"github.com/TaakoOfficial/waywatch/internal/config"
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
@@ -63,6 +64,7 @@ type Deps struct {
 	Version   string
 	UI        http.Handler // embedded frontend; may be nil
 	StartedAt time.Time
+	Badges    *badges.Service // created from DB when nil
 
 	// Integrations runs external integration checks; Metrics renders /metrics.
 	Integrations *integrations.Manager
@@ -75,6 +77,7 @@ type Deps struct {
 // Server is the HTTP handler.
 type Server struct {
 	artwork artwork
+	badges  *badges.Service
 	Deps
 	mux          *http.ServeMux
 	loginLimiter *rateLimiter
@@ -98,7 +101,10 @@ func New(d Deps) *Server {
 	if d.Retention == nil {
 		d.Retention = retention.NewManager(d.DB, d.Log)
 	}
-	s := &Server{Deps: d, mux: http.NewServeMux(), loginLimiter: newRateLimiter(10, time.Minute),
+	if d.Badges == nil {
+		d.Badges = badges.New(d.DB, nil)
+	}
+	s := &Server{Deps: d, badges: d.Badges, mux: http.NewServeMux(), loginLimiter: newRateLimiter(10, time.Minute),
 		notifyTestLimiter: newRateLimiter(6, time.Minute), cop: http.NewCrossOriginProtection(),
 		integrationLimiter: newRateLimiter(30, time.Minute), metricsLimiter: newRateLimiter(120, time.Minute)}
 	if d.Config.BaseURL != "" {

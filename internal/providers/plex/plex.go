@@ -40,6 +40,7 @@ type Provider struct {
 	cfg providers.Config
 	c   *httpx.Client
 	pub *httpx.Client // same server, identification headers only
+	tv  *httpx.Client // plex.tv, for email addresses only (emails.go)
 	now func() time.Time
 
 	local localState // optional read-only Plex database, see local.go
@@ -62,6 +63,7 @@ var (
 	_ providers.HistoryImporter     = (*Provider)(nil)
 	_ providers.LibraryItemLister   = (*Provider)(nil)
 	_ providers.UserLister          = (*Provider)(nil)
+	_ providers.UserEmailer         = (*Provider)(nil)
 	_ providers.DeviceLister        = (*Provider)(nil)
 )
 
@@ -81,17 +83,23 @@ func New(cfg providers.Config) (providers.Provider, error) {
 	token := strings.TrimSpace(cfg.Credential.APIKey)
 	ua := userAgent(cfg)
 	ident := identify(cfg)
+	auth := func(r *http.Request) {
+		ident(r)
+		r.Header.Set("X-Plex-Token", token)
+	}
+	tv, err := newPlexTV(auth, ua)
+	if err != nil {
+		return nil, err
+	}
 	p := &Provider{
 		cfg: cfg,
+		tv:  tv,
 		c: &httpx.Client{
 			HTTP:      cfg.HTTP,
 			BaseURL:   base,
 			UserAgent: ua,
 			Observer:  cfg.Observer,
-			Auth: func(r *http.Request) {
-				ident(r)
-				r.Header.Set("X-Plex-Token", token)
-			},
+			Auth:      auth,
 		},
 		pub:      &httpx.Client{HTTP: cfg.HTTP, BaseURL: base, UserAgent: ua, Auth: ident, Observer: cfg.Observer},
 		now:      time.Now,

@@ -192,8 +192,8 @@ func (s *Service) PreviewForget(ctx context.Context, userID int64, scope []int64
 }
 
 // ForgetUser deletes a media user's finished plays (with their timelines and
-// IP addresses) and the devices only they used, and clears their last
-// activity time. The user's account on the media server is not touched,
+// IP addresses) and the devices only they used, and clears their email
+// address and last activity time. The user's account on the media server is not touched,
 // and Waywatch keeps the user entry so the next inventory sync does not
 // announce them as a new user.
 func (s *Service) ForgetUser(ctx context.Context, userID int64, scope []int64) (ForgetCounts, error) {
@@ -211,6 +211,9 @@ func (s *Service) ForgetUser(ctx context.Context, userID int64, scope []int64) (
 	n, err := s.execCount(ctx, `DELETE FROM devices WHERE id IN (`+exclusiveDevices+`)`, userID, userID)
 	out.Devices = n
 	if err != nil {
+		return out, err
+	}
+	if _, err := s.db.W.ExecContext(ctx, `UPDATE media_users SET email = '', email_manual = 0 WHERE id = ?`, userID); err != nil {
 		return out, err
 	}
 	if h.Active == 0 {

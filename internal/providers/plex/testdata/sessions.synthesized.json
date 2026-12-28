@@ -1,7 +1,7 @@
 {"MediaContainer":{"size":5,"Metadata":[
  {"ratingKey":"3001","key":"/library/metadata/3001","type":"movie","title":"Quiet Orbit","year":2024,"duration":6000000,"viewOffset":120000,"librarySectionID":"1","thumb":"/library/metadata/3001/thumb/1765000000","sessionKey":"11",
   "Media":[{"id":"5001","container":"mkv","videoCodec":"h264","audioCodec":"aac","audioChannels":2,"bitrate":9000,"width":1920,"height":1080,"selected":true,
-   "Part":[{"id":"5002","container":"mkv","decision":"directplay","selected":true,"Stream":[
+   "Part":[{"id":"5002","container":"mkv","file":"/data/movies/Quiet Orbit (2024)/Quiet.Orbit.2024.1080p.WEB-DL.H.264-GRP.mkv","decision":"directplay","selected":true,"Stream":[
     {"streamType":1,"codec":"h264","bitrate":8700,"width":1920,"height":1080,"frameRate":24,"colorTrc":"bt709","location":"direct"},
     {"streamType":2,"codec":"aac","channels":2,"bitrate":256,"selected":true,"location":"direct"}]}]}],
   "User":{"id":"1","thumb":"https://plex.tv/users/abc/avatar","title":"owner"},

@@ -390,3 +390,11 @@ func TestNextSequenceMonotonic(t *testing.T) {
 		t.Fatalf("got %d %d %d", a, b, c)
 	}
 }
+
+func TestUserEmails(t *testing.T) {
+	_, srv := newFakeSilo(t)
+	got, err := newTestProvider(t, srv, testKey).UserEmails(context.Background())
+	if err != nil || len(got) != 1 || got["1"] != "owner@example.test" {
+		t.Fatalf("emails = %v %v", got, err)
+	}
+}

@@ -13,7 +13,11 @@ import {
 	suggestionTargets,
 	toggleLabel,
 	withGroup,
+	parseClientId,
+	whmcsClients,
+	whmcsHref,
 	type LabelRef,
+	type PersonAccount,
 	type PeopleUser
 } from './people.ts';
 import type { Principal } from './types.ts';
@@ -113,5 +117,23 @@ describe('users directory', () => {
 	it('computes genre coverage', () => {
 		expect(genreCoverage(1, 3)).toBe(33);
 		expect(genreCoverage(0, 0)).toBeNull();
+	});
+});
+
+describe('contact details', () => {
+	it('builds client links only when WHMCS and a client are known', () => {
+		const link = 'https://b.example/admin/clientssummary.php?userid={id}';
+		expect(whmcsHref(link, 42)).toBe('https://b.example/admin/clientssummary.php?userid=42');
+		expect(whmcsHref(link, null)).toBeNull();
+		expect(whmcsHref('', 42)).toBeNull();
+	});
+	it('reads a typed client ID', () => {
+		expect(parseClientId(' 42 ')).toBe(42);
+		expect(parseClientId('  ')).toBeNull();
+		for (const bad of ['0', '-1', '4.2', 'abc', '1234567890123']) expect(parseClientId(bad)).toBeUndefined();
+	});
+	it('lists each client of a person once', () => {
+		const acc = (whmcs_client_id: number | null) => ({ whmcs_client_id }) as PersonAccount;
+		expect(whmcsClients([acc(7), acc(null), acc(7), acc(9)])).toEqual([7, 9]);
 	});
 });

@@ -225,6 +225,10 @@ export interface LiveSession {
 	id: string;
 	user_id: string;
 	user_name: string;
+	/** The profile inside the account, on servers that have them (Silo). */
+	profile_name?: string;
+	/** The quality part of the played file's name, when the server reports it. */
+	release?: string;
 	device_id: string;
 	device_name: string;
 	client: string;
@@ -247,6 +251,8 @@ export interface LiveSession {
 	server_name: string;
 	provider: ProviderKind;
 	play_id?: number;
+	/** Waywatch's id of the user, once the play is stored. */
+	media_user_id?: number;
 	started_at?: string;
 	watched_ms: number;
 	paused_ms: number;
@@ -273,7 +279,9 @@ export interface PlaySummary {
 	play_id: number;
 	server_id: number;
 	server_name: string;
+	media_user_id?: number;
 	user_name: string;
+	profile_name?: string;
 	title: string;
 	series_title?: string;
 	item_type: string;
@@ -294,6 +302,7 @@ export interface HistoryRow {
 	provider: ProviderKind;
 	media_user_id: number | null;
 	user_name: string;
+	profile_name?: string;
 	item_id: string;
 	item_type: ItemType;
 	title: string;
@@ -485,6 +494,7 @@ export interface Device {
 	name: string;
 	client: string;
 	app_version: string;
+	last_user_id: number | null;
 	last_user_name: string;
 	first_seen_at: number | null;
 	last_seen_at: number | null;

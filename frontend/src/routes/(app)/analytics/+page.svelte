@@ -44,6 +44,7 @@
 	import ChartCard from '#lib/components/ChartCard.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import UserRanking from '#lib/components/people/UserRanking.svelte';
 	import TopList from '#lib/components/analytics/TopList.svelte';
 	import LocationsCard from '#lib/components/analytics/LocationsCard.svelte';
 	import {
@@ -309,7 +310,6 @@
 
 	const methodOption = $derived(hbar('method', methodName, methodColor));
 	const serverOption = $derived(hbar('server'));
-	const userOption = $derived(hbar('user'));
 	const clientOption = $derived(hbar('client'));
 	const srcResOption = $derived(hbar('source_resolution'));
 	const outResOption = $derived(hbar('stream_resolution'));
@@ -488,18 +488,23 @@
 			height={180}
 		/>
 	{/if}
-	<ChartCard
-		title="Top users"
-		note="Plays per media server user. Watch time is in the table view."
-		option={userOption}
-		label={summaryText('user', 'Bar chart of the most active users')}
-		loading={bd.user.loading}
-		error={bd.user.error}
-		empty={!bd.user.loading && items('user').length === 0}
-		table={table('user', label, 'User')}
-		onretry={() => loadDim('user')}
-		height={280}
-	/>
+	<section class="card flex min-w-0 flex-col" aria-labelledby="top-users-t">
+		<header class="border-b border-line px-pad py-3">
+			<h2 id="top-users-t" class="text-sm font-semibold text-fg">Top users</h2>
+			<p class="mt-1 text-xs leading-5 text-subtle">Plays and watch time per media server user. Select a name to open the profile.</p>
+		</header>
+		<div class="p-pad">
+			{#if bd.user.error}
+				<ErrorState error={bd.user.error} what="top users" onretry={() => loadDim('user')} />
+			{:else if !bd.user.data}
+				<div class="space-y-2" aria-hidden="true">{#each [0, 1, 2, 3, 4] as i (i)}<div class="skeleton h-7"></div>{/each}</div>
+			{:else if items('user').length === 0}
+				<p class="py-6 text-center text-sm text-subtle">No plays in this period.</p>
+			{:else}
+				<div class={bd.user.loading ? 'opacity-60 transition-opacity' : ''}><UserRanking rows={items('user')} /></div>
+			{/if}
+		</div>
+	</section>
 
 	<TopList
 		title="Top movies"
