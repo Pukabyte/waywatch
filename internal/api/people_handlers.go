@@ -33,6 +33,7 @@ func (s *Server) peopleRoutes() []route {
 		{"PUT", "/api/v1/people/settings", "Users", "Turn automatic linking (auto_link) or reading account email addresses from the media servers (server_emails) on or off (unscoped accounts only). Turning one on applies it now; turning server_emails off deletes the addresses that were read", false, manage, s.updatePeopleSettings},
 		{"GET", "/api/v1/people/directory", "Users", "The users list: one entry per person (with its accounts) plus one per unlinked account (server_id, q, label_id, sort=activity|plays|watched|name with _asc or _desc, limit, offset)", false, view, s.peopleDirectory},
 		{"GET", "/api/v1/people/{id}/profile", "Users", "A person's combined activity: totals, per-server breakdown, devices, clients, types, genres and recent plays (accounts in the caller's server scope only)", false, view, s.personProfile},
+		{"GET", "/api/v1/people/{id}/addresses", "Users", "IP addresses a linked person played from across their accounts in the caller's server scope; same fields and masking as for one account", false, view, s.personAddresses},
 		{"GET", "/api/v1/people/{id}", "Users", "One person with its accounts and combined totals", false, view, s.getPerson},
 		{"PATCH", "/api/v1/people/{id}", "Users", "Rename a person or change its notes (unscoped accounts only)", false, manage, s.updatePerson},
 		{"DELETE", "/api/v1/people/{id}", "Users", "Delete a person; its accounts are unlinked, never deleted (unscoped accounts only)", false, manage, s.deletePerson},

@@ -88,6 +88,8 @@ which combines every linked account you may see:
 An account restricted to some servers sees only the accounts, totals and plays
 on those servers, as everywhere else.
 
+The page also has the [IP addresses](#ip-addresses) of all those accounts.
+
 ### Suggestions
 
 The People page lists **suggestions**: accounts with the same name (ignoring
@@ -208,6 +210,19 @@ credentials and stores nothing but the number. The link is
 another address, or you use other billing software, enter the full address with
 `{id}` where the client ID belongs. Clear the address to hide everything about
 WHMCS; client IDs are kept.
+
+## IP addresses
+
+The page of a user or person lists the IP addresses they played from, most
+recently used first: plays, first and last use, and the device of the latest
+play. With [geolocation](privacy.md#geolocation-optional) on, it also shows the
+place. The list is built from the plays in Waywatch's history, including
+imported ones that have an address, so it goes back as far as they do. A
+sign-in without a play is not listed.
+
+Accounts without `users.view_ip` see no list, or only networks, as set under
+**Settings → Privacy** ([privacy.md](privacy.md#ip-addresses)). What is not
+stored, or was cleared by the IP retention period, is not listed.
 
 ## Enabling and disabling accounts on the server
 

@@ -5,6 +5,12 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.29] - 2026-12-28
+
+### Added
+
+- IP address history on user and person pages: each address someone played from, with plays, first and last use, the latest device and, with geolocation on, the place. Accounts without permission to view addresses see nothing, or only networks, as the privacy settings say.
+
 ## [0.1.0-beta.28] - 2026-12-28
 
 ### Added

@@ -57,6 +57,9 @@ async function manualLinking({ page, adminApi, anonContext }: { page: Page; admi
 	await expect(link).toBeHidden();
 	await expect(page.getByRole('heading', { name: `Linked person: ${person}` })).toBeVisible();
 
+	// Nothing was played on this server yet, so there is no address to list.
+	await expect(page.getByRole('region', { name: 'IP addresses' })).toContainText('No addresses recorded');
+
 	// Contact details: a typed address, and a WHMCS client opened by link.
 	await adminApi.json('PUT', '/api/v1/whmcs/settings', { admin_url: 'https://billing.example.test/admin' });
 	await page.reload();

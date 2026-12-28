@@ -88,16 +88,41 @@ func (s *Server) placesResponse(w http.ResponseWriter, r *http.Request, ids []in
 	return ok(w, map[string]any{"available": true, "places": places})
 }
 
-func (s *Server) userLocations(w http.ResponseWriter, r *http.Request) error {
+// visibleUserID is the media account in the path, or not found when it does
+// not exist or is on a server outside the caller's scope.
+func (s *Server) visibleUserID(r *http.Request) (int64, error) {
 	id, err := pathID(r, "id")
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var server int64
 	err = s.DB.R.QueryRowContext(r.Context(), `SELECT server_id FROM media_users WHERE id=?`, id).Scan(&server)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && !principal(r).CanServer(server)) {
-		return notFound("User not found.")
+		return 0, notFound("User not found.")
 	}
+	return id, err
+}
+
+// visiblePersonAccounts lists the accounts of the person in the path that are
+// on servers in the caller's scope.
+func (s *Server) visiblePersonAccounts(r *http.Request) ([]int64, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return nil, err
+	}
+	p, err := s.peopleStore().Get(r.Context(), id, principal(r).ServerScope)
+	if err != nil {
+		return nil, peopleErr(err, "Person")
+	}
+	ids := make([]int64, 0, len(p.Accounts))
+	for _, a := range p.Accounts {
+		ids = append(ids, a.ID)
+	}
+	return ids, nil
+}
+
+func (s *Server) userLocations(w http.ResponseWriter, r *http.Request) error {
+	id, err := s.visibleUserID(r)
 	if err != nil {
 		return err
 	}
@@ -105,17 +130,9 @@ func (s *Server) userLocations(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Server) personLocations(w http.ResponseWriter, r *http.Request) error {
-	id, err := pathID(r, "id")
+	ids, err := s.visiblePersonAccounts(r)
 	if err != nil {
 		return err
-	}
-	p, err := s.peopleStore().Get(r.Context(), id, principal(r).ServerScope)
-	if err != nil {
-		return peopleErr(err, "Person")
-	}
-	ids := make([]int64, 0, len(p.Accounts))
-	for _, a := range p.Accounts {
-		ids = append(ids, a.ID)
 	}
 	return s.placesResponse(w, r, ids)
 }

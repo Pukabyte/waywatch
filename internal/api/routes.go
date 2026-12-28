@@ -72,6 +72,7 @@ func (s *Server) table() []route {
 
 		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, person_id, label_id, linked=0|1, sort=activity|plays|watched|name|first_seen with _asc or _desc, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
 		{"GET", "/api/v1/users/{id}", "Users", "User profile: totals, devices, clients, recent plays, labels, linked person (combined totals) and server-side management availability", false, P(auth.PermUsersView), s.getUser},
+		{"GET", "/api/v1/users/{id}/addresses", "Users", "IP addresses a media account played from, most recent first, with plays, first and last use, last device and, when geolocation is on, the place; masked like every address, and available=false when hidden from the caller", false, P(auth.PermUsersView), s.userAddresses},
 		{"GET", "/api/v1/libraries", "Libraries", "Libraries and item counts (server_id)", false, P(auth.PermLibrariesView), s.listLibraries},
 		{"GET", "/api/v1/devices", "Devices", "Client devices seen in playback (server_id)", false, P(auth.PermUsersView), s.listDevices},
 

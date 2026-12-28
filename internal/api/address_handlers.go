@@ -1,0 +1,119 @@
+package api
+
+import (
+	"cmp"
+	"net/http"
+	"slices"
+	"strings"
+)
+
+// addressLimit bounds how many addresses one response lists.
+const addressLimit = 500
+
+// seenAddress is an address an account or person played from.
+type seenAddress struct {
+	Address string `json:"address"`
+	// Place is the offline geolocation of the address, when that is on.
+	Place string `json:"place,omitempty"`
+	Plays int64  `json:"plays"`
+	// FirstSeen and LastSeen are the starts of the first and the most
+	// recent play from the address (Unix ms).
+	FirstSeen int64 `json:"first_seen"`
+	LastSeen  int64 `json:"last_seen"`
+	// Device is the device of the most recent play, and Devices how many
+	// different ones played from the address.
+	Device  string `json:"device,omitempty"`
+	Devices int    `json:"devices"`
+
+	names map[string]struct{}
+}
+
+// addressesResponse lists the addresses the accounts played from, most
+// recently used first. They pass through ipView like every other address:
+// a caller who may only see networks gets one row per network, and a caller
+// who may see nothing gets available=false.
+func (s *Server) addressesResponse(w http.ResponseWriter, r *http.Request, userIDs []int64) error {
+	view := s.ipView(r)
+	out := []*seenAddress{}
+	if view("192.0.2.1") == "" {
+		return ok(w, map[string]any{"available": false, "total": 0, "items": out})
+	}
+	if len(userIDs) == 0 {
+		return ok(w, map[string]any{"available": true, "total": 0, "items": out})
+	}
+	args := make([]any, len(userIDs))
+	for i, id := range userIDs {
+		args[i] = id
+	}
+	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT ip_address, device_name, client, COUNT(*), MIN(started_at), MAX(started_at)
+		FROM plays WHERE ip_address<>'' AND media_user_id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(userIDs)), ",")+`)
+		GROUP BY ip_address, device_name, client`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	byAddress := map[string]*seenAddress{}
+	for rows.Next() {
+		var ip, device, client string
+		var plays, first, last int64
+		if err := rows.Scan(&ip, &device, &client, &plays, &first, &last); err != nil {
+			return err
+		}
+		if ip = view(ip); ip == "" {
+			continue
+		}
+		a := byAddress[ip]
+		if a == nil {
+			a = &seenAddress{Address: ip, FirstSeen: first, names: map[string]struct{}{}}
+			byAddress[ip] = a
+			out = append(out, a)
+		}
+		name := cmp.Or(device, client)
+		if name != "" {
+			a.names[name] = struct{}{}
+		}
+		if last >= a.LastSeen {
+			a.LastSeen, a.Device = last, name
+		}
+		a.Plays += plays
+		a.FirstSeen = min(a.FirstSeen, first)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	slices.SortFunc(out, func(a, b *seenAddress) int {
+		return cmp.Or(cmp.Compare(b.LastSeen, a.LastSeen), strings.Compare(a.Address, b.Address))
+	})
+	total := len(out)
+	out = out[:min(total, addressLimit)]
+	located, cities := s.Geo.Available(r.Context(), s.canViewIP(r))
+	for _, a := range out {
+		a.Devices = len(a.names)
+		if !located {
+			continue
+		}
+		if loc, found := s.Geo.Lookup(a.Address); found {
+			if !cities {
+				loc = loc.CountryOnly()
+			}
+			a.Place = loc.Label()
+		}
+	}
+	return ok(w, map[string]any{"available": true, "total": total, "items": out})
+}
+
+func (s *Server) userAddresses(w http.ResponseWriter, r *http.Request) error {
+	id, err := s.visibleUserID(r)
+	if err != nil {
+		return err
+	}
+	return s.addressesResponse(w, r, []int64{id})
+}
+
+func (s *Server) personAddresses(w http.ResponseWriter, r *http.Request) error {
+	ids, err := s.visiblePersonAccounts(r)
+	if err != nil {
+		return err
+	}
+	return s.addressesResponse(w, r, ids)
+}

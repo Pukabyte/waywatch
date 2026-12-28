@@ -31,6 +31,7 @@
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import UserLink from '#lib/components/people/UserLink.svelte';
+	import AddressesCard from '#lib/components/people/AddressesCard.svelte';
 	import PlacesCard from '#lib/components/people/PlacesCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 
@@ -234,6 +235,8 @@
 			{/if}
 		</section>
 	</div>
+
+	<AddressesCard path="/api/v1/people/{encodeURIComponent(id)}/addresses" name={person.name} />
 
 	<PlacesCard path="/api/v1/people/{encodeURIComponent(id)}/locations" />
 

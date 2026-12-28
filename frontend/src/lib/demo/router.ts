@@ -3,6 +3,7 @@
 // 404 "No such API endpoint." that pages already treat as "not available".
 
 import type { Query } from '../api.ts';
+import type { SeenAddress, SeenAddresses } from '../people.ts';
 import { parseSort, sortRows } from '../sort.ts';
 import type {
 	BreakdownItem,
@@ -279,6 +280,24 @@ const LABELS = [
 	{ id: 2, name: 'Friends', kind: 'group' as const, color: '#16a34a', description: 'Friends with remote access.', ids: [3, 4, 5, 8, 9, 10] },
 	{ id: 3, name: 'Night owl', kind: 'label' as const, color: '#9333ea', description: 'Mostly watches after 10pm.', ids: [2, 4, 9] }
 ];
+
+function addressesOf(d: DemoData, users: number[]): SeenAddresses {
+	const seen = new Map<string, SeenAddress & { names: Set<string> }>();
+	for (const h of d.history) {
+		if (!h.ip_address || !h.media_user_id || !users.includes(h.media_user_id)) continue;
+		const a = seen.get(h.ip_address) ?? { address: h.ip_address, plays: 0, first_seen: h.started_at, last_seen: 0, devices: 0, names: new Set() };
+		seen.set(h.ip_address, a);
+		a.plays++;
+		a.names.add(h.device_name);
+		a.first_seen = Math.min(a.first_seen, h.started_at);
+		if (h.started_at >= a.last_seen) {
+			a.last_seen = h.started_at;
+			a.device = h.device_name;
+		}
+	}
+	const items = [...seen.values()].map(({ names, ...a }) => ({ ...a, devices: names.size })).sort((a, b) => b.last_seen - a.last_seen);
+	return { available: true, total: items.length, items };
+}
 
 function peopleUsers(d: DemoData) {
 	return d.users.map((u) => {
@@ -597,6 +616,11 @@ const GET: [RegExp, Handler][] = [
 				whmcs_link: ''
 			});
 		}
+	],
+	[/^\/api\/v1\/users\/(\d+)\/addresses$/, (d, m) => ok(addressesOf(d, [Number(m[1])]))],
+	[
+		/^\/api\/v1\/people\/(\d+)\/addresses$/,
+		(d, m) => ok(addressesOf(d, d.people.find((p) => p.id === Number(m[1]))?.user_ids ?? []))
 	],
 	[/^\/api\/v1\/people$/, (d) => ok({ items: d.people.map((p) => personOf(d, p.id)) })],
 	[

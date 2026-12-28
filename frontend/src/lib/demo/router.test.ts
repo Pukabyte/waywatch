@@ -58,6 +58,9 @@ describe('demo router', () => {
 		expect(users.total).toBe(users.items.length);
 		const u = body<{ user: { id: number }; recent: unknown[] }>(`/api/v1/users/${users.items[0]!.id}`);
 		expect(u.recent.length).toBeGreaterThan(0);
+		const seen = body<{ total: number; items: { last_seen: number }[] }>(`/api/v1/users/${users.items[0]!.id}/addresses`);
+		expect(seen.total).toBeGreaterThan(0);
+		expect(seen.items).toEqual(seen.items.toSorted((a, b) => b.last_seen - a.last_seen));
 		expect(body<{ items: { accounts: unknown[] }[] }>('/api/v1/people').items[0]!.accounts.length).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/libraries').items.length).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/people/directory').items.length).toBeGreaterThan(0);

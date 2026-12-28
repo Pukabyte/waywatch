@@ -306,3 +306,23 @@ export const USER_SORTS = [
 	['watched_asc', 'Least watch time'],
 	['name_asc', 'Name, A to Z']
 ] as const;
+
+/** An address an account or person played from; a network when masked. */
+export interface SeenAddress {
+	address: string;
+	/** Only when geolocation is on and knows the address. */
+	place?: string;
+	plays: number;
+	first_seen: number;
+	last_seen: number;
+	/** The device of the most recent play. */
+	device?: string;
+	devices: number;
+}
+
+export interface SeenAddresses {
+	/** False when the caller may not see addresses. */
+	available: boolean;
+	total: number;
+	items: SeenAddress[];
+}

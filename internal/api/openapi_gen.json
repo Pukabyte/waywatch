@@ -3026,6 +3026,34 @@
         }
       }
     },
+    "GET /api/v1/people/{id}/addresses": {
+      "handler": "personAddresses",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/api.seenAddress"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/people/{id}/locations": {
       "handler": "personLocations",
       "path_params": {
@@ -4306,6 +4334,34 @@
               },
               "whmcs_link": {
                 "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/users/{id}/addresses": {
+      "handler": "userAddresses",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/api.seenAddress"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
               }
             },
             "type": "object"
@@ -7890,6 +7946,32 @@
             "type": "integer"
           },
           "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "api.seenAddress": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "device": {
+          "type": "string"
+        },
+        "devices": {
+          "type": "integer"
+        },
+        "first_seen": {
+          "type": "integer"
+        },
+        "last_seen": {
+          "type": "integer"
+        },
+        "place": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
         }
       },
       "type": "object"
