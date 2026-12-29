@@ -224,6 +224,20 @@ Accounts without `users.view_ip` see no list, or only networks, as set under
 **Settings → Privacy** ([privacy.md](privacy.md#ip-addresses)). What is not
 stored, or was cleared by the IP retention period, is not listed.
 
+### Shared addresses
+
+**Users → Shared addresses** lists the public IP addresses that more than one
+person played from in the chosen period, with their accounts. Addresses used
+by both a disabled and an enabled account come first: that can be someone who
+was banned and came back, but also a family member. The page of a user or
+person has the same information for all time under **Other accounts on the
+same addresses**.
+
+Accounts linked to one person count as one, IPv6 addresses are combined by
+/64, private addresses are left out, and [short attempts](metrics.md#short-attempts)
+count as use. Both need the `users.view_ip` permission. For a notification, see
+[rules.md](rules.md#shared-addresses).
+
 ## Enabling and disabling accounts on the server
 
 A user's page has an **Account on *server*** card. Where available,

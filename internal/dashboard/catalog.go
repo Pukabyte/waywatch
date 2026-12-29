@@ -83,7 +83,8 @@ var Catalog = CatalogDoc{
 		"plays-trend": {Sizes: []string{SizeMedium, SizeLarge, SizeFull}, Settings: map[string]Setting{"server": server, "range": statDays,
 			"metric": {Type: SettingEnum, Values: []string{"plays", "watch_time"}}}},
 		"top-media": {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{"server": server, "range": statDays, "limit": topN,
-			"kind": {Type: SettingEnum, Values: []string{"movie", "show"}}}},
+			"kind": {Type: SettingEnum, Values: []string{"movie", "show"}},
+			"rank": {Type: SettingEnum, Values: []string{"watch_time", "plays", "viewers"}}}},
 		"top-users":    {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{"server": server, "range": statDays, "limit": topN}},
 		"method-share": {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{"server": server, "range": statDays}},
 

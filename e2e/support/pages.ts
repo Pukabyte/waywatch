@@ -15,6 +15,7 @@ export const STATIC_PAGES: AppPage[] = [
 	{ path: '/users', heading: 'Users' },
 	{ path: '/users/people', heading: 'People' },
 	{ path: '/users/labels', heading: 'Labels and groups' },
+	{ path: '/users/shared', heading: 'Shared addresses' },
 	{ path: '/libraries', heading: 'Libraries' },
 	{ path: '/libraries?tab=overview', heading: 'Libraries' },
 	{ path: '/libraries?tab=watching', heading: 'Libraries' },

@@ -19,6 +19,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/notify"
+	"github.com/TaakoOfficial/waywatch/internal/people"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
@@ -113,6 +114,9 @@ type Engine struct {
 	infraAt    time.Time
 	attempts   map[int][]Attempts // see World.Attempts
 	attemptsAt time.Time
+
+	addresses   map[int][]people.AddressUse // see World.Addresses
+	addressesAt time.Time
 
 	infra InfraSource // set by UseInfra before Start
 
@@ -484,7 +488,7 @@ func (e *Engine) world(now time.Time) *World {
 		snaps = append(snaps, e.snaps[id])
 	}
 	w := liveWorld(now, snaps, e.srv, tc, e.persons)
-	w.Hosts, w.Probes, w.CDN, w.Attempts = e.hosts, e.probes, e.cdn, e.attempts
+	w.Hosts, w.Probes, w.CDN, w.Attempts, w.Addresses = e.hosts, e.probes, e.cdn, e.attempts, e.addresses
 	return w
 }
 
@@ -500,6 +504,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 	e.refreshInfra(ctx, now)
 	e.refreshCDN(ctx, now)
 	e.refreshAttempts(ctx, now, rules)
+	e.refreshAddresses(ctx, now, rules)
 	w := e.world(now)
 	w.applyDeviceFirstSeen(e.devSeen)
 	w.Recent = e.recentList(now, usesRecent(rules))

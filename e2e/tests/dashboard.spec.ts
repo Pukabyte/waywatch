@@ -91,6 +91,7 @@ test('edit, add, remove, reorder from the keyboard, resize, configure, save, rel
 	await page.getByRole('button', { name: 'Settings for Top movies' }).click();
 	const settings = page.getByRole('dialog', { name: 'Top movies settings' });
 	await settings.getByLabel('Period').selectOption({ label: 'Last 90 days' });
+	await settings.getByLabel('Rank by').selectOption({ label: 'Viewers' });
 	await settings.getByLabel('Rows').selectOption('10');
 	await settings.getByRole('button', { name: 'Done' }).click();
 	await expect(settings).toBeHidden();
@@ -101,7 +102,7 @@ test('edit, add, remove, reorder from the keyboard, resize, configure, save, rel
 	await expect(page.getByRole('heading', { name: 'Customizing the overview' })).toBeHidden();
 	await expect(page.getByRole('button', { name: 'Customize' })).toBeFocused();
 	await expect(page.getByText('Overview layout saved.')).toBeVisible();
-	await expect(page.getByText('By plays in the last 90 days.').first()).toBeVisible();
+	await expect(page.getByText('By viewers in the last 90 days.').first()).toBeVisible();
 
 	// The layout survives a reload and is stored on the server for this account.
 	const expected = ['viewers', 'streams', 'methods', 'playing', 'recent', 'trend', 'top-movies', 'top-shows', 'servers', 'incidents', 'hosts', 'top-users-1'];
@@ -113,7 +114,7 @@ test('edit, add, remove, reorder from the keyboard, resize, configure, save, rel
 	const saved = await api.get<{ source: string; layout: { widgets: { key: string; size: string; settings?: Record<string, unknown> }[] } }>('/api/v1/dashboard');
 	expect(saved.source).toBe('account');
 	expect(saved.layout.widgets.find((w) => w.key === 'top-users-1')?.size).toBe('m');
-	expect(saved.layout.widgets.find((w) => w.key === 'top-movies')?.settings).toEqual({ kind: 'movie', range: '90d', limit: 10 });
+	expect(saved.layout.widgets.find((w) => w.key === 'top-movies')?.settings).toEqual({ kind: 'movie', rank: 'viewers', range: '90d', limit: 10 });
 	// The administrator's own overview is untouched.
 	expect((await adminApi.get<{ source: string }>('/api/v1/dashboard')).source).not.toBe('account');
 

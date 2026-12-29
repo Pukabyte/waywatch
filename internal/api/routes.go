@@ -69,12 +69,14 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/stats/summary", "Statistics", "Totals for a range (from, to in Unix ms; server_id; tz)", false, P(auth.PermStatsView), s.statsSummary},
 		{"GET", "/api/v1/stats/timeseries", "Statistics", "Plays and watch time per bucket (bucket=hour|day|week|month; tz)", false, P(auth.PermStatsView), s.statsTimeseries},
 		{"GET", "/api/v1/stats/breakdown", "Statistics", "Plays grouped by dimension (user, server, provider, client, device, method, item_type, source_resolution, stream_resolution, video_codec, transcode_reason, hour_of_day, day_of_week, outcome)", false, P(auth.PermStatsView), s.statsBreakdown},
-		{"GET", "/api/v1/stats/top", "Statistics", "Most played media (kind=movie|show|episode|track)", false, P(auth.PermStatsView), s.statsTop},
+		{"GET", "/api/v1/stats/top", "Statistics", "Top media (kind=movie|show|episode|track) by plays, or by sort=watch_time or sort=viewers", false, P(auth.PermStatsView), s.statsTop},
 		{"GET", "/api/v1/stats/concurrency", "Statistics", "Peak simultaneous plays per bucket (bucket=hour|day)", false, P(auth.PermStatsView), s.statsConcurrency},
 
 		{"GET", "/api/v1/users", "Users", "Media server users with play totals (server_id, q, person_id, label_id, linked=0|1, sort=activity|plays|watched|name|first_seen with _asc or _desc, limit, offset)", false, P(auth.PermUsersView), s.listUsers},
 		{"GET", "/api/v1/users/{id}", "Users", "User profile: totals, devices, clients, recent plays, labels, linked person (combined totals) and server-side management availability", false, P(auth.PermUsersView), s.getUser},
 		{"GET", "/api/v1/users/{id}/addresses", "Users", "IP addresses a media account played from, most recent first, with plays, first and last use, last device and, when geolocation is on, the place; masked like every address, and available=false when hidden from the caller", false, P(auth.PermUsersView), s.userAddresses},
+		{"GET", "/api/v1/users/shared-addresses", "Users", "Addresses more than one person played from within the last days (default 30), with their accounts; ones used by both a disabled and an enabled account first. Needs users.view_ip, otherwise available=false", false, P(auth.PermUsersView), s.sharedAddresses},
+		{"GET", "/api/v1/users/{id}/shared-addresses", "Users", "Accounts of other people that ever played from the same addresses as this account. Needs users.view_ip, otherwise available=false", false, P(auth.PermUsersView), s.userNeighbours},
 		{"GET", "/api/v1/libraries", "Libraries", "Libraries and item counts (server_id)", false, P(auth.PermLibrariesView), s.listLibraries},
 		{"GET", "/api/v1/devices", "Devices", "Client devices seen in playback (server_id)", false, P(auth.PermUsersView), s.listDevices},
 

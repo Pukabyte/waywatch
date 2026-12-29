@@ -78,7 +78,9 @@ func statistics(t *testing.T, s *Service, filters []Filter) []any {
 			add(s.Breakdown(ctx, f, d, 8))
 		}
 		for _, k := range []string{"movie", "show", "episode", "track"} {
-			add(s.Top(ctx, f, k, 8))
+			for _, by := range []string{TopByPlays, TopByWatchTime, TopByViewers} {
+				add(s.Top(ctx, f, k, by, 8))
+			}
 		}
 	}
 	return out

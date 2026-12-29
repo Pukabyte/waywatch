@@ -70,7 +70,7 @@ func TestPerformanceIndexesGiveSameResults(t *testing.T) {
 				add(s.Breakdown(ctx, f, d, 25))
 			}
 			for _, k := range []string{"movie", "show", "episode", "track"} {
-				add(s.Top(ctx, f, k, 25))
+				add(s.Top(ctx, f, k, TopByPlays, 25))
 			}
 			add(s.Availability(ctx, f))
 		}

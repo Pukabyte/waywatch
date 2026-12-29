@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/people"
 )
 
 // addressLimit bounds how many addresses one response lists.
@@ -116,4 +119,63 @@ func (s *Server) personAddresses(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return s.addressesResponse(w, r, ids)
+}
+
+// sharedAddresses lists the addresses more than one person played from. Only
+// callers who may see addresses get them: a masked network says nothing about
+// who shares a connection.
+func (s *Server) sharedAddresses(w http.ResponseWriter, r *http.Request) error {
+	if !s.canViewIP(r) {
+		return ok(w, map[string]any{"available": false, "total": 0, "items": []people.SharedAddress{}})
+	}
+	days := clampInt(r.URL.Query().Get("days"), 30, 1, 3650)
+	uses, err := s.peopleStore().AddressUses(r.Context(), principal(r).ServerScope, time.Now().AddDate(0, 0, -days))
+	if err != nil {
+		return err
+	}
+	items := people.Shared(uses)
+	total := len(items)
+	items = items[:min(total, addressLimit)]
+	if located, cities := s.Geo.Available(r.Context(), true); located {
+		for i := range items {
+			ip, _, _ := strings.Cut(items[i].Address, "/")
+			if loc, found := s.Geo.Lookup(ip); found {
+				if !cities {
+					loc = loc.CountryOnly()
+				}
+				items[i].Place = loc.Label()
+			}
+		}
+	}
+	return ok(w, map[string]any{"available": true, "total": total, "items": items})
+}
+
+// neighboursResponse lists the accounts of other people that played from the
+// same addresses as the given accounts, at any time.
+func (s *Server) neighboursResponse(w http.ResponseWriter, r *http.Request, userIDs []int64) error {
+	if !s.canViewIP(r) {
+		return ok(w, map[string]any{"available": false, "total": 0, "items": []people.Neighbour{}})
+	}
+	uses, err := s.peopleStore().AddressUses(r.Context(), principal(r).ServerScope, time.Time{})
+	if err != nil {
+		return err
+	}
+	items := people.Neighbours(uses, userIDs)
+	return ok(w, map[string]any{"available": true, "total": len(items), "items": items[:min(len(items), addressLimit)]})
+}
+
+func (s *Server) userNeighbours(w http.ResponseWriter, r *http.Request) error {
+	id, err := s.visibleUserID(r)
+	if err != nil {
+		return err
+	}
+	return s.neighboursResponse(w, r, []int64{id})
+}
+
+func (s *Server) personNeighbours(w http.ResponseWriter, r *http.Request) error {
+	ids, err := s.visiblePersonAccounts(r)
+	if err != nil {
+		return err
+	}
+	return s.neighboursResponse(w, r, ids)
 }

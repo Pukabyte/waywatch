@@ -3137,6 +3137,34 @@
         }
       }
     },
+    "GET /api/v1/people/{id}/shared-addresses": {
+      "handler": "personNeighbours",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Neighbour"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/privacy/settings": {
       "handler": "getPrivacySettings",
       "responses": {
@@ -4097,6 +4125,10 @@
           "type": "string"
         },
         {
+          "name": "sort",
+          "type": "string"
+        },
+        {
           "name": "limit",
           "type": "integer"
         }
@@ -4271,6 +4303,37 @@
         }
       }
     },
+    "GET /api/v1/users/shared-addresses": {
+      "handler": "sharedAddresses",
+      "query": [
+        {
+          "name": "days",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.SharedAddress"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/users/{id}": {
       "handler": "getUser",
       "path_params": {
@@ -4414,6 +4477,34 @@
                   "$ref": "#/components/schemas/geo.SeenPlace"
                 },
                 "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/users/{id}/shared-addresses": {
+      "handler": "userNeighbours",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/components/schemas/people.Neighbour"
+                },
+                "type": "array"
+              },
+              "total": {
+                "type": "integer"
               }
             },
             "type": "object"
@@ -14609,6 +14700,47 @@
       },
       "type": "object"
     },
+    "people.AddressUse": {
+      "properties": {
+        "account_since": {
+          "type": "integer"
+        },
+        "first_seen": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "is_disabled": {
+          "type": "boolean"
+        },
+        "last_seen": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "person_name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "people.CountStat": {
       "properties": {
         "label": {
@@ -14761,6 +14893,50 @@
       },
       "type": "object"
     },
+    "people.Neighbour": {
+      "properties": {
+        "account_since": {
+          "type": "integer"
+        },
+        "addresses": {
+          "type": "integer"
+        },
+        "first_seen": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "is_disabled": {
+          "type": "boolean"
+        },
+        "last_seen": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "person_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "person_name": {
+          "type": "string"
+        },
+        "plays": {
+          "type": "integer"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "server_name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "people.Person": {
       "properties": {
         "accounts": {
@@ -14872,6 +15048,29 @@
         },
         "watched_ms": {
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "people.SharedAddress": {
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/components/schemas/people.AddressUse"
+          },
+          "type": "array"
+        },
+        "address": {
+          "type": "string"
+        },
+        "last_seen": {
+          "type": "integer"
+        },
+        "people": {
+          "type": "integer"
+        },
+        "place": {
+          "type": "string"
         }
       },
       "type": "object"
@@ -16553,6 +16752,7 @@
             "container_cpu",
             "container_memory",
             "container_state",
+            "disabled_address",
             "disk_space",
             "distinct_addresses",
             "distinct_devices",
@@ -16570,6 +16770,7 @@
             "server_bandwidth",
             "server_offline",
             "server_transcodes",
+            "shared_address",
             "sharing_score",
             "stream_resolution"
           ],
@@ -16740,6 +16941,7 @@
             "container_cpu",
             "container_memory",
             "container_state",
+            "disabled_address",
             "disk_space",
             "distinct_addresses",
             "distinct_devices",
@@ -16757,6 +16959,7 @@
             "server_bandwidth",
             "server_offline",
             "server_transcodes",
+            "shared_address",
             "sharing_score",
             "stream_resolution"
           ],
@@ -16868,6 +17071,7 @@
             "container_cpu",
             "container_memory",
             "container_state",
+            "disabled_address",
             "disk_space",
             "distinct_addresses",
             "distinct_devices",
@@ -16885,6 +17089,7 @@
             "server_bandwidth",
             "server_offline",
             "server_transcodes",
+            "shared_address",
             "sharing_score",
             "stream_resolution"
           ],
@@ -16958,6 +17163,7 @@
             "container_cpu",
             "container_memory",
             "container_state",
+            "disabled_address",
             "disk_space",
             "distinct_addresses",
             "distinct_devices",
@@ -16975,6 +17181,7 @@
             "server_bandwidth",
             "server_offline",
             "server_transcodes",
+            "shared_address",
             "sharing_score",
             "stream_resolution"
           ],

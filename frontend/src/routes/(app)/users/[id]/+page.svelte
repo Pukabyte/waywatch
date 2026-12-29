@@ -34,6 +34,7 @@
 	import MethodBadge from '#lib/components/MethodBadge.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import AddressesCard from '#lib/components/people/AddressesCard.svelte';
+	import NeighboursCard from '#lib/components/people/NeighboursCard.svelte';
 	import PlacesCard from '#lib/components/people/PlacesCard.svelte';
 	import Poster from '#lib/components/Poster.svelte';
 	import ForgetUserDialog from '#lib/components/privacy/ForgetUserDialog.svelte';
@@ -273,6 +274,8 @@
 	</div>
 
 	<AddressesCard path="/api/v1/users/{encodeURIComponent(id)}/addresses" name={p.user.name} />
+
+	<NeighboursCard path="/api/v1/users/{encodeURIComponent(id)}/shared-addresses" />
 
 	<PlacesCard path="/api/v1/users/{encodeURIComponent(id)}/locations" />
 

@@ -7,6 +7,7 @@
 	import { Async } from '#lib/async.svelte.ts';
 	import { scope } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
+	import { can } from '#lib/session.svelte.ts';
 	import { formatDate, formatHours, formatNumber, relativeTime } from '#lib/format.ts';
 	import type { PeopleUser, PeopleUserList, Label } from '#lib/people.ts';
 	import { groupByPerson, splitLabels } from '#lib/people.ts';
@@ -107,6 +108,7 @@
 			{accountsView ? 'Show people' : 'Show every account'}
 		</a>
 		<a class="btn" href={resolve('users/people')}><Icon name="link" size={14} /> People</a>
+		{#if can('users.view_ip')}<a class="btn" href={resolve('users/shared')}>Shared addresses</a>{/if}
 		<a class="btn" href={resolve('users/labels')}>Labels and groups</a>
 	{/snippet}
 </PageHeader>

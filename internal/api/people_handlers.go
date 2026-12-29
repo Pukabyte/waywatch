@@ -34,6 +34,7 @@ func (s *Server) peopleRoutes() []route {
 		{"GET", "/api/v1/people/directory", "Users", "The users list: one entry per person (with its accounts) plus one per unlinked account (server_id, q, label_id, sort=activity|plays|watched|name with _asc or _desc, limit, offset)", false, view, s.peopleDirectory},
 		{"GET", "/api/v1/people/{id}/profile", "Users", "A person's combined activity: totals, per-server breakdown, devices, clients, types, genres and recent plays (accounts in the caller's server scope only)", false, view, s.personProfile},
 		{"GET", "/api/v1/people/{id}/addresses", "Users", "IP addresses a linked person played from across their accounts in the caller's server scope; same fields and masking as for one account", false, view, s.personAddresses},
+		{"GET", "/api/v1/people/{id}/shared-addresses", "Users", "Accounts of other people that ever played from the same addresses as this person. Needs users.view_ip, otherwise available=false", false, view, s.personNeighbours},
 		{"GET", "/api/v1/people/{id}", "Users", "One person with its accounts and combined totals", false, view, s.getPerson},
 		{"PATCH", "/api/v1/people/{id}", "Users", "Rename a person or change its notes (unscoped accounts only)", false, manage, s.updatePerson},
 		{"DELETE", "/api/v1/people/{id}", "Users", "Delete a person; its accounts are unlinked, never deleted (unscoped accounts only)", false, manage, s.deletePerson},

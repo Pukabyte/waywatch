@@ -1,6 +1,6 @@
 <script lang="ts">
-	import type { TopItem } from '../../types.ts';
-	import { formatDuration, formatNumber, plural } from '../../format.ts';
+	import type { TopItem, TopRank } from '../../types.ts';
+	import { formatDuration, plural } from '../../format.ts';
 	import ErrorState from '../ErrorState.svelte';
 	import Poster from '../Poster.svelte';
 	import { topItemKey } from '../../stats.ts';
@@ -12,9 +12,17 @@
 		loading?: boolean;
 		error?: unknown;
 		kind: 'movie' | 'show';
+		/** What the list is ordered by; shown first under each title. */
+		rank: TopRank;
 		onretry?: () => void;
 	}
-	let { title, note, items, loading = false, error = null, kind, onretry }: Props = $props();
+	let { title, note, items, loading = false, error = null, kind, rank, onretry }: Props = $props();
+	const figures = (it: TopItem): Record<TopRank, string> => ({
+		watch_time: `${formatDuration(it.watched_ms)} watched`,
+		plays: plural(it.plays, 'play'),
+		viewers: plural(it.users, 'viewer')
+	});
+	const others = $derived((['viewers', 'plays', 'watch_time'] as const).filter((k) => k !== rank));
 	const id = `tl-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
@@ -48,11 +56,10 @@
 						/>
 						<div class="min-w-0 flex-1">
 							<p class="truncate text-sm font-medium text-fg">{it.series_title || it.title}</p>
-							<p class="truncate text-xs text-muted">
-								{plural(it.users, 'viewer')} · {formatDuration(it.watched_ms)} watched
+							<p class="num text-xs text-muted">
+								<span class="font-medium text-fg">{figures(it)[rank]}</span> · {others.map((k) => figures(it)[k].replace(' ', '\u00a0')).join(' · ')}
 							</p>
 						</div>
-						<span class="num shrink-0 text-sm text-fg">{formatNumber(it.plays)}<span class="sr-only"> plays</span></span>
 					</li>
 				{/each}
 			</ol>

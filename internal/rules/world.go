@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/diagnostics"
+	"github.com/TaakoOfficial/waywatch/internal/people"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 )
@@ -97,6 +98,9 @@ type World struct {
 	// Attempts counts the plays started within each window (in minutes) an
 	// enabled CondManyPlays rule uses.
 	Attempts map[int][]Attempts
+	// Addresses are who played from which address within each window (in
+	// days) an enabled rule about shared addresses uses.
+	Addresses map[int][]people.AddressUse
 }
 
 func (w *World) person(serverID int64, userID string) (Person, bool) {

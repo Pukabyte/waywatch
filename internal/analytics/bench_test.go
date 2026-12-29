@@ -83,7 +83,7 @@ func BenchmarkTop(b *testing.B) {
 			b.Run(k+"/"+r.name, func(b *testing.B) {
 				f := benchFilter(now, r.days)
 				for b.Loop() {
-					if _, err := s.Top(context.Background(), f, k, 10); err != nil {
+					if _, err := s.Top(context.Background(), f, k, TopByPlays, 10); err != nil {
 						b.Fatal(err)
 					}
 				}

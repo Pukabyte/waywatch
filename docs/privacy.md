@@ -265,6 +265,7 @@ replace those backups as well if the data must be gone everywhere.
 | `GET/PATCH /api/v1/geo/settings` | `settings.manage` |
 | `GET /api/v1/geo/status`, `GET /api/v1/stats/locations` | `stats.view` (and `users.view_ip` for full detail, see Geolocation) |
 | `GET /api/v1/users/{id}/addresses`, `GET /api/v1/people/{id}/addresses` | `users.view` (and `users.view_ip`, see IP addresses) |
+| `GET /api/v1/users/shared-addresses`, `GET /api/v1/users/{id}/shared-addresses`, `GET /api/v1/people/{id}/shared-addresses` | `users.view` and `users.view_ip` |
 | `GET /api/v1/users/{id}/locations`, `GET /api/v1/people/{id}/locations` | `users.view` (and `users.view_ip`, see Geolocation) |
 | `GET /api/v1/privacy/storage`, `POST /api/v1/privacy/storage/compact` | `settings.manage` |
 | `GET/PUT /api/v1/history/settings` (minimum watch time) | `settings.manage` |

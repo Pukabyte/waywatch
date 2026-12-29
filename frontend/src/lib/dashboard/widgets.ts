@@ -99,11 +99,11 @@ export const WIDGETS: Record<WidgetType, WidgetMeta> = {
 	},
 	'top-media': {
 		title: 'Top media',
-		description: 'The most played movies or shows.',
+		description: 'The top movies or shows by watch time, plays or viewers.',
 		group: 'stats',
 		perms: ['stats.view'],
 		size: 's',
-		defaults: { kind: 'movie', range: '7d', limit: 5 }
+		defaults: { kind: 'movie', rank: 'watch_time', range: '7d', limit: 5 }
 	},
 	'top-users': {
 		title: 'Top users',
@@ -181,6 +181,7 @@ export const SETTING_LABELS: Record<string, { label: string; options?: Record<st
 		options: { '24h': 'Last 24 hours', '7d': 'Last 7 days', '30d': 'Last 30 days', '90d': 'Last 90 days' }
 	},
 	metric: { label: 'Show', options: { plays: 'Plays', watch_time: 'Watch time' } },
+	rank: { label: 'Rank by', options: { watch_time: 'Watch time', plays: 'Plays', viewers: 'Viewers' } },
 	kind: { label: 'Media', options: { movie: 'Movies', show: 'Shows' } },
 	limit: { label: 'Rows' },
 	show: { label: 'Show', options: { all: 'All notifications', unread: 'Unread only' } }

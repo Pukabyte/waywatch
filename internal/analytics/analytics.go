@@ -571,21 +571,36 @@ type TopItem struct {
 	Users       int64  `json:"users"`
 }
 
-// Top returns the most played items. kind "show" groups episodes by series.
-// Ties in plays and watched time are ordered by server and item.
-func (s *Service) Top(ctx context.Context, f Filter, kind string, limit int) ([]TopItem, error) {
-	var dim, directQ, usersQ string
+// Orders of a top-media list.
+const (
+	TopByPlays     = "plays"
+	TopByWatchTime = "watch_time"
+	TopByViewers   = "viewers"
+)
+
+// Top returns the top items by plays, watched time or viewers. kind "show"
+// groups episodes by series. Ties are ordered by plays, watched time, server
+// and item.
+func (s *Service) Top(ctx context.Context, f Filter, kind, by string, limit int) ([]TopItem, error) {
+	switch by {
+	case TopByPlays, TopByWatchTime, TopByViewers:
+	default:
+		return nil, fmt.Errorf("%w: sort must be plays, watch_time or viewers", ErrBadRequest)
+	}
+	var dim, directQ, usersQ, viewersQ string
 	switch kind {
 	case "movie", "episode", "track":
 		dim = rollups.DimItemPrefix + kind
 		directQ = `SELECT p.server_id, p.item_remote_id, MAX(p.title), MAX(p.series_title), COUNT(*), COALESCE(SUM(p.watched_ms),0)
 			FROM plays p WHERE %s AND p.item_type=? GROUP BY p.server_id, p.item_remote_id`
+		viewersQ = `SELECT p.server_id, p.item_remote_id, COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type=? GROUP BY 1, 2`
 		usersQ = `SELECT COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type=? AND p.server_id=? AND p.item_remote_id=?`
 	case "show":
 		// Series have no item id in history rows; image id comes from a representative episode.
 		dim = rollups.DimShow
 		directQ = `SELECT p.server_id, p.series_title, MAX(p.item_remote_id), '', COUNT(*), COALESCE(SUM(p.watched_ms),0)
 			FROM plays p WHERE %s AND p.item_type=? AND p.series_title<>'' GROUP BY p.server_id, p.series_title`
+		viewersQ = `SELECT p.server_id, p.series_title, COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type=? AND p.series_title<>'' GROUP BY 1, 2`
 		usersQ = `SELECT COUNT(DISTINCT p.media_user_id) FROM plays p WHERE %s AND p.item_type='episode' AND p.series_title<>'' AND p.server_id=? AND p.series_title=?`
 	default:
 		return nil, fmt.Errorf("%w: kind must be movie, show, episode or track", ErrBadRequest)
@@ -642,12 +657,39 @@ func (s *Service) Top(ctx context.Context, f Filter, kind string, limit int) ([]
 		}); err != nil {
 			return err
 		}
+		if by == TopByViewers { // the summaries do not hold distinct users
+			w, args := f.where("p")
+			rows, err := q.QueryContext(ctx, fmt.Sprintf(viewersQ, w), append(args, itemType)...)
+			if err != nil {
+				return err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var k topKey
+				var n int64
+				if err := rows.Scan(&k.server, &k.key, &n); err != nil {
+					return err
+				}
+				if t := agg[k]; t != nil {
+					t.Users = n
+				}
+			}
+			if err := rows.Err(); err != nil {
+				return err
+			}
+		}
 		keys := make([]topKey, 0, len(agg))
 		for k := range agg {
 			keys = append(keys, k)
 		}
 		sort.Slice(keys, func(i, j int) bool {
 			a, b := agg[keys[i]], agg[keys[j]]
+			if by == TopByViewers && a.Users != b.Users {
+				return a.Users > b.Users
+			}
+			if by == TopByWatchTime && a.WatchedMS != b.WatchedMS {
+				return a.WatchedMS > b.WatchedMS
+			}
 			if a.Plays != b.Plays {
 				return a.Plays > b.Plays
 			}

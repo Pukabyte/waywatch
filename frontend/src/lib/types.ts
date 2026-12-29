@@ -426,6 +426,8 @@ export interface TopItem {
 	users: number;
 }
 
+export type TopRank = 'watch_time' | 'plays' | 'viewers';
+
 export interface TopList {
 	items: TopItem[];
 }

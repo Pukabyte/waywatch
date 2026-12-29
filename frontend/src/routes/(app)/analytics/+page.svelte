@@ -166,7 +166,7 @@
 	function loadTop(kind: 'movie' | 'show') {
 		const a = kind === 'movie' ? topMovies : topShows;
 		void a.run(
-			(signal) => api.get<TopListT>('/api/v1/stats/top', { query: { ...base(), kind, limit: 10 }, signal }),
+			(signal) => api.get<TopListT>('/api/v1/stats/top', { query: { ...base(), kind, sort: 'watch_time', limit: 10 }, signal }),
 			{ keep: true }
 		);
 	}
@@ -508,8 +508,9 @@
 
 	<TopList
 		title="Top movies"
-		note="Ranked by plays; posters come from the media server."
+		note="Ranked by watch time; posters come from the media server."
 		kind="movie"
+		rank="watch_time"
 		items={topMovies.data?.items ?? null}
 		loading={topMovies.loading}
 		error={topMovies.error}
@@ -517,8 +518,9 @@
 	/>
 	<TopList
 		title="Top shows"
-		note="Episode plays rolled up to their series."
+		note="Ranked by watch time, with episodes added up per series."
 		kind="show"
+		rank="watch_time"
 		items={topShows.data?.items ?? null}
 		loading={topShows.loading}
 		error={topShows.error}

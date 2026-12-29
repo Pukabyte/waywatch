@@ -233,6 +233,14 @@
 						"90d"
 					]
 				},
+				"rank": {
+					"type": "enum",
+					"values": [
+						"watch_time",
+						"plays",
+						"viewers"
+					]
+				},
 				"server": {
 					"type": "server"
 				}

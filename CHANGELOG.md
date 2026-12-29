@@ -5,6 +5,18 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.31] - 2026-12-29
+
+### Added
+
+- **Users → Shared addresses** lists the IP addresses more than one person played from, the ones a disabled account used first. The page of a user or person shows the other accounts on the same addresses. Both need permission to view addresses. See `docs/users.md`.
+- Rules *Playing from a disabled account's address*, to notice someone who was banned returning with a new account, and *Many people on one address*, each with a preset. They only notify and never write the address. See `docs/rules.md`.
+- **Rank by** (watch time, plays or viewers) in the settings of the Top movies and Top shows widgets, and `sort` in `GET /api/v1/stats/top`.
+
+### Changed
+
+- Top movies and Top shows on the dashboard and in Analytics are ranked by watch time instead of plays, and every figure says what it is. Repeated starts of one title no longer push it to the top. Reports still rank by plays.
+
 ## [0.1.0-beta.30] - 2026-12-29
 
 ### Added

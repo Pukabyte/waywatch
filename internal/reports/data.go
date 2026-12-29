@@ -320,7 +320,7 @@ func (b *builder) summary(ctx context.Context, f analytics.Filter, p Period, loc
 }
 
 func (b *builder) top(ctx context.Context, f analytics.Filter, kind string, n int, names map[int64]string) (*TopList, error) {
-	items, err := b.an.Top(ctx, f, kind, n)
+	items, err := b.an.Top(ctx, f, kind, analytics.TopByPlays, n)
 	if err != nil {
 		return nil, err
 	}

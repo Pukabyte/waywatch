@@ -9,6 +9,7 @@ import (
 
 	"github.com/TaakoOfficial/waywatch/internal/auth"
 	"github.com/TaakoOfficial/waywatch/internal/database"
+	"github.com/TaakoOfficial/waywatch/internal/people"
 )
 
 // Test modes.
@@ -116,6 +117,13 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 		}
 		w.Attempts = map[int][]Attempts{window: list}
 	}
+	if usesAddresses(r.Condition) {
+		list, err := e.loadAddresses(ctx, r, now)
+		if err != nil {
+			return nil, err
+		}
+		w.Addresses = map[int][]people.AddressUse{r.Params.Int("window_days"): list}
+	}
 	res := &TestResult{Mode: ModeNow, To: now.UTC(), Matches: []TestMatch{}, Scanned: len(w.Sessions), Notes: []string{
 		"Evaluated against the sessions playing right now. Hold time and cooldown are not applied in a test.",
 		"Nothing was sent or changed. Actions show what the rule would do with the current settings.",
@@ -126,6 +134,13 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 			res.Scanned += a.Count
 		}
 		res.Notes[0] = "Evaluated against the plays started within the window. The cooldown is not applied in a test."
+	}
+	if usesAddresses(r.Condition) {
+		res.Scanned = 0
+		for _, u := range w.Addresses[r.Params.Int("window_days")] {
+			res.Scanned += int(u.Plays)
+		}
+		res.Notes[0] = "Evaluated against the plays with an address within the window. The cooldown is not applied in a test."
 	}
 	if isInfraCondition(r.Condition) {
 		if err := e.testInfraWorld(ctx, r, w, res); err != nil {

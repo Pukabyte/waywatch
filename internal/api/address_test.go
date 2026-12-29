@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/geo/geotest"
 )
@@ -105,5 +106,80 @@ func TestAddressHistory(t *testing.T) {
 	full.do("GET", user, nil, &got)
 	if got.Total != 2 || got.Items[0].Place != "Paris, France" {
 		t.Fatalf("with places: %+v", got)
+	}
+}
+
+func TestSharedAddresses(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	home, cabin := e.addServer(a, "Home"), e.addServer(a, "Cabin")
+	ann, bob, eve := e.mediaUser(home, "ann", false, 0), e.mediaUser(home, "bob", false, 0), e.mediaUser(cabin, "eve", false, 0)
+	now := time.Now().UnixMilli()
+	for _, p := range []struct {
+		server, user int64
+		ip           string
+		at           int64
+	}{
+		{home, ann, "203.0.113.5", now - 5000}, {home, bob, "203.0.113.5", now - 4000}, {cabin, eve, "203.0.113.5", now - 100*24*3600*1000},
+		{home, ann, "2001:db8:1:2::a", now - 3000}, {cabin, eve, "2001:db8:1:2::b", now - 2000},
+		{home, ann, "10.0.0.1", now}, {home, bob, "10.0.0.1", now},
+	} {
+		if _, err := e.db.W.Exec(`INSERT INTO plays(server_id,media_user_id,started_at,last_seen_at,state,ip_address) VALUES(?,?,?,?,'short',?)`,
+			p.server, p.user, p.at, p.at, p.ip); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.db.W.Exec(`UPDATE media_users SET is_disabled=1 WHERE id=?`, eve); err != nil {
+		t.Fatal(err)
+	}
+	type out struct {
+		Available bool
+		Total     int
+		Items     []struct {
+			ID        int64
+			Address   string
+			People    int
+			Addresses int
+			Accounts  []struct {
+				Name       string
+				IsDisabled bool `json:"is_disabled"`
+			}
+		}
+	}
+	const all = "/api/v1/users/shared-addresses"
+	full := e.token(a, "users.view", "users.view_ip")
+	var got out
+	if code := full.do("GET", all, nil, &got); code != 200 || got.Total != 2 || got.Items[0].Address != "2001:db8:1:2::/64" || !got.Items[0].Accounts[0].IsDisabled ||
+		got.Items[1].Address != "203.0.113.5" || got.Items[1].People != 2 {
+		t.Fatalf("shared: %d %+v", code, got)
+	}
+	got = out{}
+	if full.do("GET", all+"?days=365", nil, &got); got.Total != 2 || got.Items[0].Address != "203.0.113.5" || got.Items[0].People != 3 {
+		t.Fatalf("a year: %+v", got)
+	}
+	got = out{}
+	own := fmt.Sprintf("/api/v1/users/%d/shared-addresses", ann)
+	if code := full.do("GET", own, nil, &got); code != 200 || got.Total != 2 || got.Items[0].ID != eve || got.Items[0].Addresses != 2 || got.Items[1].ID != bob {
+		t.Fatalf("neighbours: %d %+v", code, got)
+	}
+	// Accounts on servers outside the caller's scope stay unknown.
+	scoped := e.account(a, "homeonly", "admin", []int64{home})
+	got = out{}
+	if scoped.do("GET", own, nil, &got); got.Total != 1 || got.Items[0].ID != bob {
+		t.Fatalf("scoped: %+v", got)
+	}
+	got = out{}
+	if scoped.do("GET", all+"?days=365", nil, &got); got.Total != 1 || got.Items[0].People != 2 {
+		t.Fatalf("scoped list: %+v", got)
+	}
+	restricted := e.token(a, "users.view")
+	for _, path := range []string{all, own} {
+		if code, body := restricted.raw(path); code != 200 || !strings.Contains(body, `"available":false`) || strings.Contains(body, "bob") {
+			t.Fatalf("hidden %s: %d %s", path, code, body)
+		}
+	}
+	// Ranking of the top lists.
+	if code := a.do("GET", "/api/v1/stats/top?kind=movie&sort=nonsense", nil, nil); code != 400 {
+		t.Fatalf("bad sort: %d", code)
 	}
 }

@@ -322,6 +322,41 @@ export interface SeenAddress {
 	devices: number;
 }
 
+/** An account's use of an address (`/users/shared-addresses`). */
+export interface AddressUse {
+	id: number;
+	server_id: number;
+	server_name: string;
+	name: string;
+	person_id: number | null;
+	person_name?: string;
+	is_disabled: boolean;
+	account_since: number;
+	plays: number;
+	first_seen: number;
+	last_seen: number;
+}
+
+export interface SharedAddress {
+	/** An IPv4 address or an IPv6 /64 network. */
+	address: string;
+	place?: string;
+	people: number;
+	last_seen: number;
+	accounts: AddressUse[];
+}
+
+/** Someone else's account that used the same addresses. */
+export interface Neighbour extends AddressUse {
+	addresses: number;
+}
+
+export interface SharedAddresses<T = SharedAddress> {
+	available: boolean;
+	total: number;
+	items: T[];
+}
+
 export interface SeenAddresses {
 	/** False when the caller may not see addresses. */
 	available: boolean;

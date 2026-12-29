@@ -3,7 +3,7 @@
 // 404 "No such API endpoint." that pages already treat as "not available".
 
 import type { Query } from '../api.ts';
-import type { SeenAddress, SeenAddresses } from '../people.ts';
+import type { AddressUse, Neighbour, SeenAddress, SeenAddresses, SharedAddresses } from '../people.ts';
 import { parseSort, sortRows } from '../sort.ts';
 import type {
 	BreakdownItem,
@@ -200,7 +200,7 @@ function breakdown(rows: HistoryRow[], dim: Dimension, limit: number): Breakdown
 	return [...map.values()].sort((a, b) => b.plays - a.plays || a.key.localeCompare(b.key)).slice(0, limit);
 }
 
-function top(rows: HistoryRow[], kind: string, limit: number): TopItem[] {
+function top(rows: HistoryRow[], kind: string, by: string, limit: number): TopItem[] {
 	const map = new Map<string, TopItem & { u: Set<string> }>();
 	for (const r of rows) {
 		if (kind === 'show' ? r.item_type !== 'episode' : r.item_type !== 'movie') continue;
@@ -225,7 +225,7 @@ function top(rows: HistoryRow[], kind: string, limit: number): TopItem[] {
 	}
 	return [...map.values()]
 		.map(({ u, ...t }) => ({ ...t, users: u.size }))
-		.sort((a, b) => b.plays - a.plays || a.title.localeCompare(b.title))
+		.sort((a, b) => (by === 'watch_time' ? b.watched_ms - a.watched_ms : by === 'viewers' ? b.users - a.users : 0) || b.plays - a.plays || a.title.localeCompare(b.title))
 		.slice(0, limit);
 }
 
@@ -282,6 +282,45 @@ const LABELS = [
 	{ id: 2, name: 'Friends', kind: 'group' as const, color: '#16a34a', description: 'Friends with remote access.', ids: [3, 4, 5, 8, 9, 10] },
 	{ id: 3, name: 'Night owl', kind: 'label' as const, color: '#9333ea', description: 'Mostly watches after 10pm.', ids: [2, 4, 9] }
 ];
+
+function addressUses(d: DemoData): (AddressUse & { address: string })[] {
+	const uses = new Map<string, AddressUse & { address: string }>();
+	for (const h of d.history) {
+		const u = d.users.find((x) => x.id === h.media_user_id);
+		if (!u || !h.ip_address || h.ip_address.startsWith('192.168.')) continue;
+		const key = `${h.ip_address} ${u.id}`;
+		const person = d.people.find((p) => p.user_ids.includes(u.id));
+		const a = uses.get(key) ?? {
+			address: h.ip_address, id: u.id, server_id: u.server_id, server_name: h.server_name, name: u.name, person_id: person?.id ?? null,
+			person_name: person?.name, is_disabled: u.is_disabled, account_since: h.started_at, plays: 0, first_seen: h.started_at, last_seen: 0
+		};
+		uses.set(key, a);
+		a.plays++;
+		a.first_seen = a.account_since = Math.min(a.first_seen, h.started_at);
+		a.last_seen = Math.max(a.last_seen, h.started_at);
+	}
+	return [...uses.values()].sort((a, b) => b.last_seen - a.last_seen);
+}
+
+const who = (u: AddressUse) => (u.person_id ? -u.person_id : u.id);
+
+function sharedAddresses(d: DemoData): SharedAddresses {
+	const items = [...Map.groupBy(addressUses(d), (u) => u.address)]
+		.map(([address, accounts]) => ({ address, accounts, people: new Set(accounts.map(who)).size, last_seen: accounts[0].last_seen }))
+		.filter((a) => a.people > 1);
+	return { available: true, total: items.length, items };
+}
+
+function neighboursOf(d: DemoData, users: number[]): SharedAddresses<Neighbour> {
+	const uses = addressUses(d);
+	const own = uses.filter((u) => users.includes(u.id));
+	const mine = new Set(own.map((u) => u.address));
+	const me = new Set(own.map(who));
+	const items = [...Map.groupBy(uses.filter((u) => mine.has(u.address) && !me.has(who(u))), (u) => u.id).values()]
+		.map((l) => ({ ...l[0], addresses: l.length }))
+		.sort((a, b) => b.addresses - a.addresses || b.last_seen - a.last_seen);
+	return { available: true, total: items.length, items };
+}
 
 function addressesOf(d: DemoData, users: number[]): SeenAddresses {
 	const seen = new Map<string, SeenAddress & { names: Set<string> }>();
@@ -583,7 +622,7 @@ const GET: [RegExp, Handler][] = [
 		/^\/api\/v1\/stats\/top$/,
 		(d, _m, q, now) => {
 			const [from, to] = range(q, now);
-			return ok({ items: top(filterHistory(d, { ...q, from, to }), str(q.kind), num(q.limit, 10)) });
+			return ok({ items: top(filterHistory(d, { ...q, from, to }), str(q.kind), str(q.sort), num(q.limit, 10)) });
 		}
 	],
 	[
@@ -618,6 +657,12 @@ const GET: [RegExp, Handler][] = [
 				whmcs_link: ''
 			});
 		}
+	],
+	[/^\/api\/v1\/users\/shared-addresses$/, (d) => ok(sharedAddresses(d))],
+	[/^\/api\/v1\/users\/(\d+)\/shared-addresses$/, (d, m) => ok(neighboursOf(d, [Number(m[1])]))],
+	[
+		/^\/api\/v1\/people\/(\d+)\/shared-addresses$/,
+		(d, m) => ok(neighboursOf(d, d.people.find((p) => p.id === Number(m[1]))?.user_ids ?? []))
 	],
 	[/^\/api\/v1\/users\/(\d+)\/addresses$/, (d, m) => ok(addressesOf(d, [Number(m[1])]))],
 	[

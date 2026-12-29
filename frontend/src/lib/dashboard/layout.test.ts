@@ -61,7 +61,7 @@ describe('the widget registry', () => {
 		expect(widgetTitle({ key: 'a', type: 'top-media', size: 's', settings: { kind: 'show' } })).toBe('Top shows');
 		expect(widgetTitle({ key: 'a', type: 'top-media', size: 's' })).toBe('Top movies');
 		expect(widgetTitle({ key: 'a', type: 'plays-trend', size: 'm', settings: { metric: 'watch_time' } })).toBe('Watch time per day');
-		expect(settingsOf({ key: 'a', type: 'top-media', size: 's', settings: { limit: 10 } })).toEqual({ kind: 'movie', range: '7d', limit: 10 });
+		expect(settingsOf({ key: 'a', type: 'top-media', size: 's', settings: { limit: 10 } })).toEqual({ kind: 'movie', rank: 'watch_time', range: '7d', limit: 10 });
 	});
 });
 

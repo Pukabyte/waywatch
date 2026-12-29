@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -112,7 +113,7 @@ func (s *Server) statsTop(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	items, err := s.Analytics.Top(r.Context(), f, r.URL.Query().Get("kind"), clampInt(r.URL.Query().Get("limit"), 10, 1, 100))
+	items, err := s.Analytics.Top(r.Context(), f, r.URL.Query().Get("kind"), cmp.Or(r.URL.Query().Get("sort"), analytics.TopByPlays), clampInt(r.URL.Query().Get("limit"), 10, 1, 100))
 	if err != nil {
 		return analyticsErr(err)
 	}

@@ -75,6 +75,8 @@ person; they cannot message or stop anything.
 | Concurrent addresses (`concurrent_addresses`) | User, or linked person | A user's simultaneous sessions come from more distinct IP addresses than allowed. **Observation for review only.** VPNs, mobile networks, carrier NAT and travel all produce the same pattern. Addresses are never written to the activity log or to notifications, only their number. | notify only | Recorded plays with addresses |
 | Many network addresses in a period (`distinct_addresses`) | User, or linked person | A user played from more distinct IP addresses within the *window* (5 min to 7 days, default 24 h) than *max addresses* (default 3). Plays still running count too. **Observation for review only**; only the number of addresses is ever recorded. | notify only | Recorded plays with addresses |
 | Unusually many plays (`many_plays`) | User, or linked person | A user started more than *max plays* (default 200) within the *window* (5 min to 7 days, default 24 h), [short attempts](metrics.md#short-attempts) included. See [below](#unusually-many-plays). | notify only | None |
+| Many people on one address (`shared_address`) | Address | More than *max people* (default 4) different people played from one IP address within the *look back* (1 to 365 days, default 30). **Observation for review only.** See [below](#shared-addresses). | notify only | None |
+| Playing from a disabled account's address (`disabled_address`) | User | An enabled account, first seen within *only accounts newer than* (default 30 days, 0 for all), played from an IP address that someone else's disabled account used within the *look back* (default 180 days). **Observation for review only.** See [below](#shared-addresses). | notify only | None |
 | Many devices in a period (`distinct_devices`) | User, or linked person | A user played from more distinct devices within the *window* (default 7 days) than *max devices* (default 5). A device is its id, or its name when the server gives no id; plays with neither are not counted. **Observation for review only.** | notify only | Recorded plays |
 | Account sharing score (`sharing_score`) | User, or linked person | The account's [sharing score](#sharing-score) is at least *alert from score* (default 60 of 100). **Observation for review only.** | notify only | Recorded plays with addresses |
 | Host CPU utilization (`host_cpu`) | Agent | A [monitoring agent](agent.md) reports host CPU utilization at or above *max percent* (default 90). | notify only | None |
@@ -109,6 +111,29 @@ this rule counts them.
   server ([imports.md](imports.md)). They then count after the next import, 15
   minutes by default.
 - **Test now** shows the accounts over the limit within the window.
+
+### Shared addresses
+
+Two rules look at who else used an address. *Playing from a disabled
+account's address* finds someone who was banned and returned with a new
+account. *Many people on one address* finds several accounts behind one
+connection. Neither proves anything: families, dormitories, mobile networks
+and VPNs look the same.
+
+- **Disable, do not delete.** Waywatch only knows that an account is banned
+  when it is disabled on the media server. A deleted account looks like any
+  other in the list.
+- A returning person is only found when they play from an address the disabled
+  account used. A new connection or a VPN hides them.
+- Accounts linked to one person count once. IPv6 addresses are compared by
+  /64, the network one home gets.
+- Private addresses are left out. If your media server sits behind a reverse
+  proxy and reports the proxy's address, these rules match nothing until it
+  reports the real one.
+- They need addresses stored in full (see [privacy.md](privacy.md)); addresses
+  removed by a retention period no longer count.
+- The uses are read every 5 minutes. A match names the accounts and never the
+  address, which **Users → Shared addresses** shows ([users.md](users.md#shared-addresses)).
 
 ### Sharing score
 
@@ -294,6 +319,8 @@ rule body in the same shape as `POST /api/v1/rules`.
 |---|---|---|
 | Alert on account sharing signals | `sharing_score` | score 60, 7 days |
 | Alert on many IP addresses for one account | `distinct_addresses` | more than 3 in 24 h |
+| Alert when a new account plays from a disabled account's address | `disabled_address` | accounts first seen in the last 30 days, disabled account's plays in the last 180 days |
+| Alert on many people behind one address | `shared_address` | more than 4 people in 30 days |
 | Alert on simultaneous streams from different addresses | `concurrent_addresses` | more than 1, hold 2 min |
 | Alert when an account uses many devices | `distinct_devices` | more than 5 in 7 days |
 | Limit concurrent streams per user | `concurrent_streams` | more than 2, hold 2 min, user `admin` excepted (change it) |
