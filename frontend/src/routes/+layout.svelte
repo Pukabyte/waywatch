@@ -1,12 +1,12 @@
 <script lang="ts">
 	import '../app.css';
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { goto, onNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+	import { navigating, page } from '$app/state';
 	import { appPath } from '#lib/apppath.ts';
 	import { bootstrap, session } from '#lib/session.svelte.ts';
-	import { applyPrefs, watchSystemTheme } from '#lib/prefs.svelte.ts';
+	import { applyPrefs, reduceMotion, watchSystemTheme } from '#lib/prefs.svelte.ts';
 	import { startClock } from '#lib/clock.svelte.ts';
 	import { errorText } from '#lib/api.ts';
 	import Logo from '#lib/components/Logo.svelte';
@@ -41,6 +41,19 @@
 		}
 	}
 
+	// A short fade between pages, where the browser can do it.
+	onNavigate((nav) => {
+		if (!document.startViewTransition || reduceMotion() || nav.from?.url.pathname === nav.to?.url.pathname) return;
+		return new Promise((done) => {
+			const fade = document.startViewTransition(async () => {
+				done();
+				await nav.complete.catch(() => {});
+			});
+			// Rejects when it is skipped, such as by a second click; the page still changes.
+			fade.ready.catch(() => {});
+		});
+	});
+
 	onMount(() => {
 		applyPrefs();
 		startClock();
@@ -50,6 +63,7 @@
 	});
 </script>
 
+{#if navigating.to}<div class="nav-progress" aria-hidden="true"></div>{/if}
 {#if session.ready || publicPage}
 	{@render children()}
 {:else}

@@ -2,8 +2,8 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { can } from '#lib/session.svelte.ts';
-	import type { Permission } from '#lib/types.ts';
-	import Icon, { type IconName } from '#lib/components/Icon.svelte';
+	import { SETTINGS_TABS, type SettingsTabId } from '#lib/settings-tabs.ts';
+	import Icon from '#lib/components/Icon.svelte';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import AccountSection from '#lib/components/settings/AccountSection.svelte';
 	import TokensSection from '#lib/components/settings/TokensSection.svelte';
@@ -21,29 +21,8 @@
 	import PeopleSection from '#lib/components/settings/PeopleSection.svelte';
 	import StatusPageSection from '#lib/components/settings/StatusPageSection.svelte';
 
-	type TabId = 'account' | 'tokens' | 'accounts' | 'audit' | 'backups' | 'privacy' | 'metrics' | 'enforcement' | 'people' | 'status-page' | 'appearance' | 'about';
-	interface Tab {
-		id: TabId;
-		label: string;
-		icon: IconName;
-		perm?: Permission;
-	}
-	const TABS: Tab[] = [
-		{ id: 'account', label: 'My account', icon: 'user' },
-		{ id: 'tokens', label: 'API tokens', icon: 'key' },
-		{ id: 'accounts', label: 'Accounts', icon: 'users', perm: 'accounts.manage' },
-		{ id: 'audit', label: 'Audit log', icon: 'shield', perm: 'audit.view' },
-		{ id: 'backups', label: 'Backups', icon: 'download', perm: 'settings.manage' },
-		{ id: 'privacy', label: 'Privacy & data retention', icon: 'eye-off', perm: 'settings.manage' },
-		{ id: 'metrics', label: 'Metrics', icon: 'chart', perm: 'settings.manage' },
-		{ id: 'enforcement', label: 'Rule enforcement', icon: 'zap', perm: 'settings.manage' },
-		{ id: 'people', label: 'People & contacts', icon: 'link', perm: 'users.manage' },
-		{ id: 'status-page', label: 'Status page', icon: 'globe', perm: 'settings.manage' },
-		{ id: 'appearance', label: 'Appearance', icon: 'sun' },
-		{ id: 'about', label: 'About', icon: 'info' }
-	];
-	const tabs = $derived(TABS.filter((t) => !t.perm || can(t.perm)));
-	const active = $derived.by<TabId>(() => {
+	const tabs = $derived(SETTINGS_TABS.filter((t) => !t.perm || can(t.perm)));
+	const active = $derived.by<SettingsTabId>(() => {
 		const want = page.url.searchParams.get('tab');
 		return tabs.find((t) => t.id === want)?.id ?? 'account';
 	});

@@ -415,6 +415,48 @@
 	}
 }
 
+/* Moving to another page: only the page itself fades, the menu and header stay. */
+main {
+	view-transition-name: page;
+}
+::view-transition-old(root),
+::view-transition-new(root),
+::view-transition-group(page) {
+	animation: none;
+}
+::view-transition-old(page) {
+	display: none;
+}
+::view-transition-new(page) {
+	height: auto;
+	animation: page-in 140ms ease-out;
+}
+@keyframes page-in {
+	from {
+		opacity: 0;
+	}
+}
+
+/* A line along the top while the next page loads; it waits a moment, so fast
+   navigation never shows it. */
+.nav-progress {
+	position: fixed;
+	inset: 0 0 auto;
+	z-index: 60;
+	height: 2px;
+	background: var(--ww-accent);
+	transform-origin: left;
+	animation: nav-progress 8s 200ms cubic-bezier(0.1, 0.7, 0.2, 1) both;
+}
+@keyframes nav-progress {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(0.92);
+	}
+}
+
 /* Motion: respect the OS setting and the in-app override. */
 @media (prefers-reduced-motion: reduce) {
 	*,

@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.33`); replace it with the version you want.
+pin the version (`0.1.0-beta.34`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.33
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.34
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -93,6 +93,9 @@ sudo chown -R 65532:65532 ./data
 sudo chmod 0750 ./data
 ```
 
+Until then Waywatch stops at start with *cannot write to the data directory*;
+`docker compose logs waywatch` shows it with the command to run.
+
 A named volume (`- waywatch-data:/data` plus a top-level
 `volumes: { waywatch-data: {} }`) gets the right owner automatically, because
 the image's `/data` is already owned by 65532.
@@ -137,7 +140,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.33`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.34`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -152,8 +155,12 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.33
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.34
 ```
+
+To skip preparing a folder, use a named volume instead: `-v waywatch-data:/data`.
+Docker creates it with the right owner, and it stays when the container is
+removed or replaced. `docker volume inspect waywatch-data` shows where it is.
 
 Stopping the container (`docker stop`) sends `SIGTERM`; Waywatch finishes
 open requests (up to 15 s), stops its background workers and exits. Plays

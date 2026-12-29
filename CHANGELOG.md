@@ -5,6 +5,21 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.34] - 2026-12-29
+
+### Added
+
+- **Quick search**: press Ctrl+K (Cmd+K on a Mac) or use the search field at the top of every page to find pages, settings, servers, users, movies and shows, or to search the history. It only lists what the account may see.
+- `/libraries?tab=items&q=` opens the library items with a search filled in.
+- A start with a data folder Waywatch cannot write to now says so, with the command that fixes it, instead of a database error.
+- The installation guide shows how to start with a named volume, which needs no folder permissions.
+
+### Changed
+
+- Waywatch opens faster in the browser: a first visit over a 10 Mbit/s connection takes about a third less time, 1.0 seconds instead of 1.5 in a test. It loads far fewer files, and the checks at the start run together.
+- Pages fade in when you move between them, and a thin line at the top shows when the next page takes a moment to load. Neither moves with reduced motion turned on.
+- The top bar no longer repeats the title of the page.
+
 ## [0.1.0-beta.33] - 2026-12-29
 
 ### Changed

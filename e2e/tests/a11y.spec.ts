@@ -32,6 +32,15 @@ test.afterAll(async () => {
 	await stopShowcase(showcase);
 });
 
+test('quick search has no serious accessibility violations', async ({ page }) => {
+	await page.goto('/servers');
+	await settled(page, 'Servers');
+	await page.keyboard.press('Control+k');
+	await page.getByRole('combobox', { name: 'Search pages, users and titles' }).fill('s');
+	await expect(page.getByRole('option', { name: /Settings/ }).first()).toBeVisible();
+	expect(await seriousViolations(page, 'dialog[open]')).toEqual([]);
+});
+
 for (const p of STATIC_PAGES) {
 	test(`${p.path} has no serious accessibility violations`, async ({ page }) => {
 		await page.goto(p.path);

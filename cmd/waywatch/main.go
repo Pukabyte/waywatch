@@ -67,6 +67,20 @@ func main() {
 	}
 }
 
+// checkWritable says what to do when the data directory belongs to someone
+// else, as a folder made by the host does on a first start in a container.
+// SQLite alone would only report that it cannot open the database file.
+func checkWritable(dir string) error {
+	f, err := os.CreateTemp(dir, ".write-test-*")
+	if err != nil {
+		return fmt.Errorf("cannot write to the data directory %s: %w\n"+
+			"Waywatch runs as user %d. Give that user the folder and start again; with Docker, on the host:\n"+
+			"  sudo chown -R %d:%d <the folder mounted at %s>", dir, err, os.Getuid(), os.Getuid(), os.Getgid(), dir)
+	}
+	_ = f.Close()
+	return os.Remove(f.Name())
+}
+
 func run() error {
 	cfg, err := config.Load(os.Args[1:])
 	if err != nil {
@@ -86,6 +100,9 @@ func run() error {
 
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return fmt.Errorf("data directory: %w", err)
+	}
+	if err := checkWritable(cfg.DataDir); err != nil {
+		return err
 	}
 	db, err := database.Open(ctx, cfg.DatabasePath(), database.WithCache(cfg.DatabaseCacheMB))
 	if err != nil {

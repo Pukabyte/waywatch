@@ -63,6 +63,9 @@ describe('demo router', () => {
 		expect(seen.items).toEqual(seen.items.toSorted((a, b) => b.last_seen - a.last_seen));
 		expect(body<{ items: { accounts: unknown[] }[] }>('/api/v1/people').items[0]!.accounts.length).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/libraries').items.length).toBeGreaterThan(0);
+		const found = body<{ total: number; items: { title: string }[] }>('/api/v1/library/items', { type: 'series', q: 'harbor' });
+		expect(found.items.every((i) => i.title === 'Harbor Lights')).toBe(true);
+		expect(found.total).toBeGreaterThan(0);
 		expect(body<{ items: unknown[] }>('/api/v1/people/directory').items.length).toBeGreaterThan(0);
 		for (const path of ['/api/v1/users', '/api/v1/people/directory']) {
 			const plays = (sort: string) => body<{ items: { plays: number }[] }>(path, { sort, limit: 500 }).items.map((u) => u.plays);

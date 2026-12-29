@@ -1,6 +1,7 @@
 <script lang="ts">
 	// Searchable, paged list of tracked items (present or removed).
 	import { untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
@@ -24,6 +25,15 @@
 	const onsort = (key: string, first: SortDir) => setSort(nextSort(sort, key, first));
 	let removed = $state(false);
 	let offset = $state(0);
+
+	// The quick search links here with a title, also while this list is open.
+	$effect(() => {
+		const linked = page.url.searchParams.get('q') ?? '';
+		untrack(() => {
+			q = applied = linked;
+			offset = 0;
+		});
+	});
 
 	const list = new Async<{ items: Item[]; total: number }>();
 	function load() {

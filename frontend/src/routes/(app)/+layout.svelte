@@ -13,6 +13,7 @@
 	import type { Permission } from '#lib/types.ts';
 	import Icon, { type IconName } from '#lib/components/Icon.svelte';
 	import Logo from '#lib/components/Logo.svelte';
+	import QuickSearch from '#lib/components/QuickSearch.svelte';
 	import RailTooltip from '#lib/components/RailTooltip.svelte';
 	import ConnectionIndicator from '#lib/components/ConnectionIndicator.svelte';
 	import NotificationBell from '#lib/components/notifications/NotificationBell.svelte';
@@ -73,7 +74,6 @@
 		{ label: 'Operations', items: nav.filter((n) => ['servers', 'diagnostics', 'incidents', 'infrastructure'].includes(n.path)) },
 		{ label: 'Workspace', items: nav.filter((n) => ['notifications', 'reports', 'integrations', 'rules', 'settings'].includes(n.path)) }
 	].filter((group) => group.items.length));
-	const currentPage = $derived(nav.find((item) => isActive(item.path))?.label ?? 'Waywatch');
 
 	function isActive(path: NavPath): boolean {
 		const p = appPath(page.url.pathname);
@@ -276,7 +276,7 @@
 			</button>
 			<a href={resolve('')} class="lg:hidden" aria-label="Waywatch overview"><Logo size={24} /></a>
 
-			<p class="hidden shrink-0 text-sm font-semibold text-fg lg:block">{currentPage}</p>
+			<QuickSearch pages={nav.map((n) => ({ key: `page-${n.path}`, label: n.label, icon: n.icon, href: resolve(n.path) }))} />
 
 			{#if scoped && directory.options.length > 1}
 				<label class="flex min-w-0 items-center gap-2">

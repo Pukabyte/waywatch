@@ -26,6 +26,7 @@ why).
 - **Accurate history.** A tested playback state machine excludes paused time and
   skipped content from watch time, survives restarts and outages, and labels
   plays whose observation had gaps as *estimated*. See [docs/metrics.md](docs/metrics.md).
+- **Quick search.** Ctrl+K (Cmd+K on a Mac) finds pages, settings, servers, users, movies and shows from anywhere.
 - **Honest capabilities.** Each server's features are detected at connect time;
   unsupported features are shown as unavailable, never faked.
 - **Secure by default.** Argon2id passwords, CSRF protection, scoped API tokens,
@@ -68,8 +69,18 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.33`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.34`): the
 `latest` tag only follows final releases.
+
+No folder to prepare, the quickest way to try it:
+
+```sh
+docker run -d --name waywatch --restart unless-stopped \
+  -p 8181:8181 -v waywatch-data:/data --memory 256m \
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.34
+```
+
+Or with Docker Compose and the data in a folder of your own:
 
 ```sh
 mkdir -p waywatch/data && cd waywatch

@@ -100,7 +100,7 @@ test('library sync baseline, additions, removals, analytics and scope', async ({
 	await page.goto(`/libraries?tab=items`);
 	await settled(page, 'Libraries');
 	await page.getByLabel('Title', { exact: true }).fill(`Fresh Arrival ${key}`);
-	await page.getByRole('button', { name: 'Search' }).click();
+	await page.getByRole('main').getByRole('button', { name: 'Search' }).click();
 	const items = page.getByRole('table', { name: 'Tracked items' });
 	await expect(items.getByRole('row', { name: new RegExp(`Fresh Arrival ${key}`) })).toContainText('537 MB');
 

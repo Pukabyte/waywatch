@@ -53,6 +53,26 @@ export default defineConfig({
 			'/api': { target: API_TARGET, changeOrigin: false }
 		}
 	},
+	environments: {
+		client: {
+			build: {
+				rolldownOptions: {
+					output: {
+						// Without this, every small shared module becomes a file of its own, and a page
+						// opens with dozens of requests that queue six at a time over plain HTTP/1.1.
+						// Two layers, each with all it needs from below: chunks that import each other
+						// can start in the wrong order. Charts stay out and load after the page.
+						codeSplitting: {
+							groups: [
+								{ name: 'framework', test: /node_modules[\\/](?!.*(echarts|zrender|tslib|runtime[\\/]client[\\/][\w-]*(entry|payload)))/, priority: 2 },
+								{ name: 'shared', test: /src[\\/]lib[\\/](?!echarts|demo)/, minShareCount: 2, priority: 1 }
+							]
+						}
+					}
+				}
+			}
+		}
+	},
 	build: {
 		chunkSizeWarningLimit: 700,
 		// Fonts must stay separate files: the Content-Security-Policy allows font-src 'self'

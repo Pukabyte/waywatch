@@ -50,3 +50,30 @@ test('collapsed rail keeps icons centred and names them', async ({ page }) => {
 	await expect(tip).toHaveCount(0);
 	await sidebar.getByRole('button', { name: 'Expand sidebar' }).click();
 });
+
+test('quick search opens pages and searches the history from the keyboard', async ({ page }) => {
+	await page.goto('/servers');
+	await expect(page.getByRole('heading', { name: 'Servers', exact: true })).toBeVisible();
+	await page.keyboard.press('Control+k');
+	const dialog = page.getByRole('dialog', { name: 'Search Waywatch' });
+	const field = dialog.getByRole('combobox');
+	await expect(field).toBeFocused();
+	await expect(dialog.getByRole('option')).not.toHaveCount(0);
+
+	await field.fill('backup');
+	await expect(dialog.getByRole('option', { name: /Backups/ })).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/settings\?tab=backups$/);
+	await expect(dialog).toBeHidden();
+
+	await page.getByRole('button', { name: 'Search Waywatch' }).click();
+	await field.fill('no such thing & more');
+	const history = dialog.getByRole('option', { name: /Search history for/ });
+	await expect(history).toHaveAttribute('aria-selected', 'true');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toBeHidden();
+	await page.keyboard.press('Control+k');
+	await field.fill('no such thing & more');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/history\?q=no%20such%20thing%20%26%20more$/);
+});

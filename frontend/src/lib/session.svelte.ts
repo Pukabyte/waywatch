@@ -50,15 +50,19 @@ export type BootResult = 'ok' | 'login' | 'setup' | 'mfa';
 
 /** Decides where the user belongs: setup wizard, login, or the app. */
 export async function bootstrap(): Promise<BootResult> {
+	// Asked together, so opening the app takes one round trip instead of two.
+	const status = api.get<SetupStatus>('/api/v1/setup/status', { skipAuthRedirect: true });
+	const me = api.get<MeResponse>('/api/v1/auth/me', { skipAuthRedirect: true });
+	me.catch(() => {}); // Handled below, unless setup comes first.
 	try {
-		const st = await api.get<SetupStatus>('/api/v1/setup/status', { skipAuthRedirect: true });
+		const st = await status;
 		session.version = st.version;
 		if (st.setup_required) return 'setup';
 	} catch {
 		// Fall through: /auth/me decides.
 	}
 	try {
-		applyMe(await api.get<MeResponse>('/api/v1/auth/me', { skipAuthRedirect: true }));
+		applyMe(await me);
 		return session.mfaPending ? 'mfa' : 'ok';
 	} catch (err) {
 		if (err instanceof ApiError && err.status === 401) {

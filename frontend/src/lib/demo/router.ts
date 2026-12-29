@@ -4,6 +4,7 @@
 
 import type { Query } from '../api.ts';
 import type { AddressUse, Neighbour, SeenAddress, SeenAddresses, SharedAddresses } from '../people.ts';
+import type { Item } from '../library.ts';
 import { parseSort, sortRows } from '../sort.ts';
 import type {
 	BreakdownItem,
@@ -387,7 +388,7 @@ function personOf(d: DemoData, id: number) {
 	};
 }
 
-function libItem(d: DemoData, it: DemoItem) {
+function libItem(d: DemoData, it: DemoItem): Item {
 	const server = d.servers[it.server_id - 1]!;
 	return {
 		id: Math.abs(hash(it.id)),
@@ -829,6 +830,29 @@ const GET: [RegExp, Handler][] = [
 						};
 					})
 			});
+		}
+	],
+	[
+		/^\/api\/v1\/library\/items$/,
+		(d, _m, q) => {
+			const type = str(q.type);
+			const want = str(q.q).toLowerCase();
+			let items = d.items.map((it) => libItem(d, it));
+			if (type === 'series') {
+				const shows = new Map(items.filter((i) => i.parent_title).map((i) => [`${i.server_id}:${i.parent_title}`, i]));
+				items = [...shows.values()].map((i) => ({ ...i, type: 'series', title: i.parent_title, parent_title: '', season_number: null, episode_number: null }));
+			}
+			items = items.filter(
+				(i) =>
+					(!num(q.server_id, 0) || i.server_id === num(q.server_id, 0)) &&
+					(!type || i.type === type) &&
+					`${i.title}\n${i.parent_title}`.toLowerCase().includes(want) &&
+					q.removed !== 'true'
+			);
+			const sort = parseSort(str(q.sort), 'added_desc');
+			const by = { title: 'title', size: 'size_bytes', runtime: 'runtime_ms' }[sort.key as string] ?? 'added_at';
+			const rows = sortRows(items, (i) => i[by as 'title'], sort.dir);
+			return ok({ total: rows.length, items: rows.slice(num(q.offset, 0), num(q.offset, 0) + num(q.limit, 50)) });
 		}
 	],
 	[/^\/api\/v1\/library\/overview$/, (d, _m, q) => ok(libraryOverview(d, num(q.server_id, 0)))],
