@@ -5,7 +5,7 @@
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
 	import { chartColors } from '../../charts.ts';
-	import { formatBytes, formatDate, formatHours, formatNumber, formatPercent } from '../../format.ts';
+	import { formatBytes, formatDate, formatHours, formatNumber, plural, formatPercent } from '../../format.ts';
 	import { presetRange } from '../../stats.ts';
 	import {
 		coverageNote,
@@ -155,7 +155,7 @@
 		{:else}
 			{#if kind === 'never'}
 				<p class="px-pad pt-2 text-sm text-fg">
-					{formatNumber(w.total)} items, {formatBytes(w.size_bytes)} of reported storage.
+					{plural(w.total, 'item')}, {formatBytes(w.size_bytes)} of reported storage.
 				</p>
 			{/if}
 			<div class="overflow-x-auto p-pad pt-2">

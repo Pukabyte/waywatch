@@ -1,7 +1,11 @@
 package api
 
 import (
+	"compress/gzip"
+	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -162,6 +166,10 @@ func TestSharedAddresses(t *testing.T) {
 	if code := full.do("GET", own, nil, &got); code != 200 || got.Total != 2 || got.Items[0].ID != eve || got.Items[0].Addresses != 2 || got.Items[1].ID != bob {
 		t.Fatalf("neighbours: %d %+v", code, got)
 	}
+	got = out{}
+	if full.do("GET", all+"?days=365&limit=1&offset=1", nil, &got); got.Total != 2 || len(got.Items) != 1 || got.Items[0].Address != "2001:db8:1:2::/64" {
+		t.Fatalf("second page: %+v", got)
+	}
 	// Accounts on servers outside the caller's scope stay unknown.
 	scoped := e.account(a, "homeonly", "admin", []int64{home})
 	got = out{}
@@ -181,5 +189,40 @@ func TestSharedAddresses(t *testing.T) {
 	// Ranking of the top lists.
 	if code := a.do("GET", "/api/v1/stats/top?kind=movie&sort=nonsense", nil, nil); code != 400 {
 		t.Fatalf("bad sort: %d", code)
+	}
+}
+
+// Long answers are compressed for callers that accept it, but never those that
+// carry the CSRF token.
+func TestAnswersAreCompressed(t *testing.T) {
+	e := newEnv(t)
+	tok := e.token(e.admin(), "notifications.view")
+	for _, c := range []struct {
+		path, accept, want string
+	}{
+		{"/api/v1/notifications/triggers", "gzip, br", "gzip"},
+		{"/api/v1/notifications/triggers", "identity", ""},
+		{"/api/v1/notifications/channels", "gzip", ""}, // too short to gain anything
+		{"/api/v1/auth/me", "gzip", ""},
+	} {
+		req, _ := http.NewRequest("GET", e.srv.URL+c.path, nil)
+		req.Header.Set("Authorization", "Bearer "+tok.tok)
+		req.Header.Set("Accept-Encoding", c.accept)
+		resp, err := tok.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body io.Reader = resp.Body
+		if resp.Header.Get("Content-Encoding") == "gzip" {
+			if body, err = gzip.NewReader(resp.Body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var v any
+		err = json.NewDecoder(body).Decode(&v)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != 200 || resp.Header.Get("Content-Encoding") != c.want || resp.Header.Get("Vary") != "Accept-Encoding" {
+			t.Errorf("%s with %q: %d %v %v", c.path, c.accept, resp.StatusCode, resp.Header, err)
+		}
 	}
 }

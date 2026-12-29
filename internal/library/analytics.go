@@ -1,9 +1,11 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,14 +34,39 @@ func (s *Service) coverage(ctx context.Context, f Filter) (Coverage, error) {
 	w, args := f.where("p.server_id")
 	from, to := f.playRange()
 	var c Coverage
-	// Grouped first, so each played item is looked up once, not once per play.
+	// The by-item index answers this alone, but in full whatever the range is;
+	// the default by-time one reads each play's row. That pays only for short ranges.
+	index := ""
+	if to-from > (120 * 24 * time.Hour).Milliseconds() {
+		index = " INDEXED BY plays_ended_item"
+	}
+	// Grouped first, so each played item is looked up once, not once per play;
+	// by type too, which is the index's order and saves sorting the plays.
 	err := s.db.R.QueryRowContext(ctx, `SELECT COALESCE(SUM(x.n),0), COALESCE(SUM(CASE WHEN i.id IS NOT NULL THEN x.n END),0) FROM
-		(SELECT p.server_id, p.item_remote_id, COUNT(*) AS n FROM plays p WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND `+w+`
-			GROUP BY p.server_id, p.item_remote_id) x
+		(SELECT p.server_id, p.item_remote_id, COUNT(*) AS n FROM plays p`+index+` WHERE p.state='ended' AND p.started_at>=? AND p.started_at<? AND `+w+`
+			GROUP BY p.server_id, p.item_type, p.item_remote_id) x
 		LEFT JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id`, append([]any{from, to}, args...)...).
 		Scan(&c.Plays, &c.Matched)
 	return c, err
 }
+
+// itemPlays is a derived table of the finished plays in the range and scope
+// per item: n plays, ms watched, the last start, tc transcoded and unk unknown
+// methods, and csum over cn as the completion. Adding up before items are
+// joined reads every play once and every played item once.
+func itemPlays(f Filter) (string, []any) {
+	w, args := f.where("p.server_id")
+	from, to := f.playRange()
+	return `(SELECT p.server_id, p.item_remote_id, COUNT(*) AS n, SUM(p.watched_ms) AS ms, MAX(p.started_at) AS last,
+		SUM(p.play_method='transcode') AS tc, SUM(p.play_method='unknown') AS unk, COALESCE(SUM(p.media_duration_ms>0),0) AS cn,
+		COALESCE(SUM(CASE WHEN p.media_duration_ms>0 THEN MIN(1.0, p.max_position_ms*1.0/p.media_duration_ms) END),0) AS csum
+		FROM plays p WHERE p.state='ended' AND p.item_remote_id<>'' AND p.started_at>=? AND p.started_at<? AND ` + w + ` GROUP BY 1, 2)`,
+		append([]any{from, to}, args...)
+}
+
+// playedItemJoins is itemJoins for the items i of an itemPlays table x.
+var playedItemJoins = strings.Replace(itemJoins, " FROM library_items i",
+	" CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id", 1)
 
 // ---------------------------------------------------------------- watch
 
@@ -91,7 +118,7 @@ func watchOrder(q WatchQuery) (string, error) {
 			dir = "asc"
 		}
 	}
-	col, ok := map[string]string{"plays": "COUNT(*)", "watched": "SUM(p.watched_ms)", "last": "MAX(p.started_at)", "completion": completionExpr,
+	col, ok := map[string]string{"plays": "SUM(x.n)", "watched": "SUM(x.ms)", "last": "MAX(x.last)", "completion": "SUM(x.csum)/NULLIF(SUM(x.cn),0)",
 		"title": "CASE WHEN i.parent_title<>'' THEN i.parent_title ELSE i.title END COLLATE NOCASE"}[name]
 	if !hasDir {
 		dir = "desc"
@@ -105,11 +132,11 @@ func watchOrder(q WatchQuery) (string, error) {
 	d := strings.ToUpper(dir)
 	switch name {
 	case "plays":
-		return col + " " + d + ", SUM(p.watched_ms) " + d, nil
+		return col + " " + d + ", SUM(x.ms) " + d, nil
 	case "title":
 		return col + " " + d + ", i.season_number " + d + ", i.episode_number " + d, nil
 	}
-	return col + " " + d + " NULLS LAST, COUNT(*) DESC", nil
+	return col + " " + d + " NULLS LAST, SUM(x.n) DESC", nil
 }
 
 // Watch lists the most watched (most plays in the range), least watched
@@ -137,17 +164,10 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 		w += " AND i.item_type<>'series'"
 	}
 	w += " AND i.removed_at IS NULL" + typeCond
-	from, to := f.playRange()
 	res := &WatchResult{Kind: q.Kind, Items: []WatchItem{}, MinAgeDays: q.MinAgeDays}
 	var err error
 	if res.Coverage, err = s.coverage(ctx, f); err != nil {
 		return nil, err
-	}
-	// plays joins every play of the item; for a series, of its episodes.
-	plays := `JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id`
-	if series {
-		plays = `JOIN library_items e ON e.server_id=i.server_id AND e.parent_remote_id=i.remote_id AND e.item_type='episode'
-			JOIN plays p ON p.server_id=e.server_id AND p.item_remote_id=e.remote_id`
 	}
 	var rows *sql.Rows
 	switch q.Kind {
@@ -156,9 +176,15 @@ func (s *Service) Watch(ctx context.Context, f Filter, q WatchQuery) (*WatchResu
 		if oerr != nil {
 			return nil, oerr
 		}
-		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.watched_ms),0), MAX(p.started_at), `+completionExpr+
-			itemJoins+` `+plays+` WHERE `+w+` AND p.state='ended' AND p.started_at>=? AND p.started_at<?
-			GROUP BY i.id ORDER BY `+order+`, i.id LIMIT ?`, append(args, from, to, q.Limit)...)
+		plays, pargs := itemPlays(f)
+		joins := playedItemJoins
+		if series {
+			// The plays of a series are those of its episodes.
+			joins = strings.Replace(itemJoins, " FROM library_items i", ` CROSS JOIN library_items e ON e.server_id=x.server_id AND e.remote_id=x.item_remote_id
+				AND e.item_type='episode' CROSS JOIN library_items i ON i.server_id=e.server_id AND i.remote_id=e.parent_remote_id`, 1)
+		}
+		rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, SUM(x.n), SUM(x.ms), MAX(x.last), SUM(x.csum)*100/NULLIF(SUM(x.cn),0)
+			FROM `+plays+` x`+joins+` WHERE `+w+` GROUP BY i.id ORDER BY `+order+`, i.id LIMIT ?`, append(append(pargs, args...), q.Limit)...)
 	case "never":
 		lw, largs := f.where("p.server_id")
 		if err := s.db.R.QueryRowContext(ctx, `SELECT MIN(p.started_at) FROM plays p WHERE p.state='ended' AND `+lw, largs...).
@@ -394,23 +420,21 @@ func (s *Service) Transcoding(ctx context.Context, f Filter, limit int) (*Transc
 	if res.Coverage, err = s.coverage(ctx, f); err != nil {
 		return nil, err
 	}
-	w, args := f.where("i.server_id")
-	from, to := f.playRange()
-	join := ` JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id
-		WHERE ` + w + ` AND p.state='ended' AND p.started_at>=? AND p.started_at<?`
-	qargs := append(append([]any{}, args...), from, to)
-	rows, err := s.db.R.QueryContext(ctx, `SELECT i.resolution, i.video_codec, i.hdr, i.container, COUNT(*),
-		COALESCE(SUM(p.play_method='transcode'),0), COALESCE(SUM(p.play_method='unknown'),0) FROM library_items i`+join+
-		` GROUP BY 1,2,3,4`, qargs...)
+	plays, args := itemPlays(f)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT i.id, i.resolution, i.video_codec, i.hdr, i.container, x.n, x.tc, x.unk FROM `+plays+` x
+		CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id`, args...)
 	if err != nil {
 		return nil, err
 	}
+	defer rows.Close()
+	type counted struct{ id, plays, transcodes int64 }
+	top := []counted{}
 	dims := [4]map[string]*FormatStat{{}, {}, {}, {}}
 	for rows.Next() {
 		var keys [4]string
-		var n, tc, unk int64
-		if err := rows.Scan(&keys[0], &keys[1], &keys[2], &keys[3], &n, &tc, &unk); err != nil {
-			rows.Close()
+		var c counted
+		var unk int64
+		if err := rows.Scan(&c.id, &keys[0], &keys[1], &keys[2], &keys[3], &c.plays, &c.transcodes, &unk); err != nil {
 			return nil, err
 		}
 		for d, k := range keys {
@@ -419,28 +443,44 @@ func (s *Service) Transcoding(ctx context.Context, f Filter, limit int) (*Transc
 				fs = &FormatStat{Label: k}
 				dims[d][k] = fs
 			}
-			fs.Plays += n
-			fs.Transcodes += tc
+			fs.Plays += c.plays
+			fs.Transcodes += c.transcodes
 			fs.Unknown += unk
 		}
+		if c.transcodes > 0 {
+			top = append(top, c)
+		}
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 	res.Resolution, res.VideoCodec, res.HDR, res.Container = sortFormats(dims[0]), sortFormats(dims[1]), sortFormats(dims[2]), sortFormats(dims[3])
 
-	rows, err = s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0, NULL`+itemJoins+join+
-		` GROUP BY i.id HAVING SUM(p.play_method='transcode')>0 ORDER BY 29 DESC, 28 DESC, i.id LIMIT ?`, append(qargs, limit)...)
+	slices.SortFunc(top, func(a, b counted) int {
+		return cmp.Or(cmp.Compare(b.transcodes, a.transcodes), cmp.Compare(b.plays, a.plays), cmp.Compare(a.id, b.id))
+	})
+	top = top[:min(len(top), limit)]
+	if len(top) == 0 {
+		return res, nil
+	}
+	ids := make([]any, len(top))
+	for i, c := range top {
+		ids[i] = c.id
+	}
+	items, err := s.readItems(ctx, itemJoins+` WHERE i.id IN (`+strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")+`)`, ids)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		wi, err := scanWatch(rows)
-		if err != nil {
-			return nil, err
-		}
-		res.Items = append(res.Items, ItemTranscode{Item: wi.Item, Plays: wi.Plays, Transcodes: wi.WatchedMS})
+	byID := map[int64]Item{}
+	for _, it := range items {
+		byID[it.ID] = it
 	}
-	return res, rows.Err()
+	for _, c := range top {
+		if it, ok := byID[c.id]; ok {
+			res.Items = append(res.Items, ItemTranscode{Item: it, Plays: c.plays, Transcodes: c.transcodes})
+		}
+	}
+	return res, nil
 }
 
 func sortFormats(m map[string]*FormatStat) []FormatStat {
@@ -509,12 +549,10 @@ func (s *Service) Recommendations(ctx context.Context, f Filter, minPlays, limit
 	}
 	w, args := f.where("i.server_id")
 	from, to := f.playRange()
-	join := ` JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id
-		WHERE ` + w + ` AND i.removed_at IS NULL AND p.state='ended' AND p.started_at>=? AND p.started_at<?`
-	qargs := append(append([]any{}, args...), from, to)
-	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, COUNT(*), COALESCE(SUM(p.play_method='transcode'),0), 0, NULL`+itemJoins+join+
-		` GROUP BY i.id HAVING COUNT(*)>=? AND SUM(p.play_method='transcode')*1.0/COUNT(*)>=? ORDER BY 29 DESC, i.id LIMIT ?`,
-		append(qargs, minPlays, RecommendMinShare, limit)...)
+	plays, qargs := itemPlays(f)
+	rows, err := s.db.R.QueryContext(ctx, `SELECT `+itemCols+`, x.n, x.tc, 0, NULL FROM `+plays+` x`+playedItemJoins+
+		` WHERE `+w+` AND i.removed_at IS NULL AND x.n>=? AND x.tc*1.0/x.n>=? ORDER BY x.tc DESC, i.id LIMIT ?`,
+		append(append(qargs, args...), minPlays, RecommendMinShare, limit)...)
 	if err != nil {
 		return nil, err
 	}

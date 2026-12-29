@@ -304,11 +304,12 @@ function addressUses(d: DemoData): (AddressUse & { address: string })[] {
 
 const who = (u: AddressUse) => (u.person_id ? -u.person_id : u.id);
 
-function sharedAddresses(d: DemoData): SharedAddresses {
+function sharedAddresses(d: DemoData, q: Query): SharedAddresses {
 	const items = [...Map.groupBy(addressUses(d), (u) => u.address)]
-		.map(([address, accounts]) => ({ address, accounts, people: new Set(accounts.map(who)).size, last_seen: accounts[0].last_seen }))
+		.map(([address, accounts]) => ({ address, accounts, people: new Set(accounts.map(who)).size, last_seen: accounts[0].last_seen, account_count: accounts.length, mixed: new Set(accounts.map((u) => u.is_disabled)).size > 1 }))
 		.filter((a) => a.people > 1);
-	return { available: true, total: items.length, items };
+	const offset = Number(q.offset ?? 0);
+	return { available: true, total: items.length, items: items.slice(offset, offset + Number(q.limit ?? 25)) };
 }
 
 function neighboursOf(d: DemoData, users: number[]): SharedAddresses<Neighbour> {
@@ -658,7 +659,7 @@ const GET: [RegExp, Handler][] = [
 			});
 		}
 	],
-	[/^\/api\/v1\/users\/shared-addresses$/, (d) => ok(sharedAddresses(d))],
+	[/^\/api\/v1\/users\/shared-addresses$/, (d, _m, q) => ok(sharedAddresses(d, q))],
 	[/^\/api\/v1\/users\/(\d+)\/shared-addresses$/, (d, m) => ok(neighboursOf(d, [Number(m[1])]))],
 	[
 		/^\/api\/v1\/people\/(\d+)\/shared-addresses$/,
@@ -879,7 +880,7 @@ const GET: [RegExp, Handler][] = [
 			});
 			return ok({
 				days,
-				observed_from: new Date(now - 120 * DAY).toISOString(),
+				observed_from: 'Waywatch host',
 				definition: 'Share of check time the server was reachable (sample data).',
 				servers: d.servers.map((s, i) => ({
 					server_id: s.id,
@@ -936,7 +937,7 @@ const GET: [RegExp, Handler][] = [
 				findings: [],
 				flagged_plays: [],
 				availability: d.servers.map((s) => ({ server_id: s.id, server_name: s.name, checks: 10_080, failed: 3, incidents: 0, interrupted_plays: 0 })),
-				observed_from: new Date(now - 120 * DAY).toISOString()
+				observed_from: 'Waywatch host'
 			});
 		}
 	],
@@ -945,8 +946,8 @@ const GET: [RegExp, Handler][] = [
 		(d) => {
 			const items = [
 				{ id: 3, ts: d.now - 35 * 60_000, trigger: 'stream.transcode', server_id: 2, severity: 'info', title: 'quill started a transcode on Harbor (Jellyfin)', body: 'Glass Meridian is being converted to 1080p H.264 (subtitle burn-in).', test: false, read: false },
-				{ id: 2, ts: d.now - 6 * HOUR, trigger: 'server.recovered', server_id: 1, severity: 'success', title: 'Atlas (Plex) is back online', body: 'Down for 3 minutes.', test: false, read: true },
-				{ id: 1, ts: d.now - 6 * HOUR - 3 * 60_000, trigger: 'server.down', server_id: 1, severity: 'critical', title: 'Atlas (Plex) is unreachable', body: 'Three checks in a row failed.', test: false, read: true }
+				{ id: 2, ts: d.now - 6 * HOUR, trigger: 'server_restored', server_id: 1, severity: 'success', title: 'Atlas (Plex) is back online', body: 'Down for 3 minutes.', test: false, read: true },
+				{ id: 1, ts: d.now - 6 * HOUR - 3 * 60_000, trigger: 'server_offline', server_id: 1, severity: 'critical', title: 'Atlas (Plex) is unreachable', body: 'Three checks in a row failed.', test: false, read: true }
 			];
 			return ok({ notifications: items, unread: items.filter((i) => !i.read).length });
 		}
@@ -965,11 +966,16 @@ const GET: [RegExp, Handler][] = [
 		(d) =>
 			ok({
 				rules: [
-					{ id: 1, name: 'Tell me when a server goes down', trigger: 'server.down', enabled: true, server_ids: null, channel_ids: [1], conditions: {}, template: {}, cooldown_seconds: 300, bypass_quiet_hours: true, escalation: null, created_at: d.now - 40 * DAY, updated_at: d.now - 40 * DAY }
+					{ id: 1, name: 'Tell me when a server goes down', trigger: 'server_offline', enabled: true, server_ids: null, channel_ids: [1], conditions: {}, template: {}, cooldown_seconds: 300, bypass_quiet_hours: true, escalation: null, created_at: d.now - 40 * DAY, updated_at: d.now - 40 * DAY }
 				]
 			})
 	],
-	[/^\/api\/v1\/notifications\/triggers$/, () => ok({ triggers: [], template_functions: [] })],
+	[/^\/api\/v1\/notifications\/triggers$/, () => ok({
+				triggers: [
+					{ id: 'server_offline', name: 'Server offline', description: 'Waywatch could not reach a server on two consecutive polls.', severity: 'critical', available: true, fields: [], conditions: [], default_cooldown_seconds: 300, supports_escalation: true, dedup_key: 'server' }
+				],
+				template_functions: []
+			})],
 	[/^\/api\/v1\/notifications\/channel-kinds$/, () => ok({ channel_kinds: [] })],
 	[/^\/api\/v1\/notifications\/deliveries$/, () => ok({ deliveries: [] })],
 	[/^\/api\/v1\/reports$/, () => ok({ reports: [] })],

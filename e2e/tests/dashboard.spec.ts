@@ -236,15 +236,18 @@ test('edit mode has no serious accessibility violations', async ({ browser, admi
 	await context.close();
 });
 
-test('on a phone the overview stacks in one column and can be edited by touch', async ({ browser, adminApi }) => {
+test('on a phone the overview pairs small figures, stacks the rest and can be edited by touch', async ({ browser, adminApi }) => {
 	const { defaultBrowserType: _b, ...phone } = devices['Pixel 7'];
 	const { page, context } = await accountPage(browser, adminApi, 'admin', phone);
 	const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 	const lefts = () => page.locator('[data-key]').evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().left)))]);
-	await expect.poll(lefts).toHaveLength(1);
+	const top = (key: string) => page.locator(`[data-key="${key}"]`).evaluate((el) => Math.round(el.getBoundingClientRect().top));
+	await expect.poll(lefts).toHaveLength(2);
+	expect(await top('streams')).toBe(await top('viewers'));
 	await expect.poll(overflow).toBeLessThanOrEqual(0);
 
 	await page.getByRole('button', { name: 'Customize' }).tap();
+	await expect.poll(lefts).toHaveLength(1); // editing shows the plain order
 	await expect.poll(overflow).toBeLessThanOrEqual(0);
 	await page.getByRole('button', { name: 'Move Unique viewers earlier' }).tap();
 	await expect.poll(async () => (await order(page))[0]).toBe('viewers');

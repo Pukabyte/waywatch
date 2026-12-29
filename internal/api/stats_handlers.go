@@ -5,7 +5,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -325,10 +327,41 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 		Completed    int64    `json:"completed"`
 		ShortPlays   int64    `json:"short_plays"` // attempts too short to count as a play
 	}
+	type dev struct {
+		Name   string `json:"name"`
+		Client string `json:"client"`
+		Plays  int64  `json:"plays"`
+	}
+	type cl struct {
+		Label string `json:"label"`
+		Plays int64  `json:"plays"`
+	}
+	// The totals, devices and clients come from one read of the user's plays:
+	// a busy account has tens of thousands of them.
+	rows, err := s.DB.R.QueryContext(ctx, `SELECT device_name, client, COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(play_method='transcode'),0),
+		COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0) FROM plays WHERE media_user_id=? AND state='ended' GROUP BY device_name, client`, id)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
 	var transcodes int64
-	if err := s.DB.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(play_method='transcode'),0),
-		COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0) FROM plays WHERE media_user_id=? AND state='ended'`, id).
-		Scan(&st.Plays, &st.WatchedMS, &transcodes, &st.EstBytes, &st.Completed); err != nil {
+	byDevice, byClient := map[string]dev{}, map[string]int64{}
+	for rows.Next() {
+		var name, client string
+		var plays, watched, tc, bytes, completed int64
+		if err := rows.Scan(&name, &client, &plays, &watched, &tc, &bytes, &completed); err != nil {
+			return err
+		}
+		st.Plays += plays
+		st.WatchedMS += watched
+		st.EstBytes += bytes
+		st.Completed += completed
+		transcodes += tc
+		d := byDevice[name]
+		byDevice[name] = dev{name, max(d.Client, client), d.Plays + plays}
+		byClient[client] += plays
+	}
+	if err := rows.Err(); err != nil {
 		return err
 	}
 	if err := s.DB.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM plays WHERE media_user_id=? AND state='short'`, id).Scan(&st.ShortPlays); err != nil {
@@ -338,44 +371,14 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 		v := float64(transcodes) / float64(st.Plays) * 100
 		st.TranscodePct = &v
 	}
-	type dev struct {
-		Name   string `json:"name"`
-		Client string `json:"client"`
-		Plays  int64  `json:"plays"`
-	}
-	devices := []dev{}
-	rows, err := s.DB.R.QueryContext(ctx, `SELECT device_name, MAX(client), COUNT(*) FROM plays WHERE media_user_id=? AND state='ended'
-		GROUP BY device_name ORDER BY 3 DESC LIMIT 10`, id)
-	if err != nil {
-		return err
-	}
-	for rows.Next() {
-		var d dev
-		if err := rows.Scan(&d.Name, &d.Client, &d.Plays); err != nil {
-			rows.Close()
-			return err
-		}
-		devices = append(devices, d)
-	}
-	rows.Close()
-	type cl struct {
-		Label string `json:"label"`
-		Plays int64  `json:"plays"`
-	}
+	devices := slices.SortedFunc(maps.Values(byDevice), func(a, b dev) int { return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(a.Name, b.Name)) })
+	devices = append([]dev{}, devices[:min(len(devices), 10)]...)
 	clients := []cl{}
-	rows, err = s.DB.R.QueryContext(ctx, `SELECT client, COUNT(*) FROM plays WHERE media_user_id=? AND state='ended' GROUP BY client ORDER BY 2 DESC LIMIT 10`, id)
-	if err != nil {
-		return err
+	for label, plays := range byClient {
+		clients = append(clients, cl{label, plays})
 	}
-	for rows.Next() {
-		var c cl
-		if err := rows.Scan(&c.Label, &c.Plays); err != nil {
-			rows.Close()
-			return err
-		}
-		clients = append(clients, c)
-	}
-	rows.Close()
+	slices.SortFunc(clients, func(a, b cl) int { return cmp.Or(cmp.Compare(b.Plays, a.Plays), cmp.Compare(a.Label, b.Label)) })
+	clients = clients[:min(len(clients), 10)]
 	recent := []HistoryRow{}
 	rows, err = s.DB.R.QueryContext(ctx, `SELECT `+historyCols+` FROM plays p JOIN servers s ON s.id=p.server_id WHERE p.media_user_id=? AND p.state='ended'
 		ORDER BY p.started_at DESC LIMIT 20`, id)

@@ -3,6 +3,8 @@
 package api
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -40,6 +42,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
 	"github.com/TaakoOfficial/waywatch/internal/shortplays"
+	"github.com/TaakoOfficial/waywatch/internal/web"
 )
 
 // Deps are the services the API needs.
@@ -136,6 +139,8 @@ func principal(r *http.Request) *auth.Principal {
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	start := time.Now()
 	rec := &statusRecorder{ResponseWriter: w, status: 200}
+	// Answers under /auth/ hold the CSRF token; compressing secrets can leak them.
+	rec.gzip = !strings.HasPrefix(r.URL.Path, "/api/v1/auth/") && web.AcceptsGzip(r.Header.Get("Accept-Encoding"))
 	defer func() {
 		if v := recover(); v != nil {
 			s.Log.Error("panic serving request", "path", r.URL.Path, "panic", v, "stack", string(debug.Stack()))
@@ -155,6 +160,7 @@ type statusRecorder struct {
 	http.ResponseWriter
 	status int
 	wrote  bool
+	gzip   bool // JSON answers may be compressed
 }
 
 func (r *statusRecorder) WriteHeader(code int) {
@@ -307,10 +313,22 @@ func writeError(w http.ResponseWriter, status int, code, msg, hint string) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(true)
 	_ = enc.Encode(v)
+	w.Header().Add("Vary", "Accept-Encoding")
+	// Below about one network packet compressing saves nothing.
+	if rec, ok := w.(*statusRecorder); ok && rec.gzip && buf.Len() > 1400 {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.WriteHeader(status)
+		zw, _ := gzip.NewWriterLevel(w, gzip.BestSpeed) // the level is valid
+		_, _ = zw.Write(buf.Bytes())
+		_ = zw.Close()
+		return
+	}
+	w.WriteHeader(status)
+	_, _ = w.Write(buf.Bytes())
 }
 
 func ok(w http.ResponseWriter, v any) error {

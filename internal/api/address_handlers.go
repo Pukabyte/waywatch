@@ -13,6 +13,10 @@ import (
 // addressLimit bounds how many addresses one response lists.
 const addressLimit = 500
 
+// accountsPerAddress bounds the accounts listed for one shared address. A VPN
+// or a mobile network can have hundreds; account_count tells how many.
+const accountsPerAddress = 50
+
 // seenAddress is an address an account or person played from.
 type seenAddress struct {
 	Address string `json:"address"`
@@ -133,9 +137,26 @@ func (s *Server) sharedAddresses(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	limit := clampInt(r.URL.Query().Get("limit"), 25, 1, 100)
+	offset := clampInt(r.URL.Query().Get("offset"), 0, 0, 1_000_000)
 	items := people.Shared(uses)
 	total := len(items)
-	items = items[:min(total, addressLimit)]
+	items = items[min(offset, total):min(offset+limit, total)]
+	for i := range items {
+		a := &items[i]
+		if a.Mixed { // or a long list could hide the disabled ones
+			slices.SortStableFunc(a.Accounts, func(x, y people.AddressUse) int {
+				if x.IsDisabled == y.IsDisabled {
+					return 0
+				}
+				if x.IsDisabled {
+					return -1
+				}
+				return 1
+			})
+		}
+		a.Accounts = a.Accounts[:min(len(a.Accounts), accountsPerAddress)]
+	}
 	if located, cities := s.Geo.Available(r.Context(), true); located {
 		for i := range items {
 			ip, _, _ := strings.Cut(items[i].Address, "/")
@@ -156,7 +177,7 @@ func (s *Server) neighboursResponse(w http.ResponseWriter, r *http.Request, user
 	if !s.canViewIP(r) {
 		return ok(w, map[string]any{"available": false, "total": 0, "items": []people.Neighbour{}})
 	}
-	uses, err := s.peopleStore().AddressUses(r.Context(), principal(r).ServerScope, time.Time{})
+	uses, err := s.peopleStore().NearbyUses(r.Context(), principal(r).ServerScope, userIDs)
 	if err != nil {
 		return err
 	}

@@ -7,6 +7,7 @@ import {
 	MAX_WIDGETS,
 	moveVisible,
 	newKey,
+	phonePairs,
 	removeWidget,
 	resizeWidget,
 	sameWidgets,
@@ -22,6 +23,14 @@ const w = (key: string, type: WidgetItem['type'] = 'bandwidth', size: WidgetItem
 	key,
 	type,
 	size
+});
+
+describe('small figures on phones', () => {
+	it('pairs neighbours and leaves the rest at full width', () => {
+		const list = [w('a'), w('b', 'active-streams'), w('c'), w('d', 'now-playing'), w('e'), w('f', 'bandwidth', 'm')];
+		expect([...phonePairs(list)]).toEqual(['a', 'b']);
+		expect(phonePairs([]).size).toBe(0);
+	});
 });
 
 describe('the widget registry', () => {

@@ -1,6 +1,7 @@
 package library
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"strings"
@@ -152,9 +153,10 @@ func (s *Service) Cold(ctx context.Context, f Filter, q ColdQuery) (*ColdResult,
 }
 
 // lastPlays is every item with a finished play and when it was last started,
-// read from the plays_ended_item index.
-const lastPlays = `(SELECT server_id, item_remote_id, MAX(started_at) AS last FROM plays
-	WHERE state='ended' AND item_remote_id<>'' GROUP BY server_id, item_remote_id)`
+// read from the plays_ended_item index. Grouping in the index's own order first
+// leaves a row per item to sort instead of one per play.
+const lastPlays = `(SELECT server_id, item_remote_id, MAX(last) AS last FROM (SELECT server_id, item_remote_id, MAX(started_at) AS last FROM plays
+	WHERE state='ended' AND item_remote_id<>'' GROUP BY server_id, item_type, item_remote_id) GROUP BY server_id, item_remote_id)`
 
 // LibraryStat is the watch picture of one library on one server.
 type LibraryStat struct {
@@ -206,7 +208,6 @@ func (s *Service) LibraryStats(ctx context.Context, f Filter, days int) (*Librar
 	}
 	now := s.now()
 	cutoff := now.Add(-time.Duration(days) * 24 * time.Hour).UnixMilli()
-	from, to := f.playRange()
 	res := &LibraryStatsResult{Libraries: []LibraryStat{}, Days: days}
 	var err error
 	if res.Coverage, err = s.coverage(ctx, f); err != nil {
@@ -294,54 +295,48 @@ func (s *Service) LibraryStats(ctx context.Context, f Filter, days int) (*Librar
 		}); err != nil {
 		return nil, err
 	}
-	// Plays in the range.
-	if err := each(`SELECT i.server_id, i.library_remote_id, SUM(x.n), COALESCE(SUM(x.ms),0), COUNT(*), CASE WHEN SUM(x.cn)>0 THEN SUM(x.csum)/SUM(x.cn) END
-		FROM (SELECT p.server_id, p.item_remote_id, COUNT(*) AS n, SUM(p.watched_ms) AS ms, SUM(p.media_duration_ms>0) AS cn,
-			SUM(CASE WHEN p.media_duration_ms>0 THEN MIN(1.0, p.max_position_ms*1.0/p.media_duration_ms) END) AS csum
-			FROM plays p WHERE `+lw+` AND p.state='ended' AND p.item_remote_id<>'' AND p.started_at>=? AND p.started_at<? GROUP BY 1, 2) x
-		CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `+w+` GROUP BY 1, 2`,
-		append(append(append([]any{}, largs...), from, to), args...), func(r *sql.Rows) error {
-			var k key
-			var n, ms, items int64
-			var completion sql.NullFloat64
-			if err := r.Scan(&k.server, &k.lib, &n, &ms, &items, &completion); err != nil {
-				return err
-			}
-			if ls := byKey[k]; ls != nil {
-				ls.Plays, ls.WatchedMS, ls.WatchedItems = n, ms, items
-				if completion.Valid {
-					c := completion.Float64 * 100
-					ls.Completion = &c
-				}
-			}
-			return nil
-		}); err != nil {
-		return nil, err
+	// Plays in the range, and the most played item of each library in it (ties:
+	// most watch time, then title).
+	type best struct {
+		TopItem
+		ms, id int64
 	}
-
-	// The most played item of each library in the range (ties: most watch
-	// time, then title).
-	top, err := s.db.R.QueryContext(ctx, `SELECT server_id, lib, remote_id, title, n FROM (
-		SELECT i.server_id AS server_id, i.library_remote_id AS lib, i.remote_id AS remote_id, i.title AS title, COUNT(*) AS n,
-			ROW_NUMBER() OVER (PARTITION BY i.server_id, i.library_remote_id ORDER BY COUNT(*) DESC, SUM(p.watched_ms) DESC, i.title, i.id) AS rn
-		FROM library_items i JOIN plays p ON p.server_id=i.server_id AND p.item_remote_id=i.remote_id
-		WHERE `+w+` AND p.state='ended' AND p.started_at>=? AND p.started_at<?
-		GROUP BY i.id) WHERE rn=1`, append(args, from, to)...)
-	if err != nil {
-		return nil, err
-	}
-	defer top.Close()
-	tops := map[key]*TopItem{}
-	for top.Next() {
+	tops := map[key]best{}
+	done := map[key]*[2]float64{}
+	plays, pargs := itemPlays(f)
+	if err := each(`SELECT i.server_id, i.library_remote_id, i.id, i.remote_id, i.title, x.n, x.ms, x.csum, x.cn FROM `+plays+` x
+		CROSS JOIN library_items i ON i.server_id=x.server_id AND i.remote_id=x.item_remote_id WHERE `+w, append(pargs, args...), func(r *sql.Rows) error {
 		var k key
-		var t TopItem
-		if err := top.Scan(&k.server, &k.lib, &t.RemoteID, &t.Title, &t.Plays); err != nil {
-			return nil, err
+		var b best
+		var csum, cn float64
+		if err := r.Scan(&k.server, &k.lib, &b.id, &b.RemoteID, &b.Title, &b.Plays, &b.ms, &csum, &cn); err != nil {
+			return err
 		}
-		tops[k] = &t
+		ls := byKey[k]
+		if ls == nil {
+			return nil
+		}
+		ls.Plays += b.Plays
+		ls.WatchedMS += b.ms
+		ls.WatchedItems++
+		if done[k] == nil {
+			done[k] = &[2]float64{}
+		}
+		done[k][0] += csum
+		done[k][1] += cn
+		if t, ok := tops[k]; !ok || cmp.Or(cmp.Compare(b.Plays, t.Plays), cmp.Compare(b.ms, t.ms), cmp.Compare(t.Title, b.Title), cmp.Compare(t.id, b.id)) > 0 {
+			tops[k] = b
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
-	for i := range res.Libraries {
-		res.Libraries[i].Top = tops[key{res.Libraries[i].ServerID, res.Libraries[i].LibraryID}]
+	for k, b := range tops {
+		byKey[k].Top = &b.TopItem
+		if d := done[k]; d[1] > 0 {
+			c := d[0] / d[1] * 100
+			byKey[k].Completion = &c
+		}
 	}
-	return res, top.Err()
+	return res, nil
 }

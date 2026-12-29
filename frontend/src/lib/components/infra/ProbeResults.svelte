@@ -124,7 +124,7 @@
 
 	<section aria-labelledby="recent-h">
 		<h3 id="recent-h" class="eyebrow mb-2">
-			Recent results{#if results.data}<span class="font-normal normal-case"> · {failures} failed of {results.data.rows.length}</span>{/if}
+			Recent results{#if results.data}<span class="font-normal normal-case">{' · '}{failures} failed of {results.data.rows.length}</span>{/if}
 		</h3>
 		{#if results.error}
 			<ErrorState error={results.error} what="results" compact />

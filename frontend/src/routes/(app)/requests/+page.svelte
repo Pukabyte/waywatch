@@ -3,7 +3,7 @@
 	import { api } from '#lib/api.ts';
 	import { Async } from '#lib/async.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { formatDate, formatNumber, relativeTime } from '#lib/format.ts';
+	import { formatDate, formatNumber, plural, relativeTime } from '#lib/format.ts';
 	import {
 		FILTERS,
 		isTitleMatch,
@@ -78,7 +78,7 @@
 	</label>
 	{#if d}
 		<p class="num ml-auto text-sm text-muted" aria-live="polite">
-			{formatNumber(d.summary.total)} requests · {formatNumber(d.summary.in_library)} in library ·
+			{plural(d.summary.total, 'request')} · {formatNumber(d.summary.in_library)} in library ·
 			{formatNumber(d.summary.watched)} watched · {formatNumber(d.summary.unwatched_overdue)} unwatched for {d.unwatched_days}+ days
 		</p>
 	{/if}

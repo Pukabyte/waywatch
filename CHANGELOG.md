@@ -5,6 +5,23 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.33] - 2026-12-29
+
+### Changed
+
+- API answers are sent compressed when the browser accepts it, about a tenth of the size. This helps most on slow connections. Answers under `/api/v1/auth/` stay uncompressed because they carry a security token.
+- The **Libraries** pages load faster on a long history: with a million plays, content nobody watches takes 1 second instead of 4, and most watched, transcoding and library statistics over a year take 2 to 3 seconds instead of 5 to 7.
+- The page of a user with very many plays loads about twice as fast, and so does its list of other accounts on the same addresses.
+- **Shared addresses** has pages of 25 addresses, and shows 8 accounts per address until you open the rest. A server with thousands of users could make it load 20 MB at once.
+- `GET /api/v1/users/shared-addresses` takes `limit` (default 25, at most 100) and `offset`, lists at most 50 accounts per address, and adds `account_count` and `mixed`.
+- On phones, small overview figures sit two in a row, notification rules fit the screen with their buttons in view, and the buttons of a server share one row. The history filters fill whole rows on wide screens.
+
+### Fixed
+
+- Person and user pages repeated the number of plays, as in "126 126 plays".
+- Counts of one said "1 plays", "1 users" and the like in many places.
+- Missing spaces, such as between a client and its version on the Devices page.
+
 ## [0.1.0-beta.32] - 2026-12-29
 
 ### Added

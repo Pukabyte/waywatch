@@ -3,8 +3,10 @@ package people
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"net/netip"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,17 +40,15 @@ func (u AddressUse) Who() int64 {
 
 // SharedAddress is an address that more than one person played from.
 type SharedAddress struct {
-	Address  string       `json:"address"`
-	Place    string       `json:"place,omitempty"`
-	People   int          `json:"people"`
-	LastSeen int64        `json:"last_seen"`
+	Address  string `json:"address"`
+	Place    string `json:"place,omitempty"`
+	People   int    `json:"people"`
+	LastSeen int64  `json:"last_seen"`
+	// Mixed is whether both a disabled and an enabled account used the address.
+	Mixed    bool         `json:"mixed"`
 	Accounts []AddressUse `json:"accounts"`
-}
-
-// Disabled reports whether both a disabled and an enabled account used the address.
-func (a SharedAddress) Disabled() bool {
-	on := slices.ContainsFunc(a.Accounts, func(u AddressUse) bool { return !u.IsDisabled })
-	return on && slices.ContainsFunc(a.Accounts, func(u AddressUse) bool { return u.IsDisabled })
+	// AccountCount is how many accounts used it; the API lists the first ones only.
+	AccountCount int `json:"account_count"`
 }
 
 // AddressKey returns the form under which uses of an address are compared, or
@@ -77,12 +77,76 @@ func (s *Store) AddressUses(ctx context.Context, scope []int64, since time.Time)
 	if !since.IsZero() {
 		from = since.UnixMilli()
 	}
-	cond, args := scopeCond(scope, "u.server_id")
+	return s.addressUses(ctx, scope, `plays p INDEXED BY plays_ip_user WHERE p.ip_address<>'' AND p.started_at>=?`, from)
+}
+
+// NearbyUses lists every use, at any time, of the addresses the given accounts
+// played from: what Neighbours needs, without reading all other addresses.
+func (s *Store) NearbyUses(ctx context.Context, scope, users []int64) ([]AddressUse, error) {
+	list, err := json.Marshal(users)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.db.R.QueryContext(ctx, `SELECT DISTINCT ip_address FROM plays WHERE ip_address<>'' AND media_user_id IN (SELECT value FROM json_each(?))`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ranges [][2]string
+	for rows.Next() {
+		var ip string
+		if err := rows.Scan(&ip); err != nil {
+			return nil, err
+		}
+		if key := AddressKey(ip); key != "" {
+			ranges = append(ranges, storedRanges(key)...)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Overlapping ranges would count a play twice.
+	slices.SortFunc(ranges, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
+	apart := ranges[:0]
+	for _, r := range ranges {
+		if len(apart) == 0 || r[0] >= apart[len(apart)-1][1] {
+			apart = append(apart, r)
+		}
+	}
+	if list, err = json.Marshal(apart); err != nil {
+		return nil, err
+	}
+	return s.addressUses(ctx, scope, `json_each(?) r CROSS JOIN plays p INDEXED BY plays_ip_user
+		ON p.ip_address>=r.value->>0 AND p.ip_address<r.value->>1 WHERE p.ip_address<>''`, string(list))
+}
+
+// storedRanges returns the half-open text ranges that hold every stored form of
+// the addresses of an AddressKey. A range may hold other addresses too.
+func storedRanges(key string) [][2]string {
+	p, err := netip.ParsePrefix(key)
+	if err != nil { // an IPv4 address, stored plain or mapped to IPv6
+		return [][2]string{{key, key + " "}, {"::ffff:" + key, "::ffff:" + key + " "}}
+	}
+	// Only the groups before the first zero always start the text, because "::"
+	// can stand for any zero group.
+	b, text := p.Addr().As16(), ""
+	for i := 0; i < 8 && (b[i] != 0 || b[i+1] != 0); i += 2 {
+		text += strconv.FormatUint(uint64(b[i])<<8|uint64(b[i+1]), 16) + ":"
+	}
+	if text == "" {
+		return [][2]string{{":", ";"}}
+	}
+	return [][2]string{{text, strings.TrimSuffix(text, ":") + ";"}} // ";" follows ":"
+}
+
+// addressUses adds up the plays p of a FROM and WHERE clause per address and account.
+func (s *Store) addressUses(ctx context.Context, scope []int64, from string, args ...any) ([]AddressUse, error) {
+	cond, scopeArgs := scopeCond(scope, "u.server_id")
 	rows, err := s.db.R.QueryContext(ctx, `SELECT x.ip_address,u.id,u.server_id,s.name,u.remote_id,u.name,p.id,COALESCE(p.display_name,''),u.is_disabled,u.first_seen_at,x.n,x.a,x.b
-		FROM (SELECT ip_address, media_user_id, COUNT(*) AS n, MIN(started_at) AS a, MAX(started_at) AS b FROM plays INDEXED BY plays_ip_user
-			WHERE ip_address<>'' AND started_at>=? GROUP BY ip_address, media_user_id) x
+		FROM (SELECT p.ip_address, p.media_user_id, COUNT(*) AS n, MIN(p.started_at) AS a, MAX(p.started_at) AS b FROM `+from+`
+			GROUP BY p.ip_address, p.media_user_id) x
 		JOIN media_users u ON u.id=x.media_user_id JOIN servers s ON s.id=u.server_id LEFT JOIN people p ON p.id=u.person_id
-		WHERE `+cond, append([]any{from}, args...)...)
+		WHERE `+cond, append(args, scopeArgs...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -142,11 +206,13 @@ func Shared(uses []AddressUse) []SharedAddress {
 		slices.SortFunc(a.Accounts, func(x, y AddressUse) int {
 			return cmp.Or(cmp.Compare(y.LastSeen, x.LastSeen), cmp.Compare(x.UserID, y.UserID))
 		})
+		a.AccountCount = len(a.Accounts)
+		a.Mixed = slices.ContainsFunc(a.Accounts, func(u AddressUse) bool { return u.IsDisabled != a.Accounts[0].IsDisabled })
 		out = append(out, *a)
 	}
 	slices.SortFunc(out, func(x, y SharedAddress) int {
-		if x.Disabled() != y.Disabled() {
-			if x.Disabled() {
+		if x.Mixed != y.Mixed {
+			if x.Mixed {
 				return -1
 			}
 			return 1

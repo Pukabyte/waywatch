@@ -6,7 +6,7 @@
 	import { api, type Query } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { chartColors } from '../../charts.ts';
-	import { formatNumber } from '../../format.ts';
+	import { formatNumber, plural } from '../../format.ts';
 	import {
 		graticulePath,
 		mapBubbles,
@@ -109,7 +109,7 @@
 						<path d="M0 90H{MAP_WIDTH}" fill="none" stroke="currentColor" stroke-width="0.8" />
 						{#each bubbles as b (b.label)}
 							<circle cx={b.x} cy={b.y} r={b.r} class="fill-accent/40 stroke-accent" stroke-width="0.6">
-								<title>{b.label}: {formatNumber(b.plays)} plays</title>
+								<title>{b.label}: {plural(b.plays, 'play')}</title>
 							</circle>
 						{/each}
 					</svg>
@@ -117,7 +117,7 @@
 						{#each cityRows.slice(0, 15) as c, i (c.label + i)}
 							<li class="flex justify-between gap-3">
 								<span class="min-w-0 truncate text-fg">{c.label}</span>
-								<span class="num shrink-0 text-muted">{formatNumber(c.plays)} plays · {formatNumber(c.users)} users</span>
+								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')} · {plural(c.users, 'user')}</span>
 							</li>
 						{/each}
 					</ol>

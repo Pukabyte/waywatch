@@ -1,6 +1,14 @@
 package people
 
-import "testing"
+import (
+	"context"
+	"maps"
+	"math/rand/v2"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+)
 
 func TestAddressKey(t *testing.T) {
 	for in, want := range map[string]string{
@@ -30,5 +38,34 @@ func TestSharedAndNeighbours(t *testing.T) {
 	n := Neighbours(uses, []int64{1, 2})
 	if len(n) != 1 || n[0].UserID != 3 || n[0].Addresses != 2 || n[0].LastSeen != 9 {
 		t.Fatalf("neighbours: %+v", n)
+	}
+}
+
+// NearbyUses must find what a read of every address finds.
+func TestNearbyUsesMatchesAllUses(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	users := slices.Sorted(maps.Values(f.users))
+	r := rand.New(rand.NewPCG(1, 2))
+	ips := []string{"203.0.113.5", "203.0.113.50", "::ffff:203.0.113.5", "10.0.0.1", "", "2001:db8:1:2::a", "2001:db8:1:2:bbbb::9", "2001:db8:1::7", "2001:db8:1:0:5::1",
+		"2001:db8:1:2000::1", "2001:db8::1", "2001:0:1:2::3", "::5:6:7:8", "198.51.100.7", "198.51.100.70"}
+	for i := range 150 {
+		if _, err := f.db.W.Exec(`INSERT INTO plays(server_id,media_user_id,started_at,last_seen_at,state,ip_address) VALUES(1,?,?,?,'ended',?)`,
+			users[r.IntN(len(users))], i, i, ips[r.IntN(len(ips))]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := f.st.AddressUses(ctx, nil, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, of := range [][]int64{{users[0]}, {users[1], users[2]}, {}} {
+		near, err := f.st.NearbyUses(ctx, nil, of)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := Neighbours(near, of), Neighbours(all, of); !reflect.DeepEqual(got, want) || (len(of) > 0 && len(got) == 0) {
+			t.Fatalf("neighbours of %v:\n%+v\nwant\n%+v", of, got, want)
+		}
 	}
 }

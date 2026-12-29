@@ -5,7 +5,7 @@
 	import { can } from '../../session.svelte.ts';
 	import { chartColors } from '../../charts.ts';
 	import { directory } from '../../directory.svelte.ts';
-	import { formatNumber, formatPercent } from '../../format.ts';
+	import { formatNumber, plural, formatPercent } from '../../format.ts';
 	import { RANGES, rangeFor, type RangeKey } from '../../ops.ts';
 	import { causeTitle, hoursText, shareLine, type TranscodeInsights } from '../../transcodeInsights.ts';
 	import ChartCard from '../ChartCard.svelte';
@@ -106,7 +106,7 @@
 						<p class="mt-1 text-sm text-muted">
 							Fixing <span class="text-fg">{w.description}</span> would likely have avoided about
 							<span class="num text-fg">{hoursText(w.hours_avoided)}</span> of transcoding
-							({formatPercent(w.share_of_transcode_hours * 100)} of transcode hours, {formatNumber(w.plays_avoided)} plays) in this range, roughly
+							({formatPercent(w.share_of_transcode_hours * 100)} of transcode hours, {plural(w.plays_avoided, 'play')}) in this range, roughly
 							{formatPercent(w.load_share * 100)} of the estimated transcoder load.
 						</p>
 						<p class="mt-1 text-xs text-subtle">{w.note}</p>
@@ -159,7 +159,7 @@
 										<span class="num text-xs text-subtle">#{i + 1}</span>
 										<h3 class="text-sm font-semibold text-fg">{causeTitle(c)}</h3>
 										<span class="text-xs text-muted">
-											{formatNumber(c.plays)} plays · {hoursText(c.hours)} · {formatNumber(c.users)} user{c.users === 1 ? '' : 's'} · about {formatPercent(c.load_share * 100)} of load
+											{plural(c.plays, 'play')} · {hoursText(c.hours)} · {formatNumber(c.users)} user{c.users === 1 ? '' : 's'} · about {formatPercent(c.load_share * 100)} of load
 										</span>
 									</div>
 									<p class="mt-1 text-xs text-muted">

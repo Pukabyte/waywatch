@@ -166,7 +166,7 @@
 										<div class="min-w-0">
 										<h3 id="int-{it.id}" class="text-base font-semibold">{it.name}</h3>
 										<p class="text-xs text-muted">
-											{it.state.product || k?.name || it.kind}{#if it.state.version}<span class="text-subtle"> · {it.state.version}</span>{/if}
+											{it.state.product || k?.name || it.kind}{#if it.state.version}<span class="text-subtle">{' · '}{it.state.version}</span>{/if}
 										</p>
 										<p class="mt-0.5 truncate font-mono text-xs text-subtle" title={it.url}>{it.url}</p>
 										</div>
@@ -217,7 +217,7 @@
 									<div>
 										<dt class="text-subtle">Last checked</dt>
 										<dd class="num text-fg" title={formatDateTime(it.state.checked_at)}>
-											{relativeTime(it.state.checked_at, clock.now)}{#if it.state.duration_ms !== null}<span class="text-subtle"> · {it.state.duration_ms} ms</span>{/if}
+											{relativeTime(it.state.checked_at, clock.now)}{#if it.state.duration_ms !== null}<span class="text-subtle">{' · '}{it.state.duration_ms} ms</span>{/if}
 										</dd>
 									</div>
 									<div>

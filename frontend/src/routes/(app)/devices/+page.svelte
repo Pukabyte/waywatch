@@ -4,7 +4,7 @@
 	import { Async } from '#lib/async.svelte.ts';
 	import { scope, directory } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { formatDate, formatNumber, relativeTime } from '#lib/format.ts';
+	import { formatDate, formatNumber, plural, relativeTime } from '#lib/format.ts';
 	import type { Device } from '#lib/types.ts';
 	import { TableSort } from '#lib/sort.svelte.ts';
 	import SortHeader from '#lib/components/SortHeader.svelte';
@@ -131,7 +131,7 @@
 					<tr>
 						<th scope="row" class="font-medium text-fg">{d.name || 'Unnamed device'}</th>
 						<td class="text-muted">
-							{d.client || '—'}{#if d.app_version}<span class="text-subtle"> {d.app_version}</span>{/if}
+							{d.client || '—'}{#if d.app_version}<span class="text-subtle">{' '}{d.app_version}</span>{/if}
 						</td>
 						<td>
 							<span class="flex items-center gap-2 text-muted">
@@ -159,7 +159,7 @@
 					{d.client}{d.app_version ? ` ${d.app_version}` : ''} · {d.server_name}
 				</p>
 				<p class="num mt-1.5 text-xs text-muted">
-					{#if d.last_user_name}<UserLink id={d.last_user_id} name={d.last_user_name} /> · {/if}seen {relativeTime(d.last_seen_at, clock.now)} · {formatNumber(d.plays)} plays
+					{#if d.last_user_name}<UserLink id={d.last_user_id} name={d.last_user_name} />{' · '}{/if}seen {relativeTime(d.last_seen_at, clock.now)} · {plural(d.plays, 'play')}
 				</p>
 			</li>
 		{/each}

@@ -68,7 +68,7 @@
 						{/if}
 					</div>
 					<p class="text-xs text-muted">
-						{m.summary}{#if m.held_seconds}<span> · held {formatDuration(m.held_seconds * 1000)}</span>{/if}
+						{m.summary}{#if m.held_seconds}<span>{' · '}held {formatDuration(m.held_seconds * 1000)}</span>{/if}
 					</p>
 					<ActionResults actions={m.actions} />
 					<MatchSessions sessions={m.sessions} targets={m.targets} />

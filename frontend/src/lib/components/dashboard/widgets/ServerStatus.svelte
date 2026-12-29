@@ -28,7 +28,7 @@
 			<p class="num text-2xl leading-8 font-semibold text-fg">{online} / {servers.length}</p>
 			<p class="text-xs text-muted">
 				{#if servers.length === 0}
-					none monitored{#if can('servers.manage')} · <a class="link" href={resolve('servers') + '?add=1'}>add a server</a>{/if}
+					none monitored{#if can('servers.manage')}{' · '}<a class="link" href={resolve('servers') + '?add=1'}>add a server</a>{/if}
 				{:else if online === servers.length}
 					all online
 				{:else}

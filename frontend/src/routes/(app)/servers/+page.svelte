@@ -179,7 +179,7 @@
 						<div>
 							<dt class="text-subtle">Uptime (24 h)</dt>
 							<dd class="num text-fg" title={ck && ck !== 'error' ? ck.definition : undefined}>
-								{#if ck === undefined}…{:else if ck === 'error'}—{:else if ck.uptime_pct === null}No checks yet{:else}{formatPercent(ck.uptime_pct, ck.uptime_pct < 99.95 ? 1 : 0)}{#if ck.avg_latency_ms !== null}<span class="text-subtle"> · {Math.round(ck.avg_latency_ms)} ms</span>{/if}{/if}
+								{#if ck === undefined}…{:else if ck === 'error'}—{:else if ck.uptime_pct === null}No checks yet{:else}{formatPercent(ck.uptime_pct, ck.uptime_pct < 99.95 ? 1 : 0)}{#if ck.avg_latency_ms !== null}<span class="text-subtle">{' · '}{Math.round(ck.avg_latency_ms)} ms</span>{/if}{/if}
 							</dd>
 						</div>
 						<div>
@@ -193,8 +193,9 @@
 						<Icon name={expanded[s.id] ? 'chevron-up' : 'chevron-down'} size={14} />
 						Capabilities <span class="num text-subtle">{cs.avail}/{cs.total}</span>
 					</button>
-					<span class="flex-1"></span>
 					{#if manage}
+						<!-- On a phone the four actions share a row of their own. -->
+						<div class="flex items-center gap-1 max-sm:w-full max-sm:justify-between sm:ml-auto">
 						<button type="button" class="btn btn-ghost btn-sm" disabled={!!busy[s.id] || !s.enabled} onclick={() => act(s, 'refresh')}>
 							<Icon name="refresh" size={14} /> {busy[s.id] === 'refresh' ? 'Refreshing…' : 'Refresh'}
 						</button>
@@ -203,6 +204,7 @@
 						</button>
 						<button type="button" class="btn btn-ghost btn-sm" onclick={() => openEdit(s)}><Icon name="edit" size={14} /> Edit</button>
 						<button type="button" class="btn btn-ghost btn-sm text-bad hover:text-bad" onclick={() => openDelete(s)}><Icon name="trash" size={14} /> Delete</button>
+						</div>
 					{/if}
 				</div>
 				{#if expanded[s.id]}

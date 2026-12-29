@@ -123,7 +123,7 @@ func evalDisabledAddress(r *Rule, w *World) []Match {
 	banned := map[int64][]people.AddressUse{}
 	var order []int64
 	for _, a := range sharedFor(r, w, false) {
-		if !a.Disabled() {
+		if !a.Mixed {
 			continue
 		}
 		for _, u := range a.Accounts {

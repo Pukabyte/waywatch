@@ -165,7 +165,7 @@
 				{#if pct !== null}
 					<progress class="h-2 w-full" max="100" value={pct} aria-label="Progress"></progress>
 					<p class="num mt-1 text-sm text-muted">
-						{pct}% · {imp.progress?.unit === 'bytes' ? `${formatBytes(imp.progress.done)} of ${formatBytes(imp.progress.total)}` : `${formatNumber(imp.progress?.done ?? 0)} of ${formatNumber(imp.progress?.total ?? 0)} plays`}
+						{pct}% · {imp.progress?.unit === 'bytes' ? `${formatBytes(imp.progress.done)} of ${formatBytes(imp.progress.total)}` : `${formatNumber(imp.progress?.done ?? 0)} of ${plural(imp.progress?.total ?? 0, 'play')}`}
 					</p>
 				{:else}
 					<progress class="h-2 w-full" aria-label="Progress"></progress>

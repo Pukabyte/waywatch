@@ -39,8 +39,9 @@ removals and additions are announced to screen readers.
 | Large      | 3 columns                | 2 columns           | full width |
 | Full width | 4 columns                | 2 columns           | full width |
 
-Widgets keep their order on every screen size; on phones they stack in one
-column. Editing works by touch: the handle can be dragged, and the move
+Widgets keep their order on every screen size; on phones two small
+figures next to each other share a row and everything else stacks in one column.
+Editing works by touch: the handle can be dragged, and the move
 buttons are an alternative to dragging.
 
 ## Widgets

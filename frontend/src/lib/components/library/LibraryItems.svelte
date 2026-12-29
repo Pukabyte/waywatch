@@ -4,7 +4,7 @@
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
-	import { formatBytes, formatDate, formatDuration, formatNumber } from '../../format.ts';
+	import { formatBytes, formatDate, formatDuration, plural } from '../../format.ts';
 	import { bucketLabel, ITEM_TYPE_LABELS, itemLabel, type Item } from '../../library.ts';
 	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '../../sort.ts';
 	import SortHeader from '../SortHeader.svelte';
@@ -135,6 +135,6 @@
 		<div class="px-pad pb-pad">
 			<Pagination total={list.data.total} limit={LIMIT} {offset} onchange={(o) => (offset = o)} />
 		</div>
-		<p class="sr-only" aria-live="polite">{formatNumber(list.data.total)} items</p>
+		<p class="sr-only" aria-live="polite">{plural(list.data.total, 'item')}</p>
 	{/if}
 </section>

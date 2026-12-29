@@ -175,8 +175,8 @@
 	{/snippet}
 </PageHeader>
 
-<form class="card card-pad mb-gutter grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-9" role="search" aria-label="History filters" onsubmit={(e) => e.preventDefault()}>
-	<div class="col-span-2">
+<form class="card card-pad mb-gutter grid grid-cols-2 gap-3 {providers.length > 1 ? 'lg:grid-cols-5 2xl:grid-cols-9' : 'lg:grid-cols-4 2xl:grid-cols-8'}" role="search" aria-label="History filters" onsubmit={(e) => e.preventDefault()}>
+	<div class={providers.length > 1 ? 'col-span-2 lg:col-span-3 2xl:col-span-2' : 'col-span-2'}>
 		<label class="label" for="h-q">Search</label>
 		<div class="relative">
 			<Icon name="search" size={14} class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-subtle" />
@@ -211,30 +211,32 @@
 			<option value="unknown">Unknown</option>
 		</select>
 	</div>
-	<div class={providers.length > 1 ? '' : 'col-span-2 lg:col-span-1'}>
+	<div>
 		<label class="label" for="h-outcome">Outcome</label>
 		<select id="h-outcome" class="select" value={f.outcome} onchange={(e) => update({ outcome: e.currentTarget.value })}>
 			<option value="">All</option>
 			{#each ['completed', 'abandoned', 'interrupted', 'estimated', 'unknown'] as o (o)}<option value={o}>{humanize(o)}</option>{/each}
 		</select>
 	</div>
-	<div>
+	<div class={providers.length > 1 ? 'col-span-2 lg:col-span-1' : ''}>
 		<label class="label" for="h-short">Show</label>
 		<select id="h-short" class="select" value={f.short} onchange={(e) => update({ short: e.currentTarget.value })}>
 			<option value="">Plays</option>
 			<option value="1">Short attempts</option>
 		</select>
 	</div>
-	<div>
-		<label class="label" for="h-from">From</label>
-		<input id="h-from" class="input" type="date" value={f.from} onchange={(e) => update({ from: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} />
-	</div>
-	<div>
-		<label class="label" for="h-to">To</label>
-		<input id="h-to" class="input" type="date" value={f.to} onchange={(e) => update({ to: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} aria-describedby={dateError ? 'h-date-err' : undefined} />
+	<div class="col-span-2 grid grid-cols-2 gap-3">
+		<div>
+			<label class="label" for="h-from">From</label>
+			<input id="h-from" class="input" type="date" value={f.from} onchange={(e) => update({ from: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} />
+		</div>
+		<div>
+			<label class="label" for="h-to">To</label>
+			<input id="h-to" class="input" type="date" value={f.to} onchange={(e) => update({ to: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} aria-describedby={dateError ? 'h-date-err' : undefined} />
+		</div>
 	</div>
 	{#if dateError || f.user_id || f.person_id || f.label_id || activeFilters}
-		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-4 2xl:col-span-9">
+		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-full">
 			{#if dateError}<p id="h-date-err" class="text-xs text-bad">{dateError}</p>{/if}
 			{#if f.user_id}
 				<span class="badge text-fg">

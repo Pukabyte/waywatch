@@ -105,11 +105,11 @@
 				<thead>
 					<tr>
 						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Name</SortHeader>
-						<SortHeader key="trigger" sort={sort.current} onsort={sort.toggle}>Trigger</SortHeader>
+						<SortHeader key="trigger" class="hidden sm:table-cell" sort={sort.current} onsort={sort.toggle}>Trigger</SortHeader>
 						<SortHeader key="enabled" sort={sort.current} onsort={sort.toggle} first="desc">Enabled</SortHeader>
-						<th scope="col">Channels</th>
-						<th scope="col">Servers</th>
-						<th scope="col">Options</th>
+						<th scope="col" class="hidden sm:table-cell">Channels</th>
+						<th scope="col" class="hidden sm:table-cell">Servers</th>
+						<th scope="col" class="hidden sm:table-cell">Options</th>
 						{#if manage.allowed}
 							<th scope="col"><span class="sr-only">Actions</span></th>
 						{/if}
@@ -118,8 +118,13 @@
 				<tbody>
 					{#each sort.apply(rules) as r (r.id)}
 						<tr>
-							<td class="font-medium">{r.name}</td>
-							<td class="whitespace-nowrap text-muted">{notifyData.triggerName(r.trigger)}</td>
+							<td class="min-w-36 font-medium">
+								{r.name}
+								<span class="block text-xs font-normal text-muted sm:hidden">
+									{notifyData.triggerName(r.trigger)} · {r.channel_ids.map((id) => notifyData.channelName(id)).join(', ') || 'No channels'}
+								</span>
+							</td>
+							<td class="hidden whitespace-nowrap text-muted sm:table-cell">{notifyData.triggerName(r.trigger)}</td>
 							<td>
 								{#if manage.allowed}
 									<Switch
@@ -132,7 +137,7 @@
 									<span class="text-xs {r.enabled ? 'text-fg' : 'text-subtle'}">{r.enabled ? 'On' : 'Off'}</span>
 								{/if}
 							</td>
-							<td>
+							<td class="hidden sm:table-cell">
 								<div class="flex max-w-xs flex-wrap gap-1">
 									{#each r.channel_ids as id (id)}
 										<span class="badge text-muted">{notifyData.channelName(id)}</span>
@@ -141,8 +146,8 @@
 									{/each}
 								</div>
 							</td>
-							<td class="max-w-[14rem] truncate text-xs text-muted" title={serversText(r)}>{serversText(r)}</td>
-							<td>
+							<td class="hidden max-w-[14rem] truncate text-xs text-muted sm:table-cell" title={serversText(r)}>{serversText(r)}</td>
+							<td class="hidden sm:table-cell">
 								<div class="flex flex-wrap gap-1">
 									{#if r.bypass_quiet_hours}<span class="badge text-muted">Ignores quiet hours</span>{/if}
 									{#if r.escalation}
@@ -156,7 +161,7 @@
 							{#if manage.allowed}
 								<td class="text-right whitespace-nowrap">
 									<button type="button" class="btn btn-ghost btn-sm" onclick={() => openEditor(r)}>
-										<Icon name="edit" size={14} /> Edit<span class="sr-only"> {r.name}</span>
+										<Icon name="edit" size={14} /> <span class="max-sm:sr-only">Edit</span><span class="sr-only"> {r.name}</span>
 									</button>
 									<button
 										type="button"
@@ -167,7 +172,7 @@
 											deleteOpen = true;
 										}}
 									>
-										<Icon name="trash" size={14} /> Delete<span class="sr-only"> {r.name}</span>
+										<Icon name="trash" size={14} /> <span class="max-sm:sr-only">Delete</span><span class="sr-only"> {r.name}</span>
 									</button>
 								</td>
 							{/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { chartColors } from '../../../charts.ts';
-	import { formatHours, formatNumber } from '../../../format.ts';
+	import { formatHours, plural } from '../../../format.ts';
 	import { browserTz, bucketLabel, DAY_MS, startOfDay } from '../../../stats.ts';
 	import type { Timeseries } from '../../../types.ts';
 	import type { WidgetProps } from '../../../dashboard/layout.ts';
@@ -62,7 +62,7 @@
 		if (!series.data) return `${prefix}Last ${days} days.`;
 		return watch
 			? `${prefix}${formatHours(totalWatch)} watched in the last ${days} days.`
-			: `${prefix}${formatNumber(totalPlays)} plays in the last ${days} days, by playback method. A play counts on the day it started.`;
+			: `${prefix}${plural(totalPlays, 'play')} in the last ${days} days, by playback method. A play counts on the day it started.`;
 	});
 </script>
 

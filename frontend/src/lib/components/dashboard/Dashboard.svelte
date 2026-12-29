@@ -26,6 +26,7 @@
 		sameWidgets,
 		setWidgetSetting,
 		SIZE_CLASS,
+		phonePairs,
 		SIZE_LABELS,
 		type SettingValue,
 		type Size,
@@ -331,6 +332,9 @@
 		});
 	}
 
+	// While editing, the widget toolbars need the full width.
+	const pairs = $derived(editing ? new Set<string>() : phonePairs(visible));
+
 	// ------------------------------------------------------------ dragging
 
 	let drag = $state<{ key: string; active: boolean } | null>(null);
@@ -525,7 +529,7 @@
 
 <div
 	bind:this={grid}
-	class="grid grid-cols-1 gap-gutter sm:grid-cols-2 xl:grid-cols-4 {drag?.active ? 'cursor-grabbing select-none' : ''}"
+	class="grid grid-cols-2 gap-gutter xl:grid-cols-4 {drag?.active ? 'cursor-grabbing select-none' : ''}"
 	role={editing && visible.length ? 'list' : undefined}
 	aria-label={editing && visible.length ? 'Overview widgets' : undefined}
 	hidden={!store.loaded}
@@ -536,7 +540,7 @@
 		<div
 			data-key={w.key}
 			role={editing ? 'listitem' : undefined}
-			class="flex min-w-0 flex-col {SIZE_CLASS[w.size]} {editing
+			class="flex min-w-0 flex-col {pairs.has(w.key) ? 'col-span-1' : SIZE_CLASS[w.size]} {editing
 				? 'rounded-card outline-1 outline-offset-4 outline-line-strong outline-dashed'
 				: ''} {drag?.active && drag.key === w.key ? 'z-10 opacity-80 outline-2 outline-accent outline-solid' : ''}"
 			animate:flip={{ duration: flipMs }}

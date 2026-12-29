@@ -10,7 +10,7 @@
 	import {
 		formatBytes,
 		formatHours,
-		formatNumber,
+		formatNumber, plural,
 		formatPercent,
 		humanize,
 		methodLabel,
@@ -330,7 +330,7 @@
 
 	function summaryText(d: Dim, what: string): string {
 		const top = items(d)[0];
-		return top ? `${what} for ${range.label.toLowerCase()}. Highest: ${label(top)} with ${formatNumber(top.plays)} plays.` : `${what}: no data.`;
+		return top ? `${what} for ${range.label.toLowerCase()}. Highest: ${label(top)} with ${plural(top.plays, 'play')}.` : `${what}: no data.`;
 	}
 </script>
 
@@ -385,9 +385,9 @@
 		<StatTile label="Plays" loading={!s} value={formatNumber(s?.plays)} sub="started in range" />
 		<StatTile label="Watch time" loading={!s} value={formatHours(s?.watched_ms)} sub="excludes pauses" />
 		<StatTile label="Unique users" loading={!s} value={formatNumber(s?.unique_users)} />
-		<StatTile label="Direct play" loading={!s} value={formatPercent(percentOf(s?.direct_play ?? 0, s?.plays ?? 0))} sub="{formatNumber(s?.direct_play)} plays" />
-		<StatTile label="Direct stream" loading={!s} value={formatPercent(percentOf(s?.direct_stream ?? 0, s?.plays ?? 0))} sub="{formatNumber(s?.direct_stream)} plays" />
-		<StatTile label="Transcode" loading={!s} value={formatPercent(percentOf(s?.transcode ?? 0, s?.plays ?? 0))} sub="{formatNumber(s?.transcode)} plays" />
+		<StatTile label="Direct play" loading={!s} value={formatPercent(percentOf(s?.direct_play ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_play ?? 0, 'play')} />
+		<StatTile label="Direct stream" loading={!s} value={formatPercent(percentOf(s?.direct_stream ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_stream ?? 0, 'play')} />
+		<StatTile label="Transcode" loading={!s} value={formatPercent(percentOf(s?.transcode ?? 0, s?.plays ?? 0))} sub={plural(s?.transcode ?? 0, 'play')} />
 		<StatTile
 			label="Data delivered"
 			loading={!s}

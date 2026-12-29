@@ -129,9 +129,7 @@
 							<td class="min-w-[16rem]">
 								<p class="break-words text-fg">{e.subject}</p>
 								<p class="mt-0.5 text-xs text-muted">
-									{e.summary}{#if e.server_id}<span> · {directory.name(e.server_id)}</span>{/if}{#if e.details.held_seconds}<span>
-											· held {formatDuration(e.details.held_seconds * 1000)}</span
-										>{/if}
+									{e.summary}{#if e.server_id}<span>{' · '}{directory.name(e.server_id)}</span>{/if}{#if e.details.held_seconds}<span>{' · '}held {formatDuration(e.details.held_seconds * 1000)}</span>{/if}
 								</p>
 								<MatchSessions sessions={e.details.sessions ?? []} />
 							</td>

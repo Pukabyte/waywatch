@@ -52,12 +52,28 @@ export const SIZE_LABELS: Record<Size, string> = {
 	xl: 'Full width'
 };
 
-/** Grid column spans: one column on phones, two on tablets, four on wide screens. */
+/** Widgets showing one figure, narrow enough for two in a row on a phone. */
+const FIGURES: ReadonlySet<WidgetType> = new Set<WidgetType>(['active-streams', 'unique-viewers', 'bandwidth']);
+
+/** Keys of neighbouring small figures that share a row on phones, in pairs. */
+export function phonePairs(items: readonly Pick<WidgetItem, 'key' | 'type' | 'size'>[]): Set<string> {
+	const figure = (w?: Pick<WidgetItem, 'type' | 'size'>) => w !== undefined && w.size === 's' && FIGURES.has(w.type);
+	const out = new Set<string>();
+	for (let i = 0; i + 1 < items.length; i++) {
+		if (figure(items[i]) && figure(items[i + 1])) {
+			out.add(items[i]!.key).add(items[i + 1]!.key);
+			i++;
+		}
+	}
+	return out;
+}
+
+/** Grid column spans: full width on phones, two columns on tablets, four on wide screens. */
 export const SIZE_CLASS: Record<Size, string> = {
-	s: 'col-span-1',
-	m: 'col-span-1 sm:col-span-2',
-	l: 'col-span-1 sm:col-span-2 xl:col-span-3',
-	xl: 'col-span-1 sm:col-span-2 xl:col-span-4'
+	s: 'col-span-2 sm:col-span-1',
+	m: 'col-span-2',
+	l: 'col-span-2 xl:col-span-3',
+	xl: 'col-span-2 xl:col-span-4'
 };
 
 /** What everyone sees until they (or an administrator) customize it. */

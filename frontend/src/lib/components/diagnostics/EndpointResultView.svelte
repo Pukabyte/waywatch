@@ -48,7 +48,7 @@
 				{#if r.dns.error}<span class="text-bad">{r.dns.error}</span>
 				{:else}
 					{r.dns.ms === null ? 'Address given directly' : formatMs(r.dns.ms)}
-					{#if r.dns.addresses?.length}<span class="font-mono text-xs text-subtle"> · {r.dns.addresses.join(', ')}</span>{/if}
+					{#if r.dns.addresses?.length}<span class="font-mono text-xs text-subtle">{' · '}{r.dns.addresses.join(', ')}</span>{/if}
 				{/if}
 			</dd>
 		{/if}
@@ -59,7 +59,7 @@
 					<span class="text-bad">Blocked by the destination policy.</span>
 					<span class="block text-xs text-subtle">Private, loopback and link-local addresses are only allowed for endpoints saved by an account that may add media servers.</span>
 				{:else if r.connect.error}<span class="text-bad">{r.connect.error}</span>
-				{:else}{formatMs(r.connect.ms)}<span class="font-mono text-xs text-subtle"> · {r.connect.address}</span>{/if}
+				{:else}{formatMs(r.connect.ms)}<span class="font-mono text-xs text-subtle">{' · '}{r.connect.address}</span>{/if}
 			</dd>
 		{/if}
 		{#if r.tls}

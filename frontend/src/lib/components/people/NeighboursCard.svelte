@@ -6,7 +6,7 @@
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { clock } from '../../clock.svelte.ts';
-	import { formatDateTime, formatNumber, relativeTime } from '../../format.ts';
+	import { formatDateTime, formatNumber, plural, relativeTime } from '../../format.ts';
 	import type { Neighbour, SharedAddresses } from '../../people.ts';
 	import ErrorState from '../ErrorState.svelte';
 	import UserLink from './UserLink.svelte';
@@ -70,7 +70,7 @@
 		{#if items.length > SHORT}
 			<div class="px-pad py-2">
 				<button type="button" class="btn btn-ghost btn-sm -ml-2" onclick={() => (showAll = !showAll)} aria-expanded={showAll}>
-					{showAll ? 'Show fewer' : `Show all ${formatNumber(items.length)} accounts`}
+					{showAll ? 'Show fewer' : `Show all ${plural(items.length, 'account')}`}
 				</button>
 			</div>
 		{/if}

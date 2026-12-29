@@ -20,7 +20,7 @@
 		{#each actions as a, i (i)}
 			<li class="text-xs">
 				<span class="font-medium text-fg">{actionLabel(a.kind)}</span>
-				{#if a.target}<span class="text-muted"> · {a.target}</span>{/if}
+				{#if a.target}<span class="text-muted">{' · '}{a.target}</span>{/if}
 				<span class="badge ml-1 {tone[a.status] ?? 'text-muted'}">{resultLabel(a.status)}</span>
 				{#if a.reason}<span class="mt-0.5 block break-words text-muted">{a.reason}</span>{/if}
 			</li>

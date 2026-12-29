@@ -87,11 +87,11 @@
 {:else}
 	<PageHeader title={person.name}>
 		<div class="mt-1.5 flex flex-wrap items-center gap-2 text-sm text-muted">
-			<span>{combinedCaption(person.accounts.length)}{#if scoped} on the servers you can see{/if}</span>
+			<span>{combinedCaption(person.accounts.length)}{#if scoped}{' '}on the servers you can see{/if}</span>
 			{#each pr.servers as s (s.server_id)}
 				<span class="inline-flex items-center gap-1"><span>{s.server_name}</span><ProviderBadge provider={s.provider} /></span>
 			{/each}
-			<span class="text-subtle">· Last seen {relativeTime(person.last_activity_at, clock.now)}{#if pr.totals.first_play_at} · First play {formatDate(pr.totals.first_play_at)}{/if}</span>
+			<span class="text-subtle">Last seen {relativeTime(person.last_activity_at, clock.now)}{#if pr.totals.first_play_at}{' · '}First play {formatDate(pr.totals.first_play_at)}{/if}</span>
 			{#each emails as address (address)}<a class="link" href="mailto:{address}">{address}</a>{/each}
 		</div>
 		{#snippet actions()}
@@ -105,7 +105,7 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="mb-5 grid grid-cols-2 gap-gutter sm:grid-cols-3 lg:grid-cols-5">
+	<div class="mb-5 grid grid-cols-2 gap-gutter sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
 		<StatTile label="Total time watched" value={formatHours(pr.totals.watched_ms)} sub="excludes pauses" />
 		<StatTile label="Plays" value={formatNumber(pr.totals.plays)} sub="all linked accounts" />
 		<StatTile
@@ -135,13 +135,13 @@
 							<span class="font-medium text-fg">{s.server_name}</span>
 							<ProviderBadge provider={s.provider} />
 						</span>
-						<span class="num text-muted">{formatNumber(s.plays)} {plural(s.plays, 'play')} · {formatHours(s.watched_ms)} · {relativeTime(s.last_activity_at, clock.now)}</span>
+						<span class="num text-muted">{plural(s.plays, 'play')} · {formatHours(s.watched_ms)} · {relativeTime(s.last_activity_at, clock.now)}</span>
 					</div>
 					<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 						<div class="h-full rounded-full bg-m-dp" style="width: {(s.watched_ms / maxServer) * 100}%"></div>
 					</div>
 					<p class="mt-1.5 text-xs text-muted">
-						{#each person.accounts.filter((a) => a.server_id === s.server_id) as a, i (a.id)}{#if i}, {/if}<a class="text-fg hover:underline" href={resolve(`users/${a.id}`)}>{a.name}</a>{#if a.auto_linked}<span class="text-subtle"> (linked automatically)</span>{/if}{/each}
+						{#each person.accounts.filter((a) => a.server_id === s.server_id) as a, i (a.id)}{#if i}{', '}{/if}<a class="text-fg hover:underline" href={resolve(`users/${a.id}`)}>{a.name}</a>{#if a.auto_linked}<span class="text-subtle"> (linked automatically)</span>{/if}{/each}
 					</p>
 				</li>
 			{/each}
@@ -159,7 +159,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{d.name || 'Unnamed device'} <span class="text-subtle">· {d.client || 'Unknown client'}</span></span>
-								<span class="num shrink-0 text-muted" title="Last used {formatDateTime(d.last_at)}">{formatNumber(d.plays)} plays</span>
+								<span class="num shrink-0 text-muted" title="Last used {formatDateTime(d.last_at)}">{plural(d.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(d.plays / maxDevice) * 100}%"></div>
@@ -179,7 +179,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{c.label || 'Unknown client'}</span>
-								<span class="num shrink-0 text-muted">{formatNumber(c.plays)} plays</span>
+								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxClient) * 100}%"></div>
@@ -199,7 +199,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{humanize(c.label) || 'Unknown'}</span>
-								<span class="num shrink-0 text-muted">{formatNumber(c.plays)} plays · {formatHours(c.watched_ms)}</span>
+								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')} · {formatHours(c.watched_ms)}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxType) * 100}%"></div>
@@ -222,7 +222,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{c.label}</span>
-								<span class="num shrink-0 text-muted">{formatNumber(c.plays)} plays</span>
+								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxGenre) * 100}%"></div>

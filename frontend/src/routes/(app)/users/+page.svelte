@@ -8,7 +8,7 @@
 	import { scope } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
-	import { formatDate, formatHours, formatNumber, relativeTime } from '#lib/format.ts';
+	import { formatDate, formatHours, formatNumber, plural, relativeTime } from '#lib/format.ts';
 	import type { PeopleUser, PeopleUserList, Label } from '#lib/people.ts';
 	import { groupByPerson, splitLabels } from '#lib/people.ts';
 	import { nextSort, parseSort, sortString, type Sort, type SortDir } from '#lib/sort.ts';
@@ -243,7 +243,7 @@
 						<ProviderBadge provider={u.provider} />
 					</div>
 					<p class="num mt-2 text-xs text-muted">
-						{formatNumber(u.plays)} plays · {formatHours(u.watched_ms)} · active {relativeTime(u.last_activity_at, clock.now)}
+						{plural(u.plays, 'play')} · {formatHours(u.watched_ms)} · active {relativeTime(u.last_activity_at, clock.now)}
 					</p>
 				</a>
 			</li>

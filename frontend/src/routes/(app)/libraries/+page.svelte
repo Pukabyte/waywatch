@@ -17,7 +17,7 @@
 	import { Async } from '#lib/async.svelte.ts';
 	import { scope } from '#lib/directory.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { formatNumber, humanize, relativeTime } from '#lib/format.ts';
+	import { formatNumber, humanize, plural, relativeTime } from '#lib/format.ts';
 	import type { Library, ProviderKind } from '#lib/types.ts';
 	import { directory } from '#lib/directory.svelte.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -211,7 +211,7 @@
 				<header class="flex items-center gap-2 px-pad pt-pad pb-2">
 					<h2 id="lib-{g.id}" class="text-sm font-semibold">{g.name}</h2>
 					{#if g.provider}<ProviderBadge provider={g.provider} />{/if}
-					<span class="text-xs text-subtle">· {g.items.length} {g.items.length === 1 ? 'library' : 'libraries'}</span>
+					<span class="text-xs text-subtle">{plural(g.items.length, 'library', 'libraries')}</span>
 				</header>
 				<div class="overflow-x-auto">
 					<table class="table">

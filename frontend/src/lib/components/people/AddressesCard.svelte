@@ -5,7 +5,7 @@
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { clock } from '../../clock.svelte.ts';
-	import { formatDate, formatDateTime, formatNumber, relativeTime } from '../../format.ts';
+	import { formatDate, formatDateTime, formatNumber, plural, relativeTime } from '../../format.ts';
 	import type { SeenAddresses } from '../../people.ts';
 	import ErrorState from '../ErrorState.svelte';
 
@@ -78,7 +78,7 @@
 			{#if items.length > SHORT}
 				<div class="px-pad py-2">
 					<button type="button" class="btn btn-ghost btn-sm -ml-2" onclick={() => (showAll = !showAll)} aria-expanded={showAll}>
-						{showAll ? 'Show fewer' : `Show all ${formatNumber(items.length)} addresses`}
+						{showAll ? 'Show fewer' : `Show all ${plural(items.length, 'address', 'addresses')}`}
 					</button>
 					{#if showAll && res.total > items.length}
 						<span class="text-xs text-subtle">The {formatNumber(items.length)} most recent of {formatNumber(res.total)}.</span>

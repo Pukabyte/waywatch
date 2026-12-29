@@ -8,7 +8,7 @@
 	import { can, session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { formatHours, formatNumber, plural, relativeTime } from '#lib/format.ts';
+	import { formatHours, plural, relativeTime } from '#lib/format.ts';
 	import { combinedCaption, managesPeople, suggestionTargets, type Person, type Suggestion } from '#lib/people.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -166,7 +166,7 @@
 			{#each sugg as s, i (i)}
 				<li class="flex flex-wrap items-center justify-between gap-3 px-pad py-3">
 					<div class="min-w-0 text-sm">
-						<p class="text-xs text-subtle">Suggestion · {s.reason}{#if s.person_id} · {s.person_name} already has some of them{/if}</p>
+						<p class="text-xs text-subtle">Suggestion · {s.reason}{#if s.person_id}{' · '}{s.person_name} already has some of them{/if}</p>
 						<p class="mt-1 flex flex-wrap gap-1.5">
 							{#each s.accounts as a (a.id)}
 								<span class="badge {a.person_id ? 'text-subtle' : 'text-fg'}">{a.name} · {a.server_name}</span>
@@ -217,7 +217,7 @@
 						{#if p.notes}<p class="mt-0.5 text-sm text-muted">{p.notes}</p>{/if}
 						<p class="num mt-1 text-xs text-muted">
 							<span class="text-subtle">{combinedCaption(p.accounts.length)}:</span>
-							{formatNumber(p.plays)} plays · {formatHours(p.watched_ms)} · active {relativeTime(p.last_activity_at, clock.now)}
+							{plural(p.plays, 'play')} · {formatHours(p.watched_ms)} · active {relativeTime(p.last_activity_at, clock.now)}
 						</p>
 					</div>
 					<div class="flex flex-wrap gap-2">
@@ -244,7 +244,7 @@
 									{#if a.is_disabled}<span class="badge text-subtle">Disabled</span>{/if}
 								</span>
 								<span class="flex items-center gap-3">
-									<span class="num text-xs text-muted">{formatNumber(a.plays)} plays · {formatHours(a.watched_ms)}</span>
+									<span class="num text-xs text-muted">{plural(a.plays, 'play')} · {formatHours(a.watched_ms)}</span>
 									{#if manage}
 										<button type="button" class="btn btn-ghost btn-sm" onclick={() => unlink(p, a)}>Unlink<span class="sr-only"> {a.name} on {a.server_name}</span></button>
 									{/if}

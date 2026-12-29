@@ -33,7 +33,7 @@ func (f Filter) where(col string) (string, []any) {
 	var args []any
 	if f.Scope != nil {
 		if len(f.Scope) == 0 {
-			return "0", nil
+			return col + "=0", nil // no server; a plain 0 would leave INDEXED BY without a plan
 		}
 		parts = append(parts, col+" IN ("+strings.TrimSuffix(strings.Repeat("?,", len(f.Scope)), ",")+")")
 		for _, id := range f.Scope {

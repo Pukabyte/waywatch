@@ -6,7 +6,7 @@
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
-	import { formatBytes, formatDate, formatHours, formatNumber, formatPercent } from '../../format.ts';
+	import { formatBytes, formatDate, formatHours, formatNumber, plural, formatPercent } from '../../format.ts';
 	import { presetRange } from '../../stats.ts';
 	import {
 		coldNote,
@@ -145,7 +145,7 @@
 			<p class="p-pad text-sm text-muted">No items match.</p>
 		{:else}
 			<p class="px-pad pt-2 text-sm text-fg">
-				{formatNumber(c.total)} items ({formatNumber(c.never_watched)} never watched), {formatBytes(c.size_bytes)} reclaimable
+				{plural(c.total, 'item')} ({formatNumber(c.never_watched)} never watched), {formatBytes(c.size_bytes)} reclaimable
 				if removed, counting only items with a reported size.
 			</p>
 			{#if note}<p class="px-pad pt-1 text-xs text-muted">{note}</p>{/if}

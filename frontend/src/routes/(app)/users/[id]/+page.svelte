@@ -12,7 +12,7 @@
 		formatDateTime,
 		formatDuration,
 		formatHours,
-		formatNumber,
+		formatNumber, plural,
 		formatPercent,
 		itemTitles,
 		percentOf,
@@ -109,7 +109,7 @@
 			<ProviderBadge provider={p.user.provider} />
 			{#if p.user.is_admin}<span class="badge text-info">Admin</span>{/if}
 			{#if p.user.is_disabled}<span class="badge text-subtle">Disabled</span>{/if}
-			<span class="text-subtle">· Active {relativeTime(p.user.last_activity_at, clock.now)} · First seen {formatDate(p.user.first_seen_at)}</span>
+			<span class="text-subtle">Active {relativeTime(p.user.last_activity_at, clock.now)} · First seen {formatDate(p.user.first_seen_at)}</span>
 			{#if email}<a class="link" href="mailto:{email.address}">{email.address}</a>{/if}
 			<LabelChips labels={p.user.labels} />
 		</div>
@@ -137,7 +137,7 @@
 		{/snippet}
 	</PageHeader>
 
-	<div class="mb-5 grid grid-cols-2 gap-gutter sm:grid-cols-3 lg:grid-cols-5">
+	<div class="mb-5 grid grid-cols-2 gap-gutter sm:grid-cols-3 lg:grid-cols-5 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
 		<StatTile label="Plays" value={formatNumber(p.stats.plays)} />
 		<StatTile label="Watch time" value={formatHours(p.stats.watched_ms)} sub="excludes pauses" />
 		<StatTile
@@ -172,7 +172,7 @@
 				<div>
 					<h2 id="person-h" class="text-sm font-semibold">Linked person: {p.person.name}</h2>
 					<p class="text-xs text-muted">
-						{combinedCaption(p.person.accounts.length)}{#if session.principal?.server_scope} on the servers you can see{/if}. {thisAccount?.auto_linked ? 'Linked automatically because the name matches on another server.' : 'Linked by an administrator.'}
+						{combinedCaption(p.person.accounts.length)}{#if session.principal?.server_scope}{' '}on the servers you can see{/if}. {thisAccount?.auto_linked ? 'Linked automatically because the name matches on another server.' : 'Linked by an administrator.'}
 					</p>
 				</div>
 				<div class="flex flex-wrap gap-2">
@@ -186,9 +186,9 @@
 					{/if}
 				</div>
 			</div>
-			<div class="mt-3 grid grid-cols-2 gap-gutter sm:grid-cols-3">
+			<div class="mt-3 grid grid-cols-2 gap-gutter sm:grid-cols-3 max-sm:[&>:last-child:nth-child(odd)]:col-span-2">
 				<StatTile label="Combined plays" value={formatNumber(p.person.plays)} sub="all linked accounts" />
-				<StatTile label="Combined watch time" value={formatHours(p.person.watched_ms)} sub="all linked accounts" />
+				<StatTile label="Combined time" value={formatHours(p.person.watched_ms)} sub="all linked accounts" />
 				<StatTile label="Linked accounts" value={formatNumber(p.person.accounts.length)} />
 			</div>
 			{#if others.length}
@@ -200,7 +200,7 @@
 								<span class="text-muted">{a.server_name}</span>
 								<ProviderBadge provider={a.provider} />
 							</span>
-							<span class="num text-xs text-muted">{formatNumber(a.plays)} plays · {formatHours(a.watched_ms)}</span>
+							<span class="num text-xs text-muted">{plural(a.plays, 'play')} · {formatHours(a.watched_ms)}</span>
 						</li>
 					{/each}
 				</ul>
@@ -241,7 +241,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{d.name || 'Unnamed device'} <span class="text-subtle">· {d.client}</span></span>
-								<span class="num shrink-0 text-muted">{formatNumber(d.plays)} plays</span>
+								<span class="num shrink-0 text-muted">{plural(d.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(d.plays / maxDevice) * 100}%"></div>
@@ -261,7 +261,7 @@
 						<li>
 							<div class="flex items-baseline justify-between gap-3 text-sm">
 								<span class="min-w-0 truncate text-fg">{c.label || 'Unknown client'}</span>
-								<span class="num shrink-0 text-muted">{formatNumber(c.plays)} plays</span>
+								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxClient) * 100}%"></div>

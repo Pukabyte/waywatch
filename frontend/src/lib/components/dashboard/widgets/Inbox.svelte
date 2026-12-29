@@ -41,7 +41,7 @@
 						<p class="truncate text-sm {n.read ? 'text-muted' : 'font-medium text-fg'}">
 							{n.title}{#if !n.read}<span class="sr-only"> (unread)</span>{/if}
 						</p>
-						<p class="text-xs text-subtle"><span class="num">{relativeTime(n.ts, clock.now)}</span>{#if n.test} · test{/if}</p>
+						<p class="text-xs text-subtle"><span class="num">{relativeTime(n.ts, clock.now)}</span>{#if n.test}{' · test'}{/if}</p>
 					</div>
 				</li>
 			{/each}

@@ -182,7 +182,7 @@
 				{#if isStored && !f.required}
 					<label class="mt-1 flex items-center gap-2 text-xs text-muted">
 						<input type="checkbox" class="checkbox" checked={clearing} onchange={(e) => (form.clear[f.key] = e.currentTarget.checked)} />
-						Clear the saved value{#if (form.secrets[f.key] ?? '').trim()} (the new value you typed replaces it){/if}
+						Clear the saved value{#if (form.secrets[f.key] ?? '').trim()}{' (the new value you typed replaces it)'}{/if}
 					</label>
 				{/if}
 			{:else}

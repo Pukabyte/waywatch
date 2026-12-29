@@ -4326,6 +4326,14 @@
         {
           "name": "days",
           "type": "integer"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
         }
       ],
       "responses": {
@@ -15071,6 +15079,9 @@
     },
     "people.SharedAddress": {
       "properties": {
+        "account_count": {
+          "type": "integer"
+        },
         "accounts": {
           "items": {
             "$ref": "#/components/schemas/people.AddressUse"
@@ -15082,6 +15093,9 @@
         },
         "last_seen": {
           "type": "integer"
+        },
+        "mixed": {
+          "type": "boolean"
         },
         "people": {
           "type": "integer"

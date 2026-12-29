@@ -343,7 +343,11 @@ export interface SharedAddress {
 	place?: string;
 	people: number;
 	last_seen: number;
+	/** Used by both a disabled and an enabled account. */
+	mixed: boolean;
+	/** The first accounts; `account_count` is how many there are. */
 	accounts: AddressUse[];
+	account_count: number;
 }
 
 /** Someone else's account that used the same addresses. */

@@ -29,7 +29,7 @@
 				<li class="flex flex-wrap items-baseline justify-between gap-2 px-pad py-2.5 text-sm">
 					<span class="min-w-0 truncate text-fg">{placeName(pl)}</span>
 					<span class="num text-muted" title="Last seen {formatDateTime(pl.last_seen)}">
-						{formatNumber(pl.plays)} {plural(pl.plays, 'play')} · {relativeTime(pl.last_seen, clock.now)}
+						{plural(pl.plays, 'play')} · {relativeTime(pl.last_seen, clock.now)}
 					</span>
 				</li>
 			{/each}

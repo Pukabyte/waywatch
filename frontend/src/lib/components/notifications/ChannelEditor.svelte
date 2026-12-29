@@ -171,7 +171,7 @@
 							checked={clearing}
 							onchange={(e) => (form.clear[f.key] = e.currentTarget.checked)}
 						/>
-						Clear the saved value{#if (form.secrets[f.key] ?? '').trim()} (the new value you typed replaces it){/if}
+						Clear the saved value{#if (form.secrets[f.key] ?? '').trim()}{' (the new value you typed replaces it)'}{/if}
 					</label>
 				{/if}
 			{:else if f.type === 'enum'}
