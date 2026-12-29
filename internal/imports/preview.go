@@ -597,10 +597,12 @@ type MediaUserOption struct {
 	RemoteID string `json:"remote_id"`
 }
 
-// TargetUsers lists media users of a server for manual mapping.
+// TargetUsers lists media users of a server for manual mapping, the closest
+// match to q first.
 func (s *Service) TargetUsers(ctx context.Context, serverID int64, q string) ([]MediaUserOption, error) {
-	like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q)) + "%"
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id,name,remote_id FROM media_users WHERE server_id=? AND name LIKE ? ESCAPE '\' ORDER BY name COLLATE NOCASE LIMIT 200`, serverID, like)
+	q = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.TrimSpace(q))
+	rows, err := s.db.R.QueryContext(ctx, `SELECT id,name,remote_id FROM media_users WHERE server_id=? AND name LIKE ? ESCAPE '\'
+		ORDER BY (name LIKE ? ESCAPE '\') + (name LIKE ? ESCAPE '\') DESC, name COLLATE NOCASE LIMIT 200`, serverID, "%"+q+"%", q, q+"%")
 	if err != nil {
 		return nil, err
 	}

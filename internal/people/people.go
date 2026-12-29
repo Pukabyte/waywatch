@@ -121,9 +121,15 @@ func scanAccount(row interface{ Scan(...any) error }, extra ...any) (Account, er
 // also sees people with no accounts; a scoped caller sees only people with
 // at least one account in scope, and only those accounts.
 func (s *Store) List(ctx context.Context, scope []int64) ([]Person, error) {
+	return s.list(ctx, scope, nil)
+}
+
+// list is List for the people in ids only; nil is everyone.
+func (s *Store) list(ctx context.Context, scope, ids []int64) ([]Person, error) {
 	out := []Person{}
 	byID := map[int64]int{}
-	rows, err := s.db.R.QueryContext(ctx, `SELECT id, display_name, notes, created_at FROM people ORDER BY display_name COLLATE NOCASE, id`)
+	which, whichArgs := scopeCond(ids, "id")
+	rows, err := s.db.R.QueryContext(ctx, `SELECT id, display_name, notes, created_at FROM people WHERE `+which+` ORDER BY display_name COLLATE NOCASE, id`, whichArgs...)
 	if err != nil {
 		return nil, err
 	}
@@ -142,8 +148,9 @@ func (s *Store) List(ctx context.Context, scope []int64) ([]Person, error) {
 		return nil, err
 	}
 	cond, args := scopeCond(scope, "u.server_id")
+	which, whichArgs = scopeCond(ids, "u.person_id")
 	rows, err = s.db.R.QueryContext(ctx, `SELECT `+accountCols+`, u.person_id FROM media_users u JOIN servers s ON s.id=u.server_id
-		WHERE u.person_id IS NOT NULL AND `+cond+` ORDER BY s.name, u.name, u.id`, args...)
+		WHERE u.person_id IS NOT NULL AND `+cond+` AND `+which+` ORDER BY s.name, u.name, u.id`, append(args, whichArgs...)...)
 	if err != nil {
 		return nil, err
 	}

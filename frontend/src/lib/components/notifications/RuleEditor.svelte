@@ -32,6 +32,7 @@
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
+	import AddUserField from '../people/AddUserField.svelte';
 	import SeverityMark from './SeverityMark.svelte';
 
 	interface Props {
@@ -413,6 +414,7 @@
 							<div>
 								<label class="label" for="{uid}-users">Only these users</label>
 								<textarea id="{uid}-users" class="textarea min-h-14" rows="2" bind:value={form.users}></textarea>
+								<AddUserField id="{uid}-users-add" list="Only these users" value={form.users} onadd={(v) => (form.users = v)} />
 								<p class="help">Media server user names, one per line or comma-separated (case-insensitive). Blank means everyone.</p>
 							</div>
 						{/if}
@@ -420,6 +422,7 @@
 							<div>
 								<label class="label" for="{uid}-xusers">Never these users</label>
 								<textarea id="{uid}-xusers" class="textarea min-h-14" rows="2" bind:value={form.excludeUsers}></textarea>
+								<AddUserField id="{uid}-xusers-add" list="Never these users" value={form.excludeUsers} onadd={(v) => (form.excludeUsers = v)} />
 							</div>
 						{/if}
 						{#if conds.has('clients')}

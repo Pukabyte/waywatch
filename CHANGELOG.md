@@ -5,6 +5,24 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.32] - 2026-12-29
+
+### Added
+
+- **Link to person** finds the person while you type, by the name of the person or of any linked account. The closest match comes first and small typos are forgiven. Before you type, it offers people with a name like the account's.
+- The People page has a search and pages, so it stays quick with thousands of people.
+- Rules and notification rules have a field to find users and add them to *Only these users* and *Never these users*, instead of typing exact names from memory.
+- **Delete history** can be limited to a user picked in the dialog. Before, that needed a user filter on the History page.
+- `q`, `limit` and `offset` in `GET /api/v1/people`, and `sort=match` in `GET /api/v1/users`.
+
+### Changed
+
+- Reviewing an import has one search field per user to pick an existing user, instead of a list and a separate search shared by every row.
+
+### Fixed
+
+- The help text of *Only these users* and *Never these users* in rules said IDs work. Rules only match names.
+
 ## [0.1.0-beta.31] - 2026-12-29
 
 ### Added

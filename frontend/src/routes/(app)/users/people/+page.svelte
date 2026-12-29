@@ -1,18 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { untrack } from 'svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { api } from '#lib/api.ts';
+	import { page } from '$app/state';
+	import { api, qs } from '#lib/api.ts';
 	import { Async } from '#lib/async.svelte.ts';
 	import { can, session } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import { clock } from '#lib/clock.svelte.ts';
-	import { formatHours, formatNumber, relativeTime } from '#lib/format.ts';
+	import { formatHours, formatNumber, plural, relativeTime } from '#lib/format.ts';
 	import { combinedCaption, managesPeople, suggestionTargets, type Person, type Suggestion } from '#lib/people.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import Notice from '#lib/components/Notice.svelte';
+	import Pagination from '#lib/components/Pagination.svelte';
 	import ProviderBadge from '#lib/components/ProviderBadge.svelte';
 	import PersonDialog from '#lib/components/people/PersonDialog.svelte';
 	import AddAccountDialog from '#lib/components/people/AddAccountDialog.svelte';
@@ -20,14 +23,49 @@
 
 	const manage = $derived(managesPeople(session.principal));
 	const scoped = $derived(Boolean(session.principal?.server_scope));
-	const people = new Async<{ items: Person[] }>();
+	const people = new Async<{ total: number; items: Person[] }>();
 	const suggestions = new Async<{ items: Suggestion[]; limit: number }>();
 
+	const LIMIT = 25;
+	const q = $derived(page.url.searchParams.get('q') ?? '');
+	const offset = $derived(Math.max(0, Number(page.url.searchParams.get('offset')) || 0));
+	// svelte-ignore state_referenced_locally
+	let search = $state(q);
+	let timer: ReturnType<typeof setTimeout> | null = null;
+
+	function setQuery(nq: string, no: number) {
+		void goto(resolve('users/people') + qs({ q: nq, offset: no || null }), { replace: true, reset: false });
+	}
+	function onSearch() {
+		if (timer) clearTimeout(timer);
+		timer = setTimeout(() => setQuery(search.trim(), 0), 300);
+	}
+
+	function loadPeople() {
+		void people.get('/api/v1/people', { q, limit: LIMIT, offset });
+	}
 	function load() {
-		void people.run((signal) => api.get<{ items: Person[] }>('/api/v1/people', { signal }), { keep: true });
+		loadPeople();
 		if (manage) void suggestions.run((signal) => api.get<{ items: Suggestion[]; limit: number }>('/api/v1/people/suggestions', { signal }), { keep: true });
 	}
-	onMount(load);
+	$effect(() => {
+		untrack(load);
+		return () => {
+			if (timer) clearTimeout(timer);
+		};
+	});
+	let first = true;
+	$effect(() => {
+		void q;
+		void offset;
+		if (first) first = false;
+		else untrack(loadPeople);
+	});
+	// Deleting the last person of a page leaves it empty: go back to the last one with people.
+	$effect(() => {
+		const d = people.data;
+		if (d && !people.loading && d.items.length === 0 && d.total > 0 && offset >= d.total) setQuery(q, Math.floor((d.total - 1) / LIMIT) * LIMIT);
+	});
 
 	let editOpen = $state(false);
 	let editing = $state<Person | null>(null);
@@ -90,6 +128,7 @@
 	}
 
 	const list = $derived(people.data?.items ?? []);
+	const total = $derived(people.data?.total ?? 0);
 	const sugg = $derived(suggestions.data?.items ?? []);
 </script>
 
@@ -143,10 +182,25 @@
 	</section>
 {/if}
 
+{#if q || total > 0}
+	<div class="mb-4 flex flex-wrap items-center gap-3">
+		<div class="relative w-full max-w-sm">
+			<label for="people-search" class="sr-only">Search people</label>
+			<Icon name="search" size={14} class="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-subtle" />
+			<input id="people-search" type="search" class="input pl-8" placeholder="Search by person or account name" bind:value={search} oninput={onSearch} autocomplete="off" />
+		</div>
+		<p class="num text-sm text-muted" aria-live="polite">{plural(total, 'person', 'people')}</p>
+	</div>
+{/if}
+
 {#if people.error}
 	<ErrorState error={people.error} what="people" onretry={load} />
 {:else if !people.data}
 	<div class="space-y-2" aria-hidden="true">{#each [0, 1, 2] as i (i)}<div class="skeleton h-24"></div>{/each}</div>
+{:else if list.length === 0 && q}
+	<div class="card">
+		<Empty icon="users" title="No matching people">No person or linked account has a name like “{q}”.</Empty>
+	</div>
 {:else if list.length === 0}
 	<div class="card">
 		<Empty icon="users" title="No linked people yet">
@@ -154,7 +208,7 @@
 		</Empty>
 	</div>
 {:else}
-	<ul class="space-y-3">
+	<ul class="space-y-3 {people.loading ? 'opacity-70' : ''}">
 		{#each list as p (p.id)}
 			<li class="card" aria-labelledby="person-{p.id}">
 				<header class="flex flex-wrap items-start justify-between gap-3 px-pad pt-pad">
@@ -202,6 +256,9 @@
 			</li>
 		{/each}
 	</ul>
+	{#if total > LIMIT}
+		<div class="mt-4"><Pagination {total} limit={LIMIT} {offset} onchange={(o) => setQuery(q, o)} /></div>
+	{/if}
 {/if}
 
 {#if manage}

@@ -200,10 +200,13 @@ func userOrder(sort string) (string, error) {
 	col, ok := map[string]string{"": "COALESCE(u.last_activity_at,0)", "activity": "COALESCE(u.last_activity_at,0)", "plays": "COALESCE(t.plays,0)",
 		"watched": "COALESCE(t.watched,0)", "name": "u.name COLLATE NOCASE", "first": "u.first_seen_at"}[name]
 	if !ok || (dir != "asc" && dir != "desc") {
-		return "", badRequest("sort must be activity, plays, watched, name or first_seen, optionally with _asc or _desc")
+		return "", badRequest("sort must be activity, plays, watched, name or first_seen, optionally with _asc or _desc, or match")
 	}
 	return col + " " + strings.ToUpper(dir) + ", u.name, u.id", nil
 }
+
+// likeEscaper makes text literal in a LIKE pattern with ESCAPE '\'.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	p := principal(r)
@@ -219,7 +222,7 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	if v := strings.TrimSpace(r.URL.Query().Get("q")); v != "" {
 		client, _ := strconv.ParseInt(v, 10, 64) // also a WHMCS client ID
 		where += ` AND (u.name LIKE ? ESCAPE '\' OR u.whmcs_client_id=?`
-		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
+		like := "%" + likeEscaper.Replace(v) + "%"
 		args = append(args, like, client)
 		if p.Can(auth.PermUsersManage) { // addresses are searched only for callers who may see them
 			where += ` OR u.email LIKE ? ESCAPE '\'`
@@ -259,10 +262,19 @@ func (s *Server) listUsers(w http.ResponseWriter, r *http.Request) error {
 	// a million plays that took seconds; docs/performance.md). Sorting by
 	// plays or watched time needs every total, added up in one pass over the
 	// plays_ended_user index.
-	order, err := userOrder(r.URL.Query().Get("sort"))
+	sortBy := r.URL.Query().Get("sort")
+	var closest string // orders names equal to q first, then those starting with it
+	if sortBy == "match" {
+		sortBy = ""
+		q := likeEscaper.Replace(strings.TrimSpace(r.URL.Query().Get("q")))
+		closest = `(u.name LIKE ? ESCAPE '\') + (u.name LIKE ? ESCAPE '\') DESC, `
+		args = append([]any{q, q + "%"}, args...)
+	}
+	order, err := userOrder(sortBy)
 	if err != nil {
 		return err
 	}
+	order = closest + order
 	from := `media_users u`
 	if strings.Contains(order, "t.") {
 		from += ` LEFT JOIN (SELECT media_user_id, COUNT(*) AS plays, SUM(watched_ms) AS watched FROM plays WHERE state='ended' GROUP BY media_user_id) t

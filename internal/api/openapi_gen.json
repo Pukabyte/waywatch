@@ -2930,6 +2930,20 @@
     },
     "GET /api/v1/people": {
       "handler": "listPeople",
+      "query": [
+        {
+          "name": "limit",
+          "type": "integer"
+        },
+        {
+          "name": "offset",
+          "type": "integer"
+        },
+        {
+          "name": "q",
+          "type": "string"
+        }
+      ],
       "responses": {
         "200": {
           "content_type": "application/json",
@@ -2940,6 +2954,9 @@
                   "$ref": "#/components/schemas/people.Person"
                 },
                 "type": "array"
+              },
+              "total": {
+                "type": "integer"
               }
             },
             "type": "object"

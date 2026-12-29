@@ -153,6 +153,20 @@ func TestPeopleLinkingAndScope(t *testing.T) {
 	if len(list.Items) != 1 || len(list.Items[0].Accounts) != 1 {
 		t.Fatalf("scoped list: %+v", list.Items)
 	}
+	var page struct {
+		Total int
+		Items []personOut
+	}
+	if code := scoped.do("GET", "/api/v1/people?q=alcie&limit=5", nil, &page); code != 200 || page.Total != 1 || len(page.Items) != 1 || len(page.Items[0].Accounts) != 1 {
+		t.Fatalf("scoped search: %d %+v", code, page)
+	}
+	if code := a.do("GET", "/api/v1/people?limit=1&offset=1", nil, &page); code != 200 || page.Total != 2 || len(page.Items) != 1 || page.Items[0].ID != other.ID {
+		t.Fatalf("second page: %d %+v", code, page)
+	}
+	var closest struct{ Items []struct{ Name string } }
+	if code := a.do("GET", "/api/v1/users?sort=match&q=alice", nil, &closest); code != 200 || len(closest.Items) != 2 {
+		t.Fatalf("closest users: %d %+v", code, closest)
+	}
 	scoped.do("GET", "/api/v1/users/"+itoa(u1), nil, &prof)
 	if prof.Person == nil || prof.Person.Plays != 2 || len(prof.Person.Accounts) != 1 {
 		t.Fatalf("scoped profile person: %+v", prof.Person)

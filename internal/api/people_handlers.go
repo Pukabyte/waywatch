@@ -26,7 +26,7 @@ import (
 func (s *Server) peopleRoutes() []route {
 	view, manage := P(auth.PermUsersView), P(auth.PermUsersManage)
 	return []route{
-		{"GET", "/api/v1/people", "Users", "Linked people with their accounts and combined totals (accounts in the caller's server scope only)", false, view, s.listPeople},
+		{"GET", "/api/v1/people", "Users", "Linked people with their accounts and combined totals (accounts in the caller's server scope only). With q or limit: one page (q, limit, offset), closest match first; without them everyone, by name", false, view, s.listPeople},
 		{"POST", "/api/v1/people", "Users", "Create a person and link accounts to it (unscoped accounts only)", false, manage, s.createPerson},
 		{"GET", "/api/v1/people/suggestions", "Users", "Accounts with the same name on different servers, as link suggestions to confirm (unscoped accounts only)", false, manage, s.personSuggestions},
 		{"GET", "/api/v1/people/settings", "Users", "Whether accounts with the same name on different servers are linked automatically, and whether account email addresses are read from the media servers", false, view, s.getPeopleSettings},
@@ -94,11 +94,21 @@ func (s *Server) auditLinks(r *http.Request, action string, personID int64, pers
 // ---------------------------------------------------------------- people
 
 func (s *Server) listPeople(w http.ResponseWriter, r *http.Request) error {
-	list, err := s.peopleStore().List(r.Context(), principal(r).ServerScope)
+	p, query := principal(r), r.URL.Query()
+	if !query.Has("q") && !query.Has("limit") {
+		list, err := s.peopleStore().List(r.Context(), p.ServerScope)
+		if err != nil {
+			return err
+		}
+		return ok(w, map[string]any{"total": len(list), "items": list})
+	}
+	limit := clampInt(query.Get("limit"), 50, 1, 500)
+	offset := clampInt(query.Get("offset"), 0, 0, 1_000_000)
+	list, total, err := s.peopleStore().Search(r.Context(), p.ServerScope, query.Get("q"), p.Can(auth.PermUsersManage), limit, offset)
 	if err != nil {
 		return err
 	}
-	return ok(w, map[string]any{"items": list})
+	return ok(w, map[string]any{"total": total, "items": list})
 }
 
 func (s *Server) getPerson(w http.ResponseWriter, r *http.Request) error {

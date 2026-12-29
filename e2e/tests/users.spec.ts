@@ -87,6 +87,39 @@ async function manualLinking({ page, adminApi, anonContext }: { page: Page; admi
 	await expect(card).toContainText('Combined across 2 linked accounts');
 	await expect(card).toContainText(serverB.name);
 
+	// An existing person is found while typing, also with a typo, and with the
+	// keyboard alone. Escape closes the list but not the dialog.
+	await page.goto(`/users/${aliceA.id}`);
+	await settled(page, 'alice');
+	await page.getByRole('button', { name: 'Link to person…' }).click();
+	const existing = page.getByRole('dialog', { name: 'Link alice to a person' });
+	const picker = existing.getByRole('combobox', { name: 'Existing person' });
+	await picker.pressSequentially(person.replace('Robert', 'Robrt'));
+	const option = existing.getByRole('option').filter({ hasText: person });
+	await expect(option).toHaveAttribute('aria-selected', 'true');
+	await expect(option).toContainText(`bob on ${serverA.name}`);
+	await picker.press('Escape');
+	await expect(option).toBeHidden();
+	await expect(existing).toBeVisible();
+	await existing.getByRole('button', { name: 'Link account' }).click();
+	await expect(existing.getByText('Choose a person from the list.')).toBeVisible();
+	await picker.press('ArrowDown');
+	await expect(option).toHaveAttribute('aria-selected', 'true');
+	await picker.press('Enter');
+	await expect(picker).toHaveValue(person);
+	await existing.getByRole('button', { name: 'Link account' }).click();
+	await expect(existing).toBeHidden();
+	await expect(page.getByRole('heading', { name: `Linked person: ${person}` })).toBeVisible();
+
+	// The People page finds that person by the account name, and unlinks it again.
+	await page.goto('/users/people');
+	await settled(page, 'People');
+	await page.getByLabel('Search people').fill(person);
+	await expect(page.getByText('1 person', { exact: true })).toBeVisible();
+	await card.getByRole('button', { name: `Unlink alice on ${serverA.name}` }).click();
+	await page.getByRole('dialog', { name: `Unlink alice on ${serverA.name}?` }).getByRole('button', { name: 'Unlink account' }).click();
+	await expect(card).toContainText('Combined across 2 linked accounts');
+
 	// A group, assigned on the user page, filters the users list.
 	const group = unique('Family');
 	await page.goto('/users/labels');
@@ -171,4 +204,41 @@ test('accounts with the same name on two servers become one person automatically
 	await page.goto(`/users/${onA.id}`);
 	await settled(page, 'bob');
 	await expect(page.getByText(/Linked person/).first()).toBeVisible();
+});
+
+test('users are found by name for a rule and for deleting history', async ({ page, adminApi }) => {
+	const key = unique('pick');
+	const server = await adminApi.addFakeServer(key, `Pick ${key}`);
+	await userOn(adminApi, server.id, 'bob');
+
+	// Picked names go into the rule's text list, each once.
+	await page.goto('/notifications?tab=rules');
+	await settled(page, 'Notifications');
+	await page.getByRole('button', { name: 'New rule' }).click();
+	const rule = page.getByRole('dialog', { name: 'New rule' });
+	await rule.getByRole('radio', { name: /^Playback started/ }).check();
+	const add = rule.getByRole('combobox', { name: 'Find a user to add to “Only these users”' });
+	for (let i = 0; i < 2; i++) {
+		await add.fill('bob');
+		await rule.getByRole('option', { name: /^bob/ }).first().click();
+		await expect(add).toHaveValue('');
+	}
+	await expect(rule.getByRole('textbox', { name: 'Only these users', exact: true })).toHaveValue('bob');
+	await rule.getByRole('button', { name: 'Cancel' }).click();
+
+	// A typed name that was not chosen never counts as "every user".
+	await page.goto('/history');
+	await settled(page, 'History');
+	await page.getByRole('button', { name: 'Delete…' }).click();
+	const del = page.getByRole('dialog', { name: 'Delete history' });
+	await del.getByLabel('Server').selectOption({ label: server.name });
+	const count = del.getByRole('button', { name: 'Count matching plays' });
+	await expect(count).toBeEnabled();
+	await del.getByRole('combobox', { name: 'User', exact: true }).fill('bo');
+	await expect(count).toBeDisabled();
+	await del.getByRole('option', { name: /^bob/ }).click();
+	await expect(count).toBeEnabled();
+	const counted = page.waitForRequest('**/api/v1/privacy/history/preview');
+	await count.click();
+	expect((await counted).postDataJSON().user_id).toBeGreaterThan(0);
 });

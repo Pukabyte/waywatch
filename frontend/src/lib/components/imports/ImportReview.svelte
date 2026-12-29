@@ -19,6 +19,8 @@
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
+	import SearchPicker, { type PickOption } from '../SearchPicker.svelte';
+	import { searchImportTargets } from '../../pickers.ts';
 
 	interface Props {
 		imp: Import;
@@ -37,8 +39,8 @@
 	let committing = $state(false);
 	let commitError = $state<{ message: string; hint: string } | null>(null);
 	let userFilter = $state('');
-	let targetUsers = $state<Record<number, { id: number; name: string; remote_id: string }[]>>({});
-	let searchFor = $state<Record<number, string>>({});
+	// Names of the users picked here; a saved choice is known by its candidate only.
+	const pickedNames: Record<number, string> = {};
 
 	function load() {
 		void preview.run((signal) =>
@@ -97,23 +99,13 @@
 		const t = form.servers[u.server_key];
 		return typeof t === 'number' ? t : null;
 	}
-	async function searchUsers(serverId: number) {
-		const q = searchFor[serverId] ?? '';
-		try {
-			const r = await api.get<{ items: { id: number; name: string; remote_id: string }[] }>(`/api/v1/imports/targets/${serverId}/users`, { query: { q } });
-			targetUsers[serverId] = r.items;
-		} catch (err) {
-			saveError = errorText(err);
-		}
+	function chosen(u: PreviewUser, id: number | null): PickOption | null {
+		return id ? { id, label: u.candidates.find((m) => m.media_user_id === id)?.name ?? pickedNames[id] ?? `User #${id}` } : null;
 	}
-	$effect(() => {
-		for (const t of Object.values(form.servers)) {
-			if (typeof t === 'number' && !(t in targetUsers)) {
-				targetUsers[t] = [];
-				void searchUsers(t);
-			}
-		}
-	});
+	function pickUser(u: PreviewUser, o: PickOption | null) {
+		if (o) pickedNames[o.id] = o.label;
+		setUser(u, 'map', o?.id ?? null);
+	}
 
 	async function save() {
 		if (built.problems.length) return;
@@ -303,17 +295,11 @@
 									<option value="skip">Skip this user's plays</option>
 								</select>
 								{#if c.action === 'map' && target}
-									{@const opts = [...u.candidates.map((m) => ({ id: m.media_user_id, name: m.name, remote_id: m.remote_id })), ...(targetUsers[target] ?? []).filter((x) => !u.candidates.some((m) => m.media_user_id === x.id))]}
-									<div class="mt-1.5 flex gap-1.5">
-										<label class="sr-only" for="imp-mu-{u.user_key}">Existing user</label>
-										<select id="imp-mu-{u.user_key}" class="select" value={c.mediaUserId ? String(c.mediaUserId) : ''} onchange={(e) => setUser(u, 'map', Number(e.currentTarget.value) || null)}>
-											<option value="">Choose a user…</option>
-											{#each opts as o (o.id)}<option value={String(o.id)}>{o.name}</option>{/each}
-										</select>
-									</div>
-									<div class="mt-1.5 flex gap-1.5">
-										<input class="input" type="search" placeholder="Search users of {targetName(target)}" aria-label="Search users of {targetName(target)}" value={searchFor[target] ?? ''} oninput={(e) => (searchFor[target] = e.currentTarget.value)} onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void searchUsers(target); } }} />
-										<button type="button" class="btn btn-sm" onclick={() => searchUsers(target)}><Icon name="search" size={14} /><span class="sr-only">Search</span></button>
+									<div class="mt-1.5">
+										<label class="sr-only" for="imp-mu-{u.user_key}">Existing user of {targetName(target)}</label>
+										{#key target}
+											<SearchPicker id="imp-mu-{u.user_key}" selected={chosen(u, c.mediaUserId ?? null)} search={searchImportTargets(target)} placeholder="Find a user of {targetName(target)}" onchange={(o) => pickUser(u, o)} />
+										{/key}
 									</div>
 								{/if}
 							</td>

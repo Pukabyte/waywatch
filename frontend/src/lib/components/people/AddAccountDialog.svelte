@@ -3,6 +3,7 @@
 	import { api, errorText } from '../../api.ts';
 	import { toast } from '../../toast.svelte.ts';
 	import type { PeopleUserList, Person } from '../../people.ts';
+	import { formatNumber } from '../../format.ts';
 	import Dialog from '../Dialog.svelte';
 	import Notice from '../Notice.svelte';
 	import ProviderBadge from '../ProviderBadge.svelte';
@@ -36,7 +37,7 @@
 		const c = new AbortController();
 		ctrl = c;
 		try {
-			const r = await api.get<PeopleUserList>('/api/v1/users', { query: { q: q.trim(), linked: 0, limit: 20 }, signal: c.signal });
+			const r = await api.get<PeopleUserList>('/api/v1/users', { query: { q: q.trim(), linked: 0, sort: 'match', limit: 20 }, signal: c.signal });
 			if (!c.signal.aborted) results = r;
 		} catch (err) {
 			if (!c.signal.aborted) error = errorText(err);
@@ -87,6 +88,9 @@
 					</li>
 				{/each}
 			</ul>
+			{#if results.total > results.items.length}
+				<p class="mt-2 text-xs text-muted">The {results.items.length} closest of {formatNumber(results.total)}. Keep typing to narrow them down.</p>
+			{/if}
 		{/if}
 	</div>
 	{#if error}<Notice kind="bad" class="mt-3" title={error.message} hint={error.hint} />{/if}

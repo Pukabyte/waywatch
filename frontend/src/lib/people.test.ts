@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	addName,
 	combinedCaption,
 	entryHref,
 	entryPlatforms,
@@ -9,9 +10,11 @@ import {
 	managesPeople,
 	managesServerAccounts,
 	nameError,
+	nameHint,
 	splitLabels,
 	suggestionTargets,
 	toggleLabel,
+	userNames,
 	withGroup,
 	parseClientId,
 	whmcsClients,
@@ -24,6 +27,30 @@ import type { Principal } from './types.ts';
 
 const principal = (perms: string[], scope: number[] | null = null): Principal =>
 	({ id: 1, username: 'a', role: 'r', permissions: perms, server_scope: scope, via_token: false, mfa_pending: false }) as Principal;
+
+describe('picking by name', () => {
+	it('takes the searchable part of an account name', () => {
+		expect(nameHint('kkwok-trial-3068')).toBe('kkwok');
+		expect(nameHint('42_zoë')).toBe('zoë');
+		expect(nameHint('a1-b2')).toBe('');
+	});
+	it('lists a name once with all its servers', () => {
+		const users = [
+			{ id: 1, name: 'Bob', server_name: 'Home' },
+			{ id: 2, name: 'bob', server_name: 'Cabin' },
+			{ id: 3, name: 'Ann', server_name: 'Home' }
+		];
+		expect(userNames(users)).toEqual([
+			{ id: 1, label: 'Bob', detail: 'Home, Cabin' },
+			{ id: 3, label: 'Ann', detail: 'Home' }
+		]);
+	});
+	it('adds a name to a text list once', () => {
+		expect(addName('', 'Bob')).toBe('Bob');
+		expect(addName('ann, bob\n', 'Zed')).toBe('ann, bob\nZed');
+		expect(addName('ann, bob', 'Bob')).toBe('ann, bob');
+	});
+});
 
 describe('permissions', () => {
 	it('needs users.manage and no server scope to change people', () => {

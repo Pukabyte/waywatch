@@ -59,7 +59,10 @@ Unlinking, renaming and deleting people remain explicit administrator actions.
 ### Linking accounts
 
 - On a user's page, **Link to person…** links that account to an existing
-  person or to a new one.
+  person or a new one. Type part of the person's name or of any account linked
+  to them; the closest match comes first, and a small typo is forgiven when
+  nothing matches exactly. Before you type, people with a name like the
+  account's are offered: `kkwok-trial-3068` suggests `kkwok`.
 - On **Users → People**, **New person** creates a person, and **Link account**
   adds any account that is not linked yet (search by name).
 - **Unlink** removes one account from a person. **Delete** removes the person
@@ -305,7 +308,7 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 
 | Method and path | Permission |
 | --- | --- |
-| `GET /api/v1/people` | `users.view` |
+| `GET /api/v1/people` (`q`, `limit`, `offset`; without them everyone) | `users.view` |
 | `POST /api/v1/people` (`name`, `notes`, `user_ids`) | `users.manage`, unscoped |
 | `GET /api/v1/people/suggestions` | `users.manage`, unscoped |
 | `GET /api/v1/people/directory` (`server_id`, `q`, `label_id`, `sort`, `limit`, `offset`): one entry per person plus one per unlinked account | `users.view` |
@@ -328,7 +331,7 @@ a person is deleted), `label.created`, `label.updated`, `label.deleted`,
 
 `GET /api/v1/users` also accepts `person_id`, `label_id`, `linked=0|1` and
 `sort` (`activity`, `plays`, `watched`, `name` or `first_seen`, with `_asc` or
-`_desc`), and
+`_desc`, or `match` for the closest to `q` first), and
 each user carries `person_id`, `person_name` and `labels`.
 `GET /api/v1/users/{id}` adds `person` (as the caller may see it) and
 `management` (`available`, and `reason` when it is not). Linking an account

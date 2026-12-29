@@ -670,7 +670,17 @@ const GET: [RegExp, Handler][] = [
 		(d, m) => ok(addressesOf(d, d.people.find((p) => p.id === Number(m[1]))?.user_ids ?? []))
 	],
 	[/^\/api\/v1\/history\/settings$/, () => ok({ min_watch_seconds: 30 })],
-	[/^\/api\/v1\/people$/, (d) => ok({ items: d.people.map((p) => personOf(d, p.id)) })],
+	[
+		/^\/api\/v1\/people$/,
+		(d, _m, q) => {
+			const needle = str(q.q).toLowerCase();
+			const xs = d.people
+				.map((p) => personOf(d, p.id)!)
+				.filter((p) => [p, ...p.accounts].some((x) => x.name.toLowerCase().includes(needle)));
+			const offset = num(q.offset, 0);
+			return ok({ total: xs.length, items: xs.slice(offset, offset + num(q.limit, 500)) });
+		}
+	],
 	[
 		/^\/api\/v1\/people\/directory$/,
 		(d, _m, q) => {

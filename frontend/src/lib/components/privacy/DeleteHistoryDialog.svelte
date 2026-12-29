@@ -10,6 +10,9 @@
 	import Dialog from '../Dialog.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
+	import SearchPicker, { type PickOption } from '../SearchPicker.svelte';
+	import { searchUsers } from '../../pickers.ts';
+	import { can } from '../../session.svelte.ts';
 
 	interface Props {
 		open: boolean;
@@ -25,8 +28,9 @@
 	let { open = $bindable(), serverId = null, userId = null, userName = '', from = '', to = '', ondeleted }: Props = $props();
 
 	let fServer = $state('');
-	let fUser = $state<number | null>(null);
-	let fUserName = $state('');
+	let fUser = $state<PickOption | null>(null);
+	// Typed but not chosen: counting would then cover every user.
+	let userUnresolved = $state(false);
 	let fFrom = $state('');
 	let fTo = $state('');
 	let preview = $state<HistoryCounts | null>(null);
@@ -40,8 +44,8 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			fServer = serverId ? String(serverId) : '';
-			fUser = userId ?? null;
-			fUserName = userName;
+			fUser = userId ? { id: userId, label: userName || `User #${userId}` } : null;
+			userUnresolved = false;
 			fFrom = from;
 			fTo = to;
 			reset();
@@ -65,7 +69,7 @@
 	function body() {
 		return {
 			server_id: fServer ? Number(fServer) : null,
-			user_id: fUser,
+			user_id: fUser?.id ?? null,
 			from: fromMs,
 			to: toDay !== null ? toDay + 86_400_000 : null
 		};
@@ -129,22 +133,11 @@
 				{#each directory.options as o (o.id)}<option value={String(o.id)}>{o.name}</option>{/each}
 			</select>
 		</div>
-		{#if fUser !== null}
+		{#if open && (fUser || can('users.view'))}
 			<div class="col-span-2">
-				<span class="label">User</span>
-				<span class="badge text-fg">
-					{fUserName || `User #${fUser}`}
-					<button
-						type="button"
-						class="ml-0.5 text-subtle hover:text-fg"
-						onclick={() => {
-							fUser = null;
-							reset();
-						}}
-					>
-						<Icon name="close" size={11} /><span class="sr-only">Remove user filter</span>
-					</button>
-				</span>
+				<label class="label" for="dh-user">User</label>
+				<SearchPicker id="dh-user" bind:selected={fUser} bind:unresolved={userUnresolved} search={searchUsers(fServer)} placeholder="Every user" onchange={reset} describedby="dh-user-help" />
+				<p id="dh-user-help" class="help">{userUnresolved ? 'Choose a user from the list, or clear the field for every user.' : 'Leave empty for every user.'}</p>
 			</div>
 		{/if}
 		<div>
@@ -168,7 +161,7 @@
 			<p class="col-span-2 text-xs text-subtle">Choose a server, a user or a date range.</p>
 		{/if}
 		<div class="col-span-2">
-			<button type="submit" class="btn" disabled={!hasCriteria || Boolean(rangeError) || counting}>
+			<button type="submit" class="btn" disabled={!hasCriteria || userUnresolved || Boolean(rangeError) || counting}>
 				{counting ? 'Counting…' : preview ? 'Count again' : 'Count matching plays'}
 			</button>
 		</div>

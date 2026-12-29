@@ -363,3 +363,27 @@ export interface SeenAddresses {
 	total: number;
 	items: SeenAddress[];
 }
+
+/** The part of an account name worth searching people for: "kkwok" of "kkwok-trial-3068". */
+export function nameHint(name: string): string {
+	return /\p{L}{3,}/u.exec(name)?.[0] ?? '';
+}
+
+/** Accounts as one entry per name (ignoring case), with the servers it is used on. */
+export function userNames(users: readonly Pick<MediaUser, 'id' | 'name' | 'server_name'>[]): { id: number; label: string; detail: string }[] {
+	const byName = new Map<string, { id: number; label: string; detail: string }>();
+	for (const u of users) {
+		const key = u.name.toLowerCase();
+		const seen = byName.get(key);
+		if (seen) seen.detail += `, ${u.server_name}`;
+		else byName.set(key, { id: u.id, label: u.name, detail: u.server_name });
+	}
+	return [...byName.values()];
+}
+
+/** Adds a name on its own line to a text list, unless it is in it already. */
+export function addName(list: string, name: string): string {
+	const names = list.split(/[\n,]/).map((s) => s.trim());
+	if (names.some((n) => n.toLowerCase() === name.trim().toLowerCase())) return list;
+	return [list.trimEnd(), name.trim()].filter(Boolean).join('\n');
+}

@@ -6,6 +6,8 @@
 	import { nameError, type Person } from '../../people.ts';
 	import Dialog from '../Dialog.svelte';
 	import Notice from '../Notice.svelte';
+	import SearchPicker, { type PickOption } from '../SearchPicker.svelte';
+	import { searchPeople } from '../../pickers.ts';
 
 	interface Props {
 		open: boolean;
@@ -16,9 +18,9 @@
 	}
 	let { open = $bindable(), userId, userName, serverName, onlinked }: Props = $props();
 
-	let people = $state<Person[] | null>(null);
+	let anyone = $state(false);
 	let mode = $state<'new' | 'existing'>('new');
-	let personId = $state('');
+	let person = $state<PickOption | null>(null);
 	let name = $state('');
 	let busy = $state(false);
 	let touched = $state(false);
@@ -28,7 +30,7 @@
 	$effect(() => {
 		if (open && !wasOpen) {
 			name = userName;
-			personId = '';
+			person = null;
 			touched = false;
 			error = null;
 			void load();
@@ -38,15 +40,15 @@
 
 	async function load() {
 		try {
-			people = (await api.get<{ items: Person[] }>('/api/v1/people')).items;
-			mode = people.length ? 'existing' : 'new';
+			anyone = (await api.get<{ total: number }>('/api/v1/people', { query: { limit: 1 } })).total > 0;
+			mode = anyone ? 'existing' : 'new';
 		} catch (err) {
 			error = errorText(err);
 		}
 	}
 
 	const nameErr = $derived(mode === 'new' ? nameError(name) : '');
-	const ready = $derived(mode === 'new' ? !nameErr : personId !== '');
+	const ready = $derived(mode === 'new' ? !nameErr : person !== null);
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault();
@@ -58,7 +60,7 @@
 			const p =
 				mode === 'new'
 					? await api.post<Person>('/api/v1/people', { name: name.trim(), user_ids: [userId] })
-					: await api.post<Person>(`/api/v1/people/${personId}/accounts`, { user_id: userId });
+					: await api.post<Person>(`/api/v1/people/${person?.id}/accounts`, { user_id: userId });
 			toast(`Linked ${userName} on ${serverName} to ${p.name}.`);
 			open = false;
 			onlinked?.(p);
@@ -75,7 +77,7 @@
 		<fieldset class="space-y-1">
 			<legend class="label">Person</legend>
 			<label class="flex items-center gap-2 text-sm">
-				<input type="radio" name="lp-mode" value="existing" bind:group={mode} disabled={!people?.length} /> An existing person
+				<input type="radio" name="lp-mode" value="existing" bind:group={mode} disabled={!anyone} /> An existing person
 			</label>
 			<label class="flex items-center gap-2 text-sm">
 				<input type="radio" name="lp-mode" value="new" bind:group={mode} /> A new person
@@ -84,12 +86,10 @@
 		{#if mode === 'existing'}
 			<div>
 				<label class="label" for="lp-person">Existing person</label>
-				<select id="lp-person" class="select" bind:value={personId} aria-invalid={touched && !personId ? 'true' : undefined}>
-					<option value="">Choose…</option>
-					{#each people ?? [] as p (p.id)}
-						<option value={String(p.id)}>{p.name} ({p.accounts.length} {p.accounts.length === 1 ? 'account' : 'accounts'})</option>
-					{/each}
-				</select>
+				{#if open}
+					<SearchPicker id="lp-person" bind:selected={person} search={searchPeople(userName)} placeholder="Type a name or an account" invalid={touched && !person} describedby="lp-person-err" />
+				{/if}
+				{#if touched && !person}<p id="lp-person-err" class="mt-1 text-xs text-bad">Choose a person from the list.</p>{/if}
 			</div>
 		{:else}
 			<div>

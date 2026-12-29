@@ -29,6 +29,7 @@
 	import Dialog from '../Dialog.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
+	import AddUserField from '../people/AddUserField.svelte';
 	import TestResults from './TestResults.svelte';
 
 	interface Props {
@@ -217,6 +218,9 @@
 			aria-invalid={errKey && errors[errKey] ? 'true' : undefined}
 			aria-describedby="{uid}-{id}-help"
 		></textarea>
+		{#if id === 'users' || id === 'xusers'}
+			<AddUserField id="{uid}-{id}-add" list={label} {value} onadd={set} />
+		{/if}
 		<p id="{uid}-{id}-help" class="help">{help}</p>
 		{#if errKey}{@render err(errKey)}{/if}
 	</div>
@@ -464,7 +468,7 @@
 					{/if}
 
 					{#if filters.has('users')}
-						{@render listField('users', 'Only these users', form.users, (v) => (form.users = v), 'Media server user names or ids, one per line or comma-separated. Blank means everyone.')}
+						{@render listField('users', 'Only these users', form.users, (v) => (form.users = v), 'Media server user names, one per line or comma-separated. Blank means everyone.')}
 					{/if}
 					{#if filters.has('clients')}
 						{@render listField('clients', 'Only these client apps', form.clients, (v) => (form.clients = v), 'Client application names (case-insensitive). Blank means any client.')}
@@ -532,7 +536,7 @@
 						<legend class="px-1 text-xs font-medium text-muted">Exceptions</legend>
 						<p class="text-xs text-subtle">Sessions matching any exception are ignored entirely.</p>
 						{#if exceptions.has('users')}
-							{@render listField('xusers', 'Never these users', form.exUsers, (v) => (form.exUsers = v), 'User names or ids.')}
+							{@render listField('xusers', 'Never these users', form.exUsers, (v) => (form.exUsers = v), 'Media server user names, one per line or comma-separated.')}
 						{/if}
 						{#if exceptions.has('devices')}
 							{@render listField('xdevices', 'Never these devices', form.exDevices, (v) => (form.exDevices = v), 'Device names or ids.')}
