@@ -37,7 +37,7 @@ func init() {
 		},
 		Filters: sessionFilters, Exceptions: allExceptions, Actions: []ActionKind{ActNotify, ActMessage, ActStop},
 		Hold: true, Replay: ReplayPlays, DefaultCooldownSeconds: 600,
-		ReplayNote: "Replayed from recorded plays. Plays shorter than the minimum recorded length are not in history and are not counted.",
+		ReplayNote: "Replayed from recorded plays. Plays shorter than the minimum watch time count here too.",
 		Note:       "Stop acts on the newest sessions beyond the limit; the oldest sessions keep playing.",
 		Evaluate:   evalConcurrentStreams,
 	})

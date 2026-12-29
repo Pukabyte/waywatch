@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/shortplays"
 )
 
 // completedPct matches the live tracker's watched threshold (docs/metrics.md).
@@ -91,6 +92,7 @@ type commitState struct {
 	insert   *sql.Stmt
 	exists   *sql.Stmt
 	probable *sql.Stmt
+	short    *sql.Stmt
 }
 
 func (s *Service) commit(ctx context.Context, j *job, imp *Import) {
@@ -211,13 +213,16 @@ func (cs *commitState) prepare(ctx context.Context, tx *sql.Tx) error {
 	if cs.exists, err = tx.PrepareContext(ctx, `SELECT EXISTS(SELECT 1 FROM plays WHERE server_id=? AND import_key=?)`); err != nil {
 		return err
 	}
+	if cs.short, err = tx.PrepareContext(ctx, shortplays.MarkSQL); err != nil {
+		return err
+	}
 	// Same predicate as the preview, over a one-row "r".
 	cs.probable, err = tx.PrepareContext(ctx, `SELECT `+probableDupSQL+` FROM (SELECT ?4 AS started_at, ?5 AS item_id, ?6 AS title, ?7 AS user_key, ?8 AS user_name, ?9 AS user_id, ?10 AS source) r`)
 	return err
 }
 
 func (cs *commitState) close() {
-	for _, st := range []*sql.Stmt{cs.insert, cs.exists, cs.probable} {
+	for _, st := range []*sql.Stmt{cs.insert, cs.exists, cs.probable, cs.short} {
 		if st != nil {
 			st.Close()
 		}
@@ -287,6 +292,13 @@ func (cs *commitState) one(ctx context.Context, tx *sql.Tx, serverKey, uKey, key
 	if n, _ := res.RowsAffected(); n == 0 {
 		cs.res.ExistingDuplicates++
 		return nil
+	}
+	playID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	if _, err := cs.short.ExecContext(ctx, playID); err != nil {
+		return err
 	}
 	cs.res.Imported++
 	if mediaUserID != nil {

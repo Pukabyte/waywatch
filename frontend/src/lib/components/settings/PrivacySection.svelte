@@ -4,6 +4,7 @@
 	import DeleteHistoryDialog from '../privacy/DeleteHistoryDialog.svelte';
 	import GeoCard from '../privacy/GeoCard.svelte';
 	import IpSettingsCard from '../privacy/IpSettingsCard.svelte';
+	import MinWatchCard from '../privacy/MinWatchCard.svelte';
 	import RetentionCard from '../privacy/RetentionCard.svelte';
 	import StorageCard from '../privacy/StorageCard.svelte';
 	import Section from './Section.svelte';
@@ -14,6 +15,7 @@
 
 <div class="space-y-gutter">
 	<StorageCard bind:this={storage} />
+	<MinWatchCard />
 	<IpSettingsCard />
 	<GeoCard />
 	<RetentionCard onrun={() => storage?.load()} />

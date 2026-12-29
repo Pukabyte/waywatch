@@ -19,7 +19,17 @@ func init() {
 		Unit:        "plays",
 		Table:       "plays",
 		Column:      "started_at",
-		Where:       "state = 'ended'",
+		Where:       "state IN ('ended','short')",
+	})
+	Register(Policy{
+		Key:         "short_plays",
+		Label:       "Short play attempts",
+		Description: "Plays that were watched for less than the minimum and are not counted. Can be removed earlier than the playback history; the rule for unusually many plays needs those of its window.",
+		Group:       "History",
+		Unit:        "attempts",
+		Table:       "plays",
+		Column:      "started_at",
+		Where:       "state = 'short'",
 	})
 	Register(Policy{
 		Key:         "play_events",
@@ -113,7 +123,7 @@ func init() {
 func countIPs(ctx context.Context, db *sql.DB, cutoff int64) (int64, error) {
 	var n int64
 	err := db.QueryRowContext(ctx, `SELECT
-		(SELECT COUNT(*) FROM plays WHERE ip_address <> '' AND started_at < ? AND state = 'ended') +
+		(SELECT COUNT(*) FROM plays WHERE ip_address <> '' AND started_at < ? AND state IN ('ended','short')) +
 		(SELECT COUNT(*) FROM audit_log WHERE ip <> '' AND ts < ?) +
 		(SELECT COUNT(*) FROM auth_sessions WHERE ip <> '' AND created_at < ?)`, cutoff, cutoff, cutoff).Scan(&n)
 	return n, err
@@ -123,7 +133,7 @@ func countIPs(ctx context.Context, db *sql.DB, cutoff int64) (int64, error) {
 // sign-in sessions, within one batch limit.
 func clearIPs(ctx context.Context, db *sql.DB, cutoff int64, limit int) (int64, error) {
 	stmts := []string{
-		`UPDATE plays SET ip_address = '' WHERE id IN (SELECT id FROM plays WHERE ip_address <> '' AND started_at < ? AND state = 'ended' LIMIT ?)`,
+		`UPDATE plays SET ip_address = '' WHERE id IN (SELECT id FROM plays WHERE ip_address <> '' AND started_at < ? AND state IN ('ended','short') LIMIT ?)`,
 		`UPDATE audit_log SET ip = '' WHERE id IN (SELECT id FROM audit_log WHERE ip <> '' AND ts < ? LIMIT ?)`,
 		`UPDATE auth_sessions SET ip = '' WHERE id IN (SELECT id FROM auth_sessions WHERE ip <> '' AND created_at < ? LIMIT ?)`,
 	}

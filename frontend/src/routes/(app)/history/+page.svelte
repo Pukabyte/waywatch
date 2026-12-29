@@ -36,7 +36,7 @@
 	import DeleteHistoryDialog from '#lib/components/privacy/DeleteHistoryDialog.svelte';
 
 	const LIMIT = 50;
-	const FILTER_KEYS = ['provider', 'user_id', 'user_name', 'person_id', 'person_name', 'label_id', 'label_name', 'type', 'method', 'outcome', 'from', 'to', 'q', 'sort'] as const;
+	const FILTER_KEYS = ['provider', 'user_id', 'user_name', 'person_id', 'person_name', 'label_id', 'label_name', 'type', 'method', 'outcome', 'from', 'to', 'q', 'sort', 'short'] as const;
 
 	const sp = $derived(page.url.searchParams);
 	const f = $derived({
@@ -54,6 +54,7 @@
 		to: sp.get('to') ?? '',
 		q: sp.get('q') ?? '',
 		sort: sp.get('sort') ?? '',
+		short: sp.get('short') === '1' ? '1' : '',
 		offset: Math.max(0, Number(sp.get('offset')) || 0),
 		play: Number(sp.get('play')) || null
 	});
@@ -94,7 +95,8 @@
 			from,
 			to: toDay !== null ? toDay + 86_400_000 : null,
 			q: f.q,
-			sort: f.sort
+			sort: f.sort,
+			short: f.short
 		};
 	}
 
@@ -104,7 +106,7 @@
 		void list.get('/api/v1/history', query);
 	}
 	$effect(() => {
-		void [f.provider, f.user_id, f.person_id, f.label_id, f.type, f.method, f.outcome, f.from, f.to, f.q, f.sort, f.offset, scope.serverId];
+		void [f.provider, f.user_id, f.person_id, f.label_id, f.type, f.method, f.outcome, f.from, f.to, f.q, f.sort, f.short, f.offset, scope.serverId];
 		load();
 	});
 
@@ -173,7 +175,7 @@
 	{/snippet}
 </PageHeader>
 
-<form class="card card-pad mb-gutter grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-8" role="search" aria-label="History filters" onsubmit={(e) => e.preventDefault()}>
+<form class="card card-pad mb-gutter grid grid-cols-2 gap-3 lg:grid-cols-4 2xl:grid-cols-9" role="search" aria-label="History filters" onsubmit={(e) => e.preventDefault()}>
 	<div class="col-span-2">
 		<label class="label" for="h-q">Search</label>
 		<div class="relative">
@@ -217,6 +219,13 @@
 		</select>
 	</div>
 	<div>
+		<label class="label" for="h-short">Show</label>
+		<select id="h-short" class="select" value={f.short} onchange={(e) => update({ short: e.currentTarget.value })}>
+			<option value="">Plays</option>
+			<option value="1">Short attempts</option>
+		</select>
+	</div>
+	<div>
 		<label class="label" for="h-from">From</label>
 		<input id="h-from" class="input" type="date" value={f.from} onchange={(e) => update({ from: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} />
 	</div>
@@ -225,7 +234,7 @@
 		<input id="h-to" class="input" type="date" value={f.to} onchange={(e) => update({ to: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} aria-describedby={dateError ? 'h-date-err' : undefined} />
 	</div>
 	{#if dateError || f.user_id || f.person_id || f.label_id || activeFilters}
-		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-4 2xl:col-span-8">
+		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-4 2xl:col-span-9">
 			{#if dateError}<p id="h-date-err" class="text-xs text-bad">{dateError}</p>{/if}
 			{#if f.user_id}
 				<span class="badge text-fg">
@@ -260,6 +269,12 @@
 
 <section class="card" aria-labelledby="h-results">
 	<h2 id="h-results" class="sr-only">Results</h2>
+	{#if f.short}
+		<p class="border-b border-line px-pad py-3 text-sm text-muted">
+			These were watched for less than the minimum and are not counted as plays.
+			{#if can('settings.manage')}<a class="link" href={resolve('settings') + '?tab=privacy'}>Change the minimum</a>{/if}
+		</p>
+	{/if}
 	{#if list.error}
 		<div class="p-pad"><ErrorState error={list.error} what="history" onretry={load} /></div>
 	{:else if !list.data}

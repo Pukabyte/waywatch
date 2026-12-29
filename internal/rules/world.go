@@ -94,6 +94,9 @@ type World struct {
 	Probes map[int64]*ProbeState
 	// CDN holds the newest endpoint comparison of each endpoint group.
 	CDN map[int64]*diagnostics.ComparisonEvent
+	// Attempts counts the plays started within each window (in minutes) an
+	// enabled CondManyPlays rule uses.
+	Attempts map[int][]Attempts
 }
 
 func (w *World) person(serverID int64, userID string) (Person, bool) {

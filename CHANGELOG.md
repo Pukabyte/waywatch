@@ -5,6 +5,18 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.30] - 2026-12-29
+
+### Added
+
+- Rule *Unusually many plays*, with presets for more than 200 videos in a day and more than 60 in an hour by one account, to find scripts that index or download the library. Attempts watched for 0 seconds count. See `docs/rules.md`.
+- Short attempts can be listed in History (**Show: Short attempts**), and a user's page shows how many there were.
+
+### Changed
+
+- A play now has to be watched for at least 30 seconds to count, also when it was imported or its session stayed open longer. Change the minimum under **Settings → Privacy & data retention → What counts as a play**. This also applies to plays already recorded, so totals can drop after the update. Nothing is deleted: the rest is kept as short attempts. See `docs/metrics.md`.
+- Live plays under 30 seconds are kept as short attempts instead of being deleted. They can have their own retention period.
+
 ## [0.1.0-beta.29] - 2026-12-28
 
 ### Added

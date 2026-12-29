@@ -56,6 +56,12 @@ test.describe('history', () => {
 		await expect(page).toHaveURL(/\/history$/);
 		await expect(search).toHaveValue('');
 		await expect(rows).toHaveCount(2);
+
+		// Short attempts are listed apart from plays.
+		await page.getByLabel('Show', { exact: true }).selectOption({ label: 'Short attempts' });
+		await expect(page).toHaveURL(/[?&]short=1/);
+		await expect(page.getByText('are not counted as plays')).toBeVisible();
+		await expect(rows).toHaveCount(0);
 	});
 
 	test('export downloads the filtered list as CSV and JSON', async ({ page }) => {

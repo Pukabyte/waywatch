@@ -73,8 +73,29 @@ unknown, for example live TV).
 | `unknown` | media duration unknown |
 | `abandoned` | below threshold, fully observed |
 
-Plays shorter than 30 seconds that did not complete are discarded as noise
-(Tautulli uses 120 seconds).
+## Short attempts
+
+A finished play that was watched for less than the **minimum watch time** and
+did not complete is a *short attempt*. The minimum is 30 seconds by default
+(Tautulli ignores plays under 120 seconds) and is set under **Settings →
+Privacy & data retention → What counts as a play**; 0 counts everything.
+
+Short attempts are stored, but are not plays: statistics, reports, top lists,
+user totals and history leave them out. They stay visible in **History →
+Show: Short attempts**, on the user's page as a number, and in the user's IP
+addresses, and the [*Unusually many plays*](rules.md#unusually-many-plays)
+rule counts them.
+
+- Watched time decides, not how long the session was open. Without a known
+  duration (live TV) the position may not move, so the time the play lasted,
+  without pauses, counts instead.
+- The same minimum applies to imported plays. An imported play with neither a
+  watched time nor a stop time counts, because it cannot be judged.
+- Changing the minimum sorts all stored plays again in the background, so it
+  can be undone. Versions before this one deleted live plays under 30 seconds;
+  those cannot come back.
+- They take space like plays. **Data retention → Short play attempts** removes
+  them earlier than the rest of the history.
 
 ## Suspected stalls
 

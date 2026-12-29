@@ -1445,6 +1445,10 @@
           "type": "string"
         },
         {
+          "name": "short",
+          "type": "string"
+        },
+        {
           "name": "include_active",
           "type": "string"
         },
@@ -1535,6 +1539,10 @@
           "type": "string"
         },
         {
+          "name": "short",
+          "type": "string"
+        },
+        {
           "name": "include_active",
           "type": "string"
         },
@@ -1549,6 +1557,22 @@
           "alternatives": [
             "text/csv; charset=utf-8"
           ]
+        }
+      }
+    },
+    "GET /api/v1/history/settings": {
+      "handler": "getHistorySettings",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "min_watch_seconds": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
         }
       }
     },
@@ -4317,6 +4341,9 @@
                   "plays": {
                     "type": "integer"
                   },
+                  "short_plays": {
+                    "type": "integer"
+                  },
                   "transcode_pct": {
                     "type": [
                       "number",
@@ -6572,6 +6599,36 @@
               },
               "ok": {
                 "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/history/settings": {
+      "handler": "updateHistorySettings",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "min_watch_seconds": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "min_watch_seconds": {
+                "type": "integer"
               }
             },
             "type": "object"
@@ -16504,6 +16561,7 @@
             "host_memory",
             "host_swap",
             "host_temperature",
+            "many_plays",
             "network_errors",
             "network_throughput",
             "new_device",
@@ -16690,6 +16748,7 @@
             "host_memory",
             "host_swap",
             "host_temperature",
+            "many_plays",
             "network_errors",
             "network_throughput",
             "new_device",
@@ -16817,6 +16876,7 @@
             "host_memory",
             "host_swap",
             "host_temperature",
+            "many_plays",
             "network_errors",
             "network_throughput",
             "new_device",
@@ -16906,6 +16966,7 @@
             "host_memory",
             "host_swap",
             "host_temperature",
+            "many_plays",
             "network_errors",
             "network_throughput",
             "new_device",

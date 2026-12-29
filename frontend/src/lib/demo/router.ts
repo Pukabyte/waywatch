@@ -51,6 +51,7 @@ const num = (v: unknown, d: number): number => {
 const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
 function filterHistory(d: DemoData, q: Query): HistoryRow[] {
+	if (str(q.short)) return []; // the sample data has no short attempts
 	const server = num(q.server_id, 0);
 	const user = num(q.user_id, 0);
 	const person = num(q.person_id, 0);
@@ -267,7 +268,8 @@ function userDetail(d: DemoData, u: MediaUser) {
 			watched_ms: rows.reduce((n, r) => n + r.watched_ms, 0),
 			transcode_pct: rows.length ? Math.round((transcoded / rows.length) * 1000) / 10 : null,
 			est_bytes: bytes,
-			completed
+			completed,
+			short_plays: 0
 		},
 		devices: [...devices.values()].sort((a, b) => b.plays - a.plays),
 		clients: [...clients].map(([label, plays]) => ({ label, plays })).sort((a, b) => b.plays - a.plays),
@@ -622,6 +624,7 @@ const GET: [RegExp, Handler][] = [
 		/^\/api\/v1\/people\/(\d+)\/addresses$/,
 		(d, m) => ok(addressesOf(d, d.people.find((p) => p.id === Number(m[1]))?.user_ids ?? []))
 	],
+	[/^\/api\/v1\/history\/settings$/, () => ok({ min_watch_seconds: 30 })],
 	[/^\/api\/v1\/people$/, (d) => ok({ items: d.people.map((p) => personOf(d, p.id)) })],
 	[
 		/^\/api\/v1\/people\/directory$/,

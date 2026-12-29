@@ -40,6 +40,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
+	"github.com/TaakoOfficial/waywatch/internal/shortplays"
 	"github.com/TaakoOfficial/waywatch/internal/web"
 )
 
@@ -115,6 +116,7 @@ func run() error {
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
 	an := analytics.New(db)
 	rollupWorker := rollups.NewWorker(db, log, 0) // keeps the statistics rollups up to date
+	shortPlays := shortplays.New(db, log)
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
 	librarySvc := library.New(db, srvStore, tracker, hub, log, library.Options{Interval: libraryInterval(cfg), IncrementalInterval: cfg.LibraryIncrementalInterval,
 		RemovalInterval: cfg.LibraryRemovalInterval})
@@ -141,7 +143,7 @@ func run() error {
 	}
 	handler := api.New(api.Deps{Config: cfg, DB: db, Auth: authSvc, Analytics: an, Reports: reporter, Backups: backups, Servers: srvStore, Tracker: tracker, Hub: hub, Notify: notifier, Rules: ruleEngine, Log: log,
 		Privacy: privacySvc, Retention: retentionMgr, Version: version, UI: ui, StartedAt: started, Integrations: intManager, Metrics: collector,
-		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer, Infra: infraSvc, Library: librarySvc})
+		Incidents: incidentSvc, Diagnostics: diagSvc, Imports: importer, Infra: infraSvc, Library: librarySvc, ShortPlays: shortPlays})
 
 	workCtx, cancelWork := context.WithCancel(context.Background())
 	// stopWork cancels every background worker and waits for them, producers
@@ -158,6 +160,7 @@ func run() error {
 		incidentSvc.Wait()
 		importer.Wait()
 		infraSvc.Wait()
+		shortPlays.Wait()
 		rollupWorker.Wait()
 		notifier.Wait()
 	}
@@ -171,6 +174,7 @@ func run() error {
 		intManager.Start,
 		importer.Start,
 		func(ctx context.Context) error { infraSvc.Start(ctx); return nil },
+		shortPlays.Start,
 		rollupWorker.Start,
 	} {
 		if err := start(workCtx); err != nil {

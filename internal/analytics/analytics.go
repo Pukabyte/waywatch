@@ -718,10 +718,10 @@ func (s *Service) Concurrency(ctx context.Context, f Filter, bucket string) ([]C
 	}
 	// Plays overlapping the range, including ones still active. The search
 	// runs on the plays_end_cover index (when each play ended, with its
-	// start and server, so the table is not read); the unary + keeps
+	// start, server and state, so the table is not read); the unary + keeps
 	// SQLite from choosing the started_at or server indexes instead, whose
 	// "started before the end of the range" side covers the whole history.
-	w := []string{"+p.started_at<?"}
+	w := []string{"+p.started_at<?", "p.state<>'short'"}
 	args := []any{f.To.UnixMilli()}
 	if f.ServerID > 0 {
 		w = append(w, "+p.server_id=?")

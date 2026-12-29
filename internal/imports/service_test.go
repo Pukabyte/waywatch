@@ -610,6 +610,38 @@ func TestServerPull(t *testing.T) {
 	}
 }
 
+// A title that was opened but not watched is imported as a short attempt.
+func TestImportMarksShortPlays(t *testing.T) {
+	e := newTestEnv(t)
+	start := time.Date(2026, 3, 1, 20, 0, 0, 0, time.UTC)
+	play := func(id string, watched time.Duration) providers.HistoricalPlay {
+		return providers.HistoricalPlay{Key: "silo:" + id, SourceID: id, Source: "silo", UserName: "carol", StartedAt: start, StoppedAt: start.Add(time.Hour),
+			WatchedMS: watched.Milliseconds(), Item: providers.MediaItem{ID: id, DurationMS: (2 * time.Hour).Milliseconds(), Title: id, Type: providers.ItemMovie}}
+	}
+	pullFake.mu.Lock()
+	pullFake.support, pullFake.block = providers.SupportNative, nil
+	pullFake.plays = []providers.HistoricalPlay{play("opened", 0), play("watched", 50*time.Minute)}
+	pullFake.mu.Unlock()
+	imp, err := e.svc.CreatePull(e.ctx, 2, Options{}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.wait(imp.ID, StatusReady)
+	m := Mapping{Servers: []ServerDecision{{ServerKey: "server:2", TargetServerID: ptr(2)}}, DefaultUserAction: ActionUnlinked}
+	if err := e.svc.SetMapping(e.ctx, imp.ID, m, allowAll); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Commit(e.ctx, imp.ID, allowAll); err != nil {
+		t.Fatal(err)
+	}
+	e.wait(imp.ID, StatusCommitted)
+	for title, state := range map[string]string{"opened": "short", "watched": "ended"} {
+		if n := e.count(`SELECT COUNT(*) FROM plays WHERE title=? AND state=?`, title, state); n != 1 {
+			t.Errorf("%s: %d plays with state %s, want 1", title, n, state)
+		}
+	}
+}
+
 func TestCancelledCommitRemovesPlays(t *testing.T) {
 	e := newTestEnv(t)
 	// Enough rows for several batches.

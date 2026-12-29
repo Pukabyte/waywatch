@@ -651,7 +651,7 @@ const maxOverviewPlays = 20000
 
 // Overview analyses every play that started in the window.
 func (s *Service) Overview(ctx context.Context, f OverviewFilter) (*Overview, error) {
-	where := []string{"p.started_at>=?", "p.started_at<?"}
+	where := []string{"p.started_at>=?", "p.started_at<?", "p.state<>'short'"}
 	args := []any{f.From, f.To}
 	if f.ServerID > 0 {
 		where, args = append(where, "p.server_id=?"), append(args, f.ServerID)

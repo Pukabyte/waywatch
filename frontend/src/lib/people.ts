@@ -110,6 +110,8 @@ export interface PeopleUserProfile {
 		transcode_pct: number | null;
 		est_bytes: number | null;
 		completed: number;
+		/** Attempts too short to count as a play. */
+		short_plays: number;
 	};
 	devices: { name: string; client: string; plays: number }[];
 	clients: { label: string; plays: number }[];

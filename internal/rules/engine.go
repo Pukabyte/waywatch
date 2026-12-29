@@ -111,6 +111,8 @@ type Engine struct {
 	hosts      map[int64]*HostState
 	probes     map[int64]*ProbeState
 	infraAt    time.Time
+	attempts   map[int][]Attempts // see World.Attempts
+	attemptsAt time.Time
 
 	infra InfraSource // set by UseInfra before Start
 
@@ -482,7 +484,7 @@ func (e *Engine) world(now time.Time) *World {
 		snaps = append(snaps, e.snaps[id])
 	}
 	w := liveWorld(now, snaps, e.srv, tc, e.persons)
-	w.Hosts, w.Probes, w.CDN = e.hosts, e.probes, e.cdn
+	w.Hosts, w.Probes, w.CDN, w.Attempts = e.hosts, e.probes, e.cdn, e.attempts
 	return w
 }
 
@@ -497,6 +499,7 @@ func (e *Engine) evaluate(ctx context.Context, now time.Time) {
 	e.refreshDevices(ctx, now, rules)
 	e.refreshInfra(ctx, now)
 	e.refreshCDN(ctx, now)
+	e.refreshAttempts(ctx, now, rules)
 	w := e.world(now)
 	w.applyDeviceFirstSeen(e.devSeen)
 	w.Recent = e.recentList(now, usesRecent(rules))

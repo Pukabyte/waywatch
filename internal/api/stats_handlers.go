@@ -310,11 +310,15 @@ func (s *Server) getUser(w http.ResponseWriter, r *http.Request) error {
 		TranscodePct *float64 `json:"transcode_pct"`
 		EstBytes     int64    `json:"est_bytes"`
 		Completed    int64    `json:"completed"`
+		ShortPlays   int64    `json:"short_plays"` // attempts too short to count as a play
 	}
 	var transcodes int64
 	if err := s.DB.R.QueryRowContext(ctx, `SELECT COUNT(*), COALESCE(SUM(watched_ms),0), COALESCE(SUM(play_method='transcode'),0),
 		COALESCE(SUM(est_bytes),0), COALESCE(SUM(outcome='completed'),0) FROM plays WHERE media_user_id=? AND state='ended'`, id).
 		Scan(&st.Plays, &st.WatchedMS, &transcodes, &st.EstBytes, &st.Completed); err != nil {
+		return err
+	}
+	if err := s.DB.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM plays WHERE media_user_id=? AND state='short'`, id).Scan(&st.ShortPlays); err != nil {
 		return err
 	}
 	if st.Plays > 0 {

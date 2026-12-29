@@ -108,10 +108,25 @@ func (e *Engine) TestNow(ctx context.Context, r *Rule, caller *auth.Principal) (
 			return nil, err
 		}
 	}
+	if r.Condition == CondManyPlays {
+		window := r.Params.Int("window_minutes")
+		list, err := loadAttempts(ctx, e.db, now.Add(-minutesParam(r, "window_minutes")))
+		if err != nil {
+			return nil, err
+		}
+		w.Attempts = map[int][]Attempts{window: list}
+	}
 	res := &TestResult{Mode: ModeNow, To: now.UTC(), Matches: []TestMatch{}, Scanned: len(w.Sessions), Notes: []string{
 		"Evaluated against the sessions playing right now. Hold time and cooldown are not applied in a test.",
 		"Nothing was sent or changed. Actions show what the rule would do with the current settings.",
 	}}
+	if r.Condition == CondManyPlays {
+		res.Scanned = 0
+		for _, a := range w.Attempts[r.Params.Int("window_minutes")] {
+			res.Scanned += a.Count
+		}
+		res.Notes[0] = "Evaluated against the plays started within the window. The cooldown is not applied in a test."
+	}
 	if isInfraCondition(r.Condition) {
 		if err := e.testInfraWorld(ctx, r, w, res); err != nil {
 			return nil, err

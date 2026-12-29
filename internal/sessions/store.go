@@ -10,16 +10,13 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/database"
 	"github.com/TaakoOfficial/waywatch/internal/events"
 	"github.com/TaakoOfficial/waywatch/internal/providers"
+	"github.com/TaakoOfficial/waywatch/internal/shortplays"
 )
 
 // Store persists Machine changes. Each observation's changes are written in a
 // single transaction so a crash never leaves half-applied history.
 type Store struct {
 	db *database.DB
-	// MinWatched: ended plays with less watched time than this (and not
-	// completed) are discarded as noise, like Tautulli's ignore interval.
-	// Zero keeps everything.
-	MinWatched time.Duration
 	// hub receives user.new and device.new events; set by NewTracker.
 	hub *events.Hub
 	// AfterUserSync, when set, runs after each successful account sync of a
@@ -85,7 +82,7 @@ func hasBaseline(ctx context.Context, q interface {
 }
 
 // NewStore creates a store.
-func NewStore(db *database.DB) *Store { return &Store{db: db, MinWatched: 30 * time.Second} }
+func NewStore(db *database.DB) *Store { return &Store{db: db} }
 
 func ms(t time.Time) any {
 	if t.IsZero() {
@@ -164,14 +161,13 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 					ch.Live.DBID = id
 					p.DBID = id
 				}
-				if ch.Kind == ChangeEnded && s.discard(p) {
-					if err := q.exec(`DELETE FROM plays WHERE id=?`, p.DBID); err != nil {
-						return err
-					}
-					continue
-				}
 				if err := updatePlay(q, p, userID, deviceID); err != nil {
 					return err
+				}
+				if ch.Kind == ChangeEnded {
+					if err := q.exec(shortplays.MarkSQL, p.DBID); err != nil {
+						return err
+					}
 				}
 			}
 			for _, e := range ch.Events {
@@ -202,13 +198,6 @@ func (s *Store) Apply(ctx context.Context, serverID int64, changes []Change) err
 	}
 	s.publish(serverID, found)
 	return nil
-}
-
-func (s *Store) discard(p *Play) bool {
-	if s.MinWatched <= 0 || p.Outcome == OutcomeCompleted {
-		return false
-	}
-	return p.WatchedMS < s.MinWatched.Milliseconds() && p.StoppedAt.Sub(p.StartedAt) < s.MinWatched
 }
 
 // txStmts prepares each statement once per write transaction. A poll runs
@@ -410,7 +399,7 @@ func (s *Store) LoadActive(ctx context.Context, serverID int64) ([]*Play, error)
 		p.started_at, p.last_seen_at, p.start_position_ms, p.last_position_ms, p.max_position_ms, p.watched_ms, p.paused_ms,
 		p.pause_count, p.seek_count, p.state, p.play_method
 		FROM plays p LEFT JOIN media_users u ON u.id=p.media_user_id LEFT JOIN devices d ON d.id=p.device_id
-		WHERE p.server_id=? AND p.state<>'ended'`, serverID)
+		WHERE p.server_id=? AND p.state<>'ended' AND p.state<>'short'`, serverID)
 	if err != nil {
 		return nil, err
 	}

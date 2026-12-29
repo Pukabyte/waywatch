@@ -182,6 +182,7 @@ page with its group.
 | Policy | Default | Limits | What happens |
 | --- | --- | --- | --- |
 | Playback history | Forever | ≥ 1 day | Finished plays older than the period are deleted with their timelines. Statistics no longer count them. Plays in progress are never touched |
+| Short play attempts | Forever | ≥ 1 day | Attempts [too short to count as a play](metrics.md#short-attempts) are deleted. The playback history period also applies to them |
 | Playback event timelines | Forever | ≥ 1 day | Timeline events are deleted; the plays and their totals stay |
 | IP addresses | Forever | ≥ 1 day | Addresses on finished plays, audit log entries and sign-in sessions are blanked; the rows stay |
 | Server reachability checks | 90 days | ≥ 1 day | Deleted. The uptime summary looks back at most 90 days |
@@ -266,6 +267,7 @@ replace those backups as well if the data must be gone everywhere.
 | `GET /api/v1/users/{id}/addresses`, `GET /api/v1/people/{id}/addresses` | `users.view` (and `users.view_ip`, see IP addresses) |
 | `GET /api/v1/users/{id}/locations`, `GET /api/v1/people/{id}/locations` | `users.view` (and `users.view_ip`, see Geolocation) |
 | `GET /api/v1/privacy/storage`, `POST /api/v1/privacy/storage/compact` | `settings.manage` |
+| `GET/PUT /api/v1/history/settings` (minimum watch time) | `settings.manage` |
 | `GET/PATCH /api/v1/retention`, `POST /api/v1/retention/preview`, `POST /api/v1/retention/run` | `settings.manage` |
 | `POST /api/v1/privacy/history/preview`, `POST /api/v1/privacy/history/delete` | `history.delete` |
 | `GET/POST /api/v1/privacy/users/{id}/forget` | `history.delete` |

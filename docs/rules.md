@@ -74,6 +74,7 @@ person; they cannot message or stop anything.
 | Server offline for too long (`server_offline`) | Server | Waywatch has not reached the server for *X* minutes. A server counts as offline after two failed polls in a row. | notify | Recorded reachability checks |
 | Concurrent addresses (`concurrent_addresses`) | User, or linked person | A user's simultaneous sessions come from more distinct IP addresses than allowed. **Observation for review only.** VPNs, mobile networks, carrier NAT and travel all produce the same pattern. Addresses are never written to the activity log or to notifications, only their number. | notify only | Recorded plays with addresses |
 | Many network addresses in a period (`distinct_addresses`) | User, or linked person | A user played from more distinct IP addresses within the *window* (5 min to 7 days, default 24 h) than *max addresses* (default 3). Plays still running count too. **Observation for review only**; only the number of addresses is ever recorded. | notify only | Recorded plays with addresses |
+| Unusually many plays (`many_plays`) | User, or linked person | A user started more than *max plays* (default 200) within the *window* (5 min to 7 days, default 24 h), [short attempts](metrics.md#short-attempts) included. See [below](#unusually-many-plays). | notify only | None |
 | Many devices in a period (`distinct_devices`) | User, or linked person | A user played from more distinct devices within the *window* (default 7 days) than *max devices* (default 5). A device is its id, or its name when the server gives no id; plays with neither are not counted. **Observation for review only.** | notify only | Recorded plays |
 | Account sharing score (`sharing_score`) | User, or linked person | The account's [sharing score](#sharing-score) is at least *alert from score* (default 60 of 100). **Observation for review only.** | notify only | Recorded plays with addresses |
 | Host CPU utilization (`host_cpu`) | Agent | A [monitoring agent](agent.md) reports host CPU utilization at or above *max percent* (default 90). | notify only | None |
@@ -88,6 +89,26 @@ person; they cannot message or stop anything.
 | Network interface errors (`network_errors`) | Agent + interface + direction | Receive or transmit errors are at or above *min errors per minute* (default 1): the errors the agent counted in one report interval, scaled to a minute. | notify only | None |
 | High container CPU (`container_cpu`) | Agent + container | A container's CPU is at or above *max percent* of one core (default 90, up to 10000: a container busy on four cores reports 400). | notify only | None |
 | High container memory (`container_memory`) | Agent + container | A container's memory (`memory.current`, including file cache) is at or above *max MiB* (required). | notify only | None |
+
+### Unusually many plays
+
+Finds accounts that open titles faster than anyone watches them, such as a
+script that indexes or downloads the library. Such attempts often last 0
+seconds, so they are not [counted as plays](metrics.md#short-attempts), but
+this rule counts them.
+
+- **Limits.** The two presets alert above 200 videos in 24 hours (one every 7
+  minutes, day and night) and above 60 in an hour. These are starting points
+  based on what a person could watch, not measured from real servers. Both
+  leave out music, because short tracks add up quickly.
+- **What is counted.** Plays and play attempts known to Waywatch, read from
+  its history once a minute. Media servers do not report other requests, such
+  as browsing or API calls, so those cannot be counted.
+- **Very short attempts** can begin and end between two updates of a server.
+  Its own history has them: turn on the scheduled history import for the
+  server ([imports.md](imports.md)). They then count after the next import, 15
+  minutes by default.
+- **Test now** shows the accounts over the limit within the window.
 
 ### Sharing score
 

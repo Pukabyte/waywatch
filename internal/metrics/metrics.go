@@ -411,11 +411,11 @@ func (c *Collector) readPolls(ctx context.Context, list []*servers.Server, snap 
 
 // playTotalsQuery lists every play's server, method and watched time:
 // finished plays from the covering plays_ended_stats index, active ones from
-// plays_active (state is NOT NULL, so together they are every play). The
+// plays_active (state is NOT NULL, so together they are every play but short attempts). The
 // totals are summed in Go: with a handful of groups that is several times
 // faster than SQLite's GROUP BY, which sorts every row (docs/performance.md).
 const playTotalsQuery = `SELECT server_id, play_method, watched_ms FROM plays WHERE state='ended'
-	UNION ALL SELECT server_id, play_method, watched_ms FROM plays WHERE state<>'ended'`
+	UNION ALL SELECT server_id, play_method, watched_ms FROM plays WHERE state<>'ended' AND state<>'short'`
 
 func (c *Collector) readPlays(ctx context.Context, snap *dbSnapshot) error {
 	rows, err := c.db.R.QueryContext(ctx, playTotalsQuery)

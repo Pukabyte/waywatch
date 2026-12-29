@@ -133,7 +133,7 @@ func (s *Server) haSummary(w http.ResponseWriter, r *http.Request) error {
 	var at int64
 	err := s.DB.R.QueryRowContext(r.Context(), `SELECT p.title, p.series_title, COALESCE(u.name, p.user_name), COALESCE(sv.name,''), p.started_at
 		FROM plays p LEFT JOIN media_users u ON u.id=p.media_user_id LEFT JOIN servers sv ON sv.id=p.server_id
-		WHERE `+cond+` ORDER BY p.started_at DESC, p.id DESC LIMIT 1`, args...).Scan(&title, &series, &user, &server, &at)
+		WHERE p.state<>'short' AND `+cond+` ORDER BY p.started_at DESC, p.id DESC LIMIT 1`, args...).Scan(&title, &series, &user, &server, &at)
 	switch {
 	case err == sql.ErrNoRows:
 	case err != nil:

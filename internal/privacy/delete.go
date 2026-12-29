@@ -33,9 +33,12 @@ func (f HistoryFilter) empty() bool {
 	return f.ServerID == nil && f.UserID == nil && f.From == nil && f.To == nil
 }
 
+// finished selects plays that are over, counted or not.
+const finished = "p.state IN ('ended','short')"
+
 // where returns the condition (on plays aliased p) and its arguments.
 func (f HistoryFilter) where() (string, []any) {
-	conds := []string{"p.state = 'ended'"}
+	conds := []string{finished}
 	var args []any
 	if f.Scope != nil {
 		if len(f.Scope) == 0 {
@@ -90,7 +93,7 @@ func (s *Service) PreviewHistory(ctx context.Context, f HistoryFilter) (HistoryC
 	if err := s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM play_events WHERE play_id IN (SELECT p.id FROM plays p WHERE `+where+`)`, args...).Scan(&c.Events); err != nil {
 		return c, err
 	}
-	activeWhere := strings.Replace(where, "p.state = 'ended'", "p.state <> 'ended'", 1)
+	activeWhere := strings.Replace(where, finished, "p.state NOT IN ('ended','short')", 1)
 	err = s.db.R.QueryRowContext(ctx, `SELECT COUNT(*) FROM plays p WHERE `+activeWhere, args...).Scan(&c.Active)
 	return c, err
 }
@@ -173,7 +176,7 @@ func contains(ids []int64, id int64) bool {
 // exclusiveDevices selects devices last used by the user that no other
 // user's play refers to.
 const exclusiveDevices = `SELECT d.id FROM devices d WHERE d.last_user_id = ?
-	AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.device_id = d.id AND (p.media_user_id IS NOT ? OR p.state <> 'ended'))`
+	AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.device_id = d.id AND (p.media_user_id IS NOT ? OR p.state NOT IN ('ended','short')))`
 
 // PreviewForget counts what ForgetUser would remove.
 func (s *Service) PreviewForget(ctx context.Context, userID int64, scope []int64) (ForgetCounts, error) {

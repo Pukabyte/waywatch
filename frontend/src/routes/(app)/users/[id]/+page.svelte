@@ -158,6 +158,13 @@
 		/>
 	</div>
 
+	{#if p.stats.short_plays > 0}
+		<p class="mb-5 text-sm text-muted">
+			{formatNumber(p.stats.short_plays)} short {p.stats.short_plays === 1 ? 'attempt' : 'attempts'} not counted as {p.stats.short_plays === 1 ? 'a play' : 'plays'}.
+			{#if can('history.view')}<a class="link" href={historyHref + '&short=1'}>View short attempts</a>{/if}
+		</p>
+	{/if}
+
 	{#if p.person}
 		<section class="card card-pad mb-5" aria-labelledby="person-h">
 			<div class="flex flex-wrap items-start justify-between gap-3">

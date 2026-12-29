@@ -39,6 +39,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/rules"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
+	"github.com/TaakoOfficial/waywatch/internal/shortplays"
 )
 
 // Deps are the services the API needs.
@@ -65,6 +66,8 @@ type Deps struct {
 	UI        http.Handler // embedded frontend; may be nil
 	StartedAt time.Time
 	Badges    *badges.Service // created from DB when nil
+	// ShortPlays is the minimum watch time of a play; created from DB when nil.
+	ShortPlays *shortplays.Service
 
 	// Integrations runs external integration checks; Metrics renders /metrics.
 	Integrations *integrations.Manager
@@ -100,6 +103,9 @@ func New(d Deps) *Server {
 	}
 	if d.Retention == nil {
 		d.Retention = retention.NewManager(d.DB, d.Log)
+	}
+	if d.ShortPlays == nil {
+		d.ShortPlays = shortplays.New(d.DB, d.Log)
 	}
 	if d.Badges == nil {
 		d.Badges = badges.New(d.DB, nil)

@@ -26,6 +26,7 @@ import (
 	"github.com/TaakoOfficial/waywatch/internal/security"
 	"github.com/TaakoOfficial/waywatch/internal/servers"
 	"github.com/TaakoOfficial/waywatch/internal/sessions"
+	"github.com/TaakoOfficial/waywatch/internal/shortplays"
 )
 
 // ---------------------------------------------------------------- fake provider
@@ -103,7 +104,9 @@ func newEnv(t *testing.T) *env {
 	st := servers.NewStore(db, box)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	store := sessions.NewStore(db)
-	store.MinWatched = 0
+	if err := shortplays.New(db, log).SetMinSeconds(ctx, 0); err != nil { // the fixtures' plays last moments
+		t.Fatal(err)
+	}
 	tr := sessions.NewTracker(st, store, hub, log, sessions.DefaultConfig(), time.Hour, 4)
 	nt := notify.NewService(db, box, hub, st, log, notify.Options{TLSCheckDelay: -1, BackoffBase: 50 * time.Millisecond})
 	if err := nt.Start(ctx); err != nil {

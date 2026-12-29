@@ -59,7 +59,9 @@ func (s *Server) table() []route {
 		{"GET", "/api/v1/stream", "Live", "Server-Sent Events. Needs activity.view or notifications.view: activity.view receives sessions, play.*, server.*, user.new and device.new; notifications.view receives the notification topic", false, nil, s.stream},
 		{"GET", "/api/v1/images/{server}/{item}", "Live", "Artwork proxy (?kind=primary|backdrop|thumb&w=)", false, P(auth.PermActivityView), s.image},
 
-		{"GET", "/api/v1/history", "History", "Search playback history (server_id, user_id, person_id, label_id, provider, method, type, outcome, from, to, q, sort, limit, offset)", false, P(auth.PermHistoryView), s.listHistory},
+		{"GET", "/api/v1/history", "History", "Search playback history (server_id, user_id, person_id, label_id, provider, method, type, outcome, from, to, q, sort, limit, offset; short=1 lists the attempts too short to count instead)", false, P(auth.PermHistoryView), s.listHistory},
+		{"GET", "/api/v1/history/settings", "History", "The watched time in seconds a play needs to count (min_watch_seconds; 0 counts every play)", false, P(auth.PermSettingsManage), s.getHistorySettings},
+		{"PUT", "/api/v1/history/settings", "History", "Set min_watch_seconds (0 to 3600). Stored plays are sorted again in the background; none are deleted (unscoped accounts only)", false, P(auth.PermSettingsManage), s.updateHistorySettings},
 		{"GET", "/api/v1/history/export", "History", "Export history (?format=csv|json plus the list filters)", false, P(auth.PermHistoryView), s.exportHistory},
 		{"GET", "/api/v1/history/{id}", "History", "One play with its event timeline", false, P(auth.PermHistoryView), s.getHistory},
 		{"DELETE", "/api/v1/history/{id}", "History", "Delete one finished play", false, P(auth.PermHistoryDelete), s.deleteHistory},

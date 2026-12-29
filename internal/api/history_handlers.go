@@ -108,22 +108,24 @@ func resolution(w, h sql.NullInt64) string {
 
 // historyFilter builds the WHERE clause shared by listing and export.
 func historyFilter(r *http.Request, p *auth.Principal) (string, []any, error) {
-	where, args, endedOnly, err := historyConditions(r, p)
+	where, args, state, err := historyConditions(r, p)
 	if err != nil {
 		return "", nil, err
 	}
-	if endedOnly {
-		where = append(where, "p.state='ended'")
-	}
-	if len(where) == 0 {
-		return "1=1", args, nil
-	}
+	where = append(where, state)
 	return strings.Join(where, " AND "), args, nil
 }
 
+// Which plays a history request covers, by state.
+const (
+	statesFinished = "p.state='ended'"  // finished plays that count (the default)
+	statesActive   = "p.state<>'short'" // include_active=1: those and active ones
+	statesShort    = "p.state='short'"  // short=1: attempts too short to count
+)
+
 // historyConditions returns the filter conditions apart from the state, and
-// whether only finished plays are included (the default).
-func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, bool, error) {
+// the condition on the state.
+func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, string, error) {
 	q := r.URL.Query()
 	where := []string{}
 	args := []any{}
@@ -159,7 +161,7 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 		{"to", "p.started_at<?"},
 	} {
 		if err := intParam(f.name, f.clause); err != nil {
-			return nil, nil, false, err
+			return nil, nil, "", err
 		}
 	}
 	if v := q.Get("provider"); v != "" {
@@ -180,7 +182,7 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 	}
 	if v := strings.TrimSpace(q.Get("q")); v != "" {
 		if len(v) > 100 {
-			return nil, nil, false, badRequest("search text is too long")
+			return nil, nil, "", badRequest("search text is too long")
 		}
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(v) + "%"
 		cond := `(p.title LIKE ? ESCAPE '\' OR p.series_title LIKE ? ESCAPE '\' OR p.user_name LIKE ? ESCAPE '\' OR p.device_name LIKE ? ESCAPE '\')`
@@ -206,7 +208,13 @@ func historyConditions(r *http.Request, p *auth.Principal) ([]string, []any, boo
 			}
 		}
 	}
-	return where, args, q.Get("include_active") != "1", nil
+	state := statesFinished
+	if q.Get("short") == "1" {
+		state = statesShort
+	} else if q.Get("include_active") == "1" {
+		state = statesActive
+	}
+	return where, args, state, nil
 }
 
 // filteredOnEnum reports whether the conditions filter on play method,
@@ -231,7 +239,7 @@ func filteredOnEnum(where []string) bool {
 var noIndex = strings.NewReplacer("p.server_id", "+p.server_id", "p.media_user_id", "+p.media_user_id", "p.started_at", "+p.started_at")
 
 // historyCount counts the plays matching the list filters. Finished plays
-// are counted as all matching plays minus the active ones: both counts can
+// are counted as all matching plays minus the active and short ones: both counts can
 // then come from an index (the active ones from plays_active, the rest from
 // the started_at, server or user index when those are the only filters)
 // instead of reading every row to check its state. state is NOT NULL, so
@@ -240,7 +248,7 @@ var noIndex = strings.NewReplacer("p.server_id", "+p.server_id", "p.media_user_i
 func historyCount(r *http.Request, p *auth.Principal, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (int64, error) {
-	where, args, endedOnly, err := historyConditions(r, p)
+	where, args, state, err := historyConditions(r, p)
 	if err != nil {
 		return 0, err
 	}
@@ -257,12 +265,12 @@ func historyCount(r *http.Request, p *auth.Principal, db interface {
 		all += ` WHERE ` + cond
 	}
 	var n int64
-	if endedOnly && filteredOnEnum(where) {
-		err := db.QueryRowContext(r.Context(), all+` AND p.state='ended'`, args...).Scan(&n)
-		return n, err
-	}
-	if !endedOnly {
-		err := db.QueryRowContext(r.Context(), all, args...).Scan(&n)
+	if state != statesFinished || filteredOnEnum(where) {
+		glue := ` WHERE `
+		if cond != "" {
+			glue = ` AND `
+		}
+		err := db.QueryRowContext(r.Context(), all+glue+state, args...).Scan(&n)
 		return n, err
 	}
 	// The unary + keeps SQLite on plays_active for the active plays: with a
@@ -451,7 +459,7 @@ func (s *Server) deleteHistory(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if _, err := s.DB.W.ExecContext(r.Context(), `DELETE FROM plays WHERE id=? AND state='ended'`, id); err != nil {
+	if _, err := s.DB.W.ExecContext(r.Context(), `DELETE FROM plays WHERE id=? AND state IN ('ended','short')`, id); err != nil {
 		return err
 	}
 	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "history.deleted", strconv.FormatInt(id, 10), map[string]any{"title": title, "server_id": serverID})
