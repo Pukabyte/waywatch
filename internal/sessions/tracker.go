@@ -299,7 +299,7 @@ func (w *worker) run(ctx context.Context) {
 
 	w.refreshIdentity(ctx)
 
-	if es, ok := prov.(providers.EventStreamer); ok && srv.Capabilities.Has(providers.CapRealtimeEvents) {
+	if es, ok := prov.(providers.EventStreamer); ok && w.srv.Capabilities.Has(providers.CapRealtimeEvents) {
 		go w.streamLoop(ctx, es)
 	}
 
