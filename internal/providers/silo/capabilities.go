@@ -20,7 +20,7 @@ const (
 )
 
 func (p *Provider) probe(ctx context.Context, path string, q url.Values, out any) (probeResult, error) {
-	err := p.c.Do(ctx, http.MethodGet, path, q, nil, out)
+	err := p.readClient(path).Do(ctx, http.MethodGet, path, q, nil, out)
 	if err == nil {
 		return probeOK, nil
 	}

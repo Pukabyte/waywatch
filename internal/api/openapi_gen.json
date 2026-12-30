@@ -8281,6 +8281,12 @@
     },
     "api.testInput": {
       "properties": {
+        "admin_api_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "api_key": {
           "type": "string"
         },
@@ -17615,6 +17621,12 @@
     },
     "servers.Input": {
       "properties": {
+        "admin_api_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "api_key": {
           "type": "string"
         },

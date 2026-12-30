@@ -31,6 +31,8 @@
 	let url = $state(server?.url ?? '');
 	let apiKey = $state('');
 	let showKey = $state(false);
+	let adminApiKey = $state('');
+	let adminKeyMode = $state<'keep' | 'replace' | 'remove'>('keep');
 	// svelte-ignore state_referenced_locally
 	let tlsSkip = $state(server?.tls_skip_verify ?? false);
 	let caPem = $state('');
@@ -67,7 +69,9 @@
 	let error = $state<{ message: string; hint: string } | null>(null);
 	let fieldErrors = $state<Record<string, string>>({});
 
-	const effectiveProvider = $derived<ProviderKind | ''>(provider || test?.provider || '');
+	let detectedProvider = $state<ProviderKind | ''>('');
+	const effectiveProvider = $derived<ProviderKind | ''>(provider || detectedProvider);
+	$effect(() => { void [provider, url]; detectedProvider = ''; });
 
 	const KEY_HELP: Record<ProviderKind, string[]> = {
 		jellyfin: [
@@ -94,9 +98,16 @@
 
 	// Changing connection details invalidates an earlier test.
 	$effect(() => {
-		void [provider, url, apiKey, tlsSkip, caPem, caMode];
+		void [provider, url, apiKey, adminApiKey, adminKeyMode, tlsSkip, caPem, caMode];
 		test = null;
 	});
+
+	function adminKeyForRequest(): string | undefined {
+		if (effectiveProvider !== 'silo') return undefined;
+		if (editing && adminKeyMode === 'keep') return undefined;
+		if (editing && adminKeyMode === 'remove') return '';
+		return adminApiKey.trim();
+	}
 
 	function caForRequest(): string | null | undefined {
 		if (!advanced) return editing ? undefined : '';
@@ -112,6 +123,7 @@
 		if (!url.trim()) fe.url = 'Enter the server address.';
 		else if (!/^https?:\/\//i.test(url.trim())) fe.url = 'Start with http:// or https://';
 		if (!editing && !apiKey.trim()) fe.apiKey = 'Enter an API key.';
+		if (effectiveProvider === 'silo' && editing && adminKeyMode === 'replace' && !adminApiKey.trim()) fe.adminApiKey = 'Enter an administrator API key.';
 		if (forSave && editing && !name.trim()) fe.name = 'Enter a name.';
 		fieldErrors = fe;
 		return Object.keys(fe).length === 0;
@@ -130,8 +142,11 @@
 				tls_skip_verify: advanced && tlsSkip,
 				ca_cert_pem: ca ?? ''
 			};
+			const administrator = adminKeyForRequest();
+			if (administrator !== undefined) body.admin_api_key = administrator;
 			if (editing && server) body.server_id = server.id;
 			const res = await api.post<TestResult>('/api/v1/servers/test', body);
+			detectedProvider = res.provider ?? '';
 			test = res;
 			if (res.ok && !name.trim() && res.info?.name) name = res.info.name;
 			return res;
@@ -167,6 +182,8 @@
 				api_key: apiKey.trim(),
 				tls_skip_verify: advanced && tlsSkip
 			};
+			const administrator = adminKeyForRequest();
+			if (administrator !== undefined) body.admin_api_key = administrator;
 			if (!(localDbSecretSaved && !localDb.trim())) body.local_db_path = localDb.trim();
 			if (ca !== undefined) body.ca_cert_pem = ca;
 			let saved: Server;
@@ -283,6 +300,25 @@
 				</details>
 			{/if}
 		</div>
+
+		{#if effectiveProvider === 'silo'}
+			<div class="sm:col-span-2">
+				<p class="label">Administrator API key (optional)</p>
+				{#if editing}
+					<select id="admin-key-mode-{uid}" aria-label="Administrator API key action" class="input" bind:value={adminKeyMode}>
+						<option value="keep">Keep existing administrator key</option>
+						<option value="replace">Set or replace administrator key</option>
+						<option value="remove">Remove administrator key</option>
+					</select>
+				{/if}
+				{#if !editing || adminKeyMode === 'replace'}
+					<label class="label" for="admin-key-{uid}">Unscoped administrator key</label>
+					<input id="admin-key-{uid}" class="input font-mono" type="password" autocomplete="new-password" spellcheck="false" bind:value={adminApiKey} aria-invalid={fieldErrors.adminApiKey ? 'true' : undefined} />
+					{#if fieldErrors.adminApiKey}<p class="help text-bad!">{fieldErrors.adminApiKey}</p>{/if}
+				{/if}
+				<p class="help">For libraries, scheduled tasks and activity logs, optionally supply a separate unscoped key from a Silo administrator. It has full administrator authority; Waywatch uses it only for these reads and stores it encrypted. Keep the scoped monitoring key above for push updates.</p>
+			</div>
+		{/if}
 
 		<div class="sm:col-span-2">
 			<label class="label" for="name-{uid}">Display name {#if !editing}<span class="font-normal text-subtle">(optional)</span>{/if}</label>

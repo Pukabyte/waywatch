@@ -37,7 +37,8 @@ func (k Kind) Valid() bool {
 // Credential is the secret material for one server. It is stored encrypted
 // and never serialized to API responses or logs.
 type Credential struct {
-	APIKey string `json:"api_key"`
+	APIKey      string `json:"api_key"`
+	AdminAPIKey string `json:"admin_api_key,omitempty"`
 }
 
 // String hides the secret when a Credential is accidentally logged.

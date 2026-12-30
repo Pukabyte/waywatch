@@ -120,7 +120,7 @@ func (p *Provider) Libraries(ctx context.Context) ([]providers.Library, error) {
 
 func (p *Provider) apiLibraries(ctx context.Context) ([]providers.Library, error) {
 	var col libraryCollection
-	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/libraries", nil, nil, &col); err != nil {
+	if err := p.readClient(apiPrefix+"/libraries").Do(ctx, http.MethodGet, apiPrefix+"/libraries", nil, nil, &col); err != nil {
 		return nil, forbidden(err, unscopedNeed)
 	}
 	out := make([]providers.Library, 0, len(col.Items))
@@ -214,7 +214,7 @@ func (p *Provider) apiRecentlyAdded(ctx context.Context, limit int) ([]providers
 // nodes this reports the node that answered.
 func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTask, error) {
 	var col taskCollection
-	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/tasks", url.Values{}, nil, &col); err != nil {
+	if err := p.readClient(apiPrefix+"/admin/tasks").Do(ctx, http.MethodGet, apiPrefix+"/admin/tasks", url.Values{}, nil, &col); err != nil {
 		return nil, forbidden(err, unscopedNeed)
 	}
 	out := make([]providers.ScheduledTask, 0, len(col.Items))
@@ -258,7 +258,7 @@ func schedule(in []taskTrigger) string {
 // (GET /api/v2/admin/logs/audit, unscoped admin key only).
 func (p *Provider) ActivityLog(ctx context.Context, cursor string, limit int) (providers.ActivityLogPage, error) {
 	var col auditCollection
-	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/logs/audit", pageQuery(limit, cursor), nil, &col); err != nil {
+	if err := p.readClient(apiPrefix+"/admin/logs/audit").Do(ctx, http.MethodGet, apiPrefix+"/admin/logs/audit", pageQuery(limit, cursor), nil, &col); err != nil {
 		return providers.ActivityLogPage{}, forbidden(err, unscopedNeed)
 	}
 	var page providers.ActivityLogPage
