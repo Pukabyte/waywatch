@@ -306,9 +306,9 @@
 				<p class="label">Administrator API key (optional)</p>
 				{#if editing}
 					<select id="admin-key-mode-{uid}" aria-label="Administrator API key action" class="input" bind:value={adminKeyMode}>
-						<option value="keep">Keep existing administrator key</option>
-						<option value="replace">Set or replace administrator key</option>
-						<option value="remove">Remove administrator key</option>
+						<option value="keep">Leave as it is</option>
+						<option value="replace">Add or replace the key</option>
+						<option value="remove">Remove the key</option>
 					</select>
 				{/if}
 				{#if !editing || adminKeyMode === 'replace'}

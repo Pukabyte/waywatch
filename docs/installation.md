@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.36`); replace it with the version you want.
+pin the version (`0.1.0-beta.37`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.36
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.37
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -140,7 +140,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.36`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.37`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -155,7 +155,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.36
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.37
 ```
 
 To skip preparing a folder, use a named volume instead: `-v waywatch-data:/data`.
@@ -363,8 +363,8 @@ capability probes. It is encrypted with the existing server credential and never
 returned by the server API or shown again in the form. See the authorization
 contracts in [Silo API research](research/silo-api.md).
 
-When editing, **Keep existing administrator key** preserves it, **Set or replace**
-requires a new value, and **Remove** clears it. Connection tests use the same
+When editing, **Leave as it is** keeps a saved key, **Add or replace the key**
+needs a new value, and **Remove the key** deletes it. Connection tests use the same
 selection. Existing single-key configurations continue to work unchanged.
 
 For API clients, server create/update and connection-test requests accept

@@ -42,6 +42,22 @@ func TestServerTestCannotBorrowAnOutOfScopeKey(t *testing.T) {
 	}
 }
 
+// The form tests the connection before it saves. A new API key must pass that
+// test even when the stored credential can no longer be decrypted.
+func TestServerTestWithANewKeyIgnoresAnUnreadableCredential(t *testing.T) {
+	e := newEnv(t)
+	a := e.admin()
+	id := e.addServer(a, "Home")
+	if _, err := e.db.W.Exec(`UPDATE servers SET credential_enc=x'00' WHERE id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	body := map[string]any{"provider": "jellyfin", "url": "http://192.168.1.99:8096", "server_id": id, "api_key": "good-key"}
+	var res TestResult
+	if code := a.do("POST", "/api/v1/servers/test", body, &res); code != 200 || !res.OK {
+		t.Fatalf("test with a new key: %d %+v", code, res)
+	}
+}
+
 // /metrics covers every server, so a scoped account's session or token is
 // refused even with metrics.view.
 func TestMetricsRefuseScopedAccounts(t *testing.T) {

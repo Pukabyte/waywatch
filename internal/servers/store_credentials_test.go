@@ -82,6 +82,32 @@ func TestDualCredentialsMergeAndClear(t *testing.T) {
 	check("rotated", admin)
 }
 
+// After the secret key is lost, entering the API key again is the documented
+// way to recover a server, so it must not depend on the old credential.
+func TestNewKeyReplacesAnUnreadableCredential(t *testing.T) {
+	ctx := context.Background()
+	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "waywatch.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	box, _ := security.NewSecretBox(make([]byte, 32))
+	in := Input{Name: "Emby", Provider: providers.KindEmby, URL: "http://127.0.0.1:8096", APIKey: "old"}
+	id, err := NewStore(db, box).Create(ctx, in, nil, providers.Capabilities{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, _ := security.NewSecretBox(bytes.Repeat([]byte{1}, 32))
+	store := NewStore(db, other)
+	in.APIKey = "new"
+	if err := store.Update(ctx, id, in); err != nil {
+		t.Fatal(err)
+	}
+	if _, cfg, err := store.ProviderConfig(ctx, id); err != nil || cfg.Credential.APIKey != "new" {
+		t.Fatalf("key after recovery = %q, %v", cfg.Credential.APIKey, err)
+	}
+}
+
 func TestAdministratorKeyValidation(t *testing.T) {
 	for _, key := range []string{"bad\r\nheader", string(make([]byte, 513)), "administrator"} {
 		input := Input{Name: "Emby", Provider: providers.KindEmby, URL: "http://127.0.0.1:8096", APIKey: "primary", AdminAPIKey: &key}

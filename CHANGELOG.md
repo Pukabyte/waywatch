@@ -5,6 +5,17 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.37] - 2026-12-30
+
+### Added
+
+- A Silo server can have a second, **administrator API key**. Silo only pushes live events to a key limited to `admin:monitor:read`, and only shows libraries, scheduled tasks and its activity log to an administrator key without scopes, so one key could not do both. The second key is optional, stored encrypted, never shown again, and used only to read those three lists. Thanks to Pukabyte (#42).
+
+### Fixed
+
+- Live updates start right after a server is added or its key is changed. Before, a server whose live events were detected only then was polled until Waywatch connected to it again. Thanks to Pukabyte (#41).
+- Database connections to Silo are closed when a server is changed, removed or an import ends, and idle ones after 30 seconds. They could add up until Silo's PostgreSQL refused new ones. Thanks to Pukabyte (#40).
+
 ## [0.1.0-beta.36] - 2026-12-30
 
 ### Fixed

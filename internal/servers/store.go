@@ -307,12 +307,14 @@ func (st *Store) Update(ctx context.Context, id int64, in Input) error {
 			if err := tx.QueryRowContext(ctx, `SELECT credential_enc FROM servers WHERE id=?`, id).Scan(&enc); err != nil {
 				return err
 			}
-			plaintext, err := st.box.Open(enc)
-			if err != nil {
-				return err
-			}
 			var credential providers.Credential
-			if err := json.Unmarshal(plaintext, &credential); err != nil {
+			plaintext, err := st.box.Open(enc)
+			if err == nil {
+				err = json.Unmarshal(plaintext, &credential)
+			}
+			// A new API key replaces a credential that can no longer be read,
+			// which is how a server is recovered after the secret key was lost.
+			if err != nil && in.APIKey == "" {
 				return err
 			}
 			if in.APIKey != "" {

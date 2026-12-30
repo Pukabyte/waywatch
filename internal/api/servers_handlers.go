@@ -111,13 +111,15 @@ func (s *Server) testServer(w http.ResponseWriter, r *http.Request) error {
 			return servers.ErrNotFound
 		}
 		stored, cfg, err := s.Servers.ProviderConfig(r.Context(), in.ServerID)
-		if err != nil {
+		if err != nil && in.APIKey == "" {
 			return err
 		}
 		if in.APIKey == "" {
 			in.APIKey = cfg.Credential.APIKey
 		}
-		if in.AdminAPIKey == nil && stored.Provider == providers.KindSilo && (in.Provider == "" || in.Provider == providers.KindSilo) {
+		// With a new API key, a stored credential that cannot be read (the
+		// secret key was lost) is left out; saving replaces it.
+		if err == nil && in.AdminAPIKey == nil && stored.Provider == providers.KindSilo && (in.Provider == "" || in.Provider == providers.KindSilo) {
 			in.AdminAPIKey = &cfg.Credential.AdminAPIKey
 		}
 	}
@@ -309,7 +311,7 @@ func (s *Server) updateServer(w http.ResponseWriter, r *http.Request) error {
 		}
 		return badRequest(err.Error())
 	}
-	details := map[string]any{"server_id": sv.ID, "url": in.URL, "key_changed": in.APIKey != ""}
+	details := map[string]any{"server_id": sv.ID, "url": in.URL, "key_changed": in.APIKey != "", "admin_key_changed": in.AdminAPIKey != nil}
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "server.updated", in.Name, details)
 	s.Tracker.Reload(sv.ID)
 	s.Hub.Publish(events.Event{Topic: events.TopicServerChange, ServerID: sv.ID})
