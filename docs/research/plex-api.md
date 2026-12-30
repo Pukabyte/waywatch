@@ -247,6 +247,11 @@ That these fields appear on live sessions of current PMS versions is
 - `GET /library/metadata/{ids}/{element}/{timestamp}` (element = `thumb`,
   `art`, `clearLogo`, …) answers with a redirect to an external URL and is
   not used.
+- Title logos: the item's `Image` array (`type`, `alt`, `url`) is searched for
+  `type: "clearLogo"`, under the same rule that the path is on the server. The
+  transcoder is asked for `format=png` to keep the transparency. The reference
+  shows the array for `coverPoster`; that logos are listed in it with a server
+  path is **UNVERIFIED** against a live server.
 - Responses must have an `image/` content type and are capped at 10 MiB.
 
 ### 3.9 Watch history: `GET /status/sessions/history/all`

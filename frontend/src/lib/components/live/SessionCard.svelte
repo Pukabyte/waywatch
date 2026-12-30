@@ -17,6 +17,8 @@
 		humanize,
 		itemTitles,
 		progressPct,
+		PROVIDER_COLORS,
+		providerLabel,
 		resolutionLabel,
 		toMs
 	} from '../../format.ts';
@@ -25,9 +27,8 @@
 	import Icon from '../Icon.svelte';
 	import UserLink from '../people/UserLink.svelte';
 	import MethodBadge from '../MethodBadge.svelte';
-	import Poster from '../Poster.svelte';
-	import ProviderBadge from '../ProviderBadge.svelte';
 	import QualityBadges from '../QualityBadges.svelte';
+	import ServiceLogo from '../ServiceLogo.svelte';
 
 	interface Props {
 		session: LiveSession;
@@ -77,6 +78,15 @@
 	);
 	const isAudio = $derived(s.item.type === 'track' || s.item.type === 'audiobook');
 
+	// The best artwork the server has: backdrop, else poster; logo, else text.
+	let missing = $state<Record<string, true>>({});
+	const artId = $derived(s.item.image_item_id || s.item.id);
+	const find = (urls: (string | null)[]) => urls.find((u) => u && !missing[u]);
+	const art = $derived(find([isAudio ? null : imageUrl(s.server_id, artId, 'backdrop', 900), imageUrl(s.server_id, artId, 'primary', 600)]));
+	const logo = $derived(isAudio ? undefined : find([imageUrl(s.server_id, artId, 'logo', 400)]));
+
+	const PILL = 'inline-flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1 text-xs font-medium';
+
 	function streamLine(x: StreamInfo, res: string): string {
 		return [res, codecLabel(x.video_codec), x.hdr && x.hdr !== 'SDR' ? x.hdr : '', formatBitrate(x.bitrate)]
 			.filter((v) => v && v !== '—')
@@ -93,97 +103,95 @@
 	use:neverShrink={!expanded}
 	aria-labelledby="{id}-t"
 >
-	<div class="relative isolate flex gap-4 overflow-hidden p-pad">
-		{#if !isAudio && imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
-			<!-- Faded out by a mask, so no edge shows where the artwork's tint ends. -->
-			<div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]">
-				<img
-					src={imageUrl(s.server_id, s.item.image_item_id || s.item.id, 'primary', 180)}
-					alt=""
-					aria-hidden="true"
-					class="pointer-events-none absolute inset-0 -z-10 size-full scale-150 object-cover opacity-30 blur-2xl saturate-150"
-				/>
-			</div>
-		{/if}
-		<Poster
-			serverId={s.server_id}
-			itemId={s.item.image_item_id || s.item.id}
-			type={s.item.type}
-			width={180}
-			class="{isAudio ? 'aspect-square w-24' : 'aspect-[2/3] w-20'} shrink-0 rounded-lg shadow-xl ring-1 ring-white/10 sm:w-24"
-		/>
-		<div class="min-w-0 flex-1">
-			<div class="flex items-start gap-2">
-				<div class="min-w-0 flex-1">
-					<h3 id="{id}-t" class="truncate text-base font-semibold tracking-tight text-fg" title={titles.primary}>{titles.primary}</h3>
-					{#if titles.secondary}<p class="truncate text-sm text-muted" title={titles.secondary}>{titles.secondary}</p>{/if}
-				</div>
-					{#if s.stall_suspected}
-					<span
-						class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-warn"
-						title="Position has not advanced while playing. Not confirmed by the client."
-					>
-						<Icon name="alert" size={12} />Stall suspected
+	<!-- Dark in both themes, because title logos are made for dark art. -->
+	<div class="relative isolate flex min-h-68 flex-col justify-between gap-10 bg-(--hero) p-pad text-white dark:pb-1 [--hero:#14161b] dark:[--hero:var(--ww-surface)]">
+		<div class="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+			{#key art}
+				{#if art}
+					<img
+						src={art}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						class="absolute inset-x-0 top-0 h-3/4 w-full object-cover object-[50%_25%] [mask-image:linear-gradient(to_bottom,black_45%,transparent)]"
+						onerror={() => (missing[art] = true)}
+					/>
+				{/if}
+			{/key}
+			<div class="absolute inset-0 bg-[linear-gradient(to_bottom,rgb(0_0_0/0.65),transparent_32%,rgb(0_0_0/0.15)_42%,color-mix(in_srgb,var(--hero)_88%,transparent)_68%)]"></div>
+		</div>
+
+		<p class="flex items-center gap-2 text-sm font-semibold">
+			<ServiceLogo kind={s.provider} size={22} />
+			<span class="min-w-0 truncate text-shadow-sm" title="{s.server_name} ({providerLabel(s.provider)})">{s.server_name}</span>
+			{#if s.is_remote !== undefined && s.is_remote !== null}
+				<span class="{PILL} ml-auto shrink-0"><Icon name={s.is_remote ? 'globe' : 'home'} size={12} />{s.is_remote ? 'Remote' : 'Local'}</span>
+			{/if}
+		</p>
+
+		<div>
+			<p class="flex flex-wrap items-center gap-1.5">
+				{#if s.stall_suspected}
+					<span class="{PILL} text-[#f6c667]" title="Position has not advanced while playing. Not confirmed by the client.">
+						<Icon name="alert" size={11} />Stall suspected
 					</span>
 				{:else}
-				<span
-						class="badge shrink-0 {s.state === 'playing' ? 'text-ok' : s.state === 'paused' ? 'text-warn' : 'text-subtle'}"
-					>
-						<Icon name={s.state === 'paused' ? 'pause' : 'play'} size={12} />
-						{s.state === 'playing' ? 'Playing' : s.state === 'paused' ? 'Paused' : 'Unknown'}
+					<span class="{PILL} {s.state === 'playing' ? 'text-[#86e5ab]' : s.state === 'paused' ? 'text-[#f6c667]' : ''}">
+						<Icon name={s.state === 'paused' ? 'pause' : 'play'} size={11} />{s.state === 'playing' ? 'Playing' : s.state === 'paused' ? 'Paused' : 'Unknown'}
 					</span>
 				{/if}
-			</div>
-
-			<p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-				<span class="inline-flex items-center gap-1">
-					<Icon name="user" size={12} class="text-subtle" /><UserLink id={s.media_user_id} name={s.user_name || 'Unknown user'} profile={s.profile_name} class="font-medium text-fg" />
-				</span>
-				<span aria-hidden="true" class="text-subtle">·</span>
-				<span class="truncate">{s.client}{s.device_name ? ` on ${s.device_name}` : ''}</span>
+				{#if srcRes && !isAudio}<span class={PILL}>{srcRes}</span>{/if}
 			</p>
-			<p class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-				<span class="truncate">{s.server_name}</span>
-				<ProviderBadge provider={s.provider} />
-				{#if s.is_remote === true}
-					<span class="badge text-info"><Icon name="globe" size={13} />Remote</span>
-				{:else if s.is_remote === false}
-					<span class="badge text-muted"><Icon name="home" size={13} />Local</span>
-				{/if}
+			<h3 id="{id}-t" class="mt-2.5" title={titles.primary}>
+				{#key logo}
+					{#if logo}
+						<img
+							src={logo}
+							alt={titles.primary}
+							decoding="async"
+							class="h-12 max-w-[75%] object-contain object-left-bottom drop-shadow-[0_1px_6px_rgb(0_0_0/0.6)]"
+							onerror={() => (missing[logo] = true)}
+						/>
+					{:else}
+						<span class="line-clamp-2 text-2xl leading-tight font-bold tracking-tight text-balance text-shadow-md">{titles.primary}</span>
+					{/if}
+				{/key}
+			</h3>
+			{#if titles.secondary}<p class="mt-1.5 truncate text-[0.8125rem]" title={titles.secondary}>{titles.secondary}</p>{/if}
+			<p class="mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[0.8125rem] text-white/75 [&_.text-muted]:text-white/75">
+				<span><UserLink id={s.media_user_id} name={s.user_name || 'Unknown user'} profile={s.profile_name} class="font-medium text-white" /></span>
+				<span aria-hidden="true">·</span>
+				<span class="min-w-0 truncate">{s.client}{s.device_name ? ` on ${s.device_name}` : ''}</span>
 				{#if s.remote_address}
 					{@const a = displayAddress(s.remote_address)}
-					<span class="inline-flex items-center gap-1 font-mono text-[0.6875rem] text-subtle" title={a.full}>
-						<span class="rounded border border-line px-1 text-[0.625rem] leading-4">IPv{a.family}</span>{a.text}
-					</span>
+					<span aria-hidden="true">·</span>
+					<span class="font-mono text-[0.6875rem]" title="IPv{a.family} {a.full}">{a.text}</span>
 				{/if}
 			</p>
-		</div>
-	</div>
 
-	<!-- Progress -->
-	<div class="px-pad">
-		<div class="flex items-center justify-between text-xs text-muted">
-			<span class="num">{formatClock(pos)}{dur ? ` / ${formatClock(dur)}` : ''}</span>
-			<span class="num">
-				{#if e}
-					{formatDuration(e.remainingMs)} left · ends {formatTime(e.endsAt)}
-				{:else if !dur}
-					Duration unknown
+			<div
+				class="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20"
+				role="progressbar"
+				aria-label="Playback progress"
+				aria-valuemin={0}
+				aria-valuemax={100}
+				aria-valuenow={pct === null ? undefined : Math.round(pct)}
+				aria-valuetext={pct === null ? 'Unknown' : `${formatClock(pos)} of ${formatClock(dur)}`}
+			>
+				{#if pct !== null}
+					<div class="h-full rounded-full" style="width: {pct}%; background: {s.state === 'paused' ? 'rgb(255 255 255 / 0.5)' : (PROVIDER_COLORS[s.provider] ?? '#fff')}"></div>
 				{/if}
-			</span>
-		</div>
-		<div
-			class="mt-1.5 h-2 overflow-hidden rounded-full bg-fg/10"
-			role="progressbar"
-			aria-label="Playback progress"
-			aria-valuemin={0}
-			aria-valuemax={100}
-			aria-valuenow={pct === null ? undefined : Math.round(pct)}
-			aria-valuetext={pct === null ? 'Unknown' : `${formatClock(pos)} of ${formatClock(dur)}`}
-		>
-			{#if pct !== null}
-				<div class="h-full rounded-full {s.state === 'paused' ? 'bg-subtle' : 'bg-gradient-to-r from-accent/70 to-accent shadow-[0_0_12px_var(--ww-accent)]'}" style="width: {pct}%"></div>
-			{/if}
+			</div>
+			<p class="num mt-1.5 flex justify-between gap-2 text-xs text-white/75">
+				<span>{formatClock(pos)}{dur ? ` / ${formatClock(dur)}` : ''}</span>
+				<span>
+					{#if e}
+						{formatDuration(e.remainingMs)} left · ends {formatTime(e.endsAt)}
+					{:else if !dur}
+						Duration unknown
+					{/if}
+				</span>
+			</p>
 		</div>
 	</div>
 

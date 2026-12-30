@@ -5,6 +5,13 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.38] - 2026-12-30
+
+### Changed
+
+- The cards on **Live Activity** show the backdrop and the title logo of what is playing. A title without a logo is written as text, and one without a backdrop uses its poster. Silo offers monitoring keys only posters, so its cards always use those.
+- The rows of the **Playing now** widget show the backdrop, the resolution and the time left, with the progress bar in the colour of the media server. They grow to fill the widget when few streams are running.
+
 ## [0.1.0-beta.37] - 2026-12-30
 
 ### Added

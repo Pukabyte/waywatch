@@ -957,7 +957,15 @@ func TestDevicesLibrariesRecentTasksImages(t *testing.T) {
 	if _, _, err := p.Image(ctx, "s1", "backdrop", 0); providers.KindOf(err) != providers.ErrProtocol {
 		t.Errorf("non-image response: err = %v", err)
 	}
-	if _, _, err := p.Image(ctx, "s1", "logo", 0); providers.KindOf(err) != providers.ErrUnsupported {
+	f.handle("GET", "/Items/s1/Images/Logo", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+	})
+	if rc, ct, err := p.Image(ctx, "s1", "logo", 0); err != nil || ct != "image/png" {
+		t.Errorf("logo = %q, %v", ct, err)
+	} else {
+		rc.Close()
+	}
+	if _, _, err := p.Image(ctx, "s1", "disc", 0); providers.KindOf(err) != providers.ErrUnsupported {
 		t.Errorf("unknown kind: err = %v", err)
 	}
 }

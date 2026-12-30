@@ -24,6 +24,13 @@ test('live sessions update in place and finished plays reach history', async ({ 
 	const server = await adminApi.addFakeServer(key, serverName);
 	test.info().annotations.push({ type: 'fixture', description: 'Sessions come from the fake Jellyfin test fixture.' });
 
+	// Like a server without title logos and backdrops: the poster and the title as text are used.
+	const tried = new Set<string>();
+	await page.route('**/api/v1/images/**', (r) => {
+		const kind = new URL(r.request().url()).searchParams.get('kind') ?? '';
+		tried.add(kind);
+		return kind === 'primary' ? r.continue() : r.fulfill({ status: 404 });
+	});
 	await page.goto('/activity');
 	await settled(page, 'Live Activity');
 	await expect(page.getByText('Nothing is playing right now')).toBeVisible();
@@ -35,6 +42,8 @@ test('live sessions update in place and finished plays reach history', async ({ 
 	const movie = page.getByRole('article', { name: 'E2E Live Movie' });
 	await expect(movie).toBeVisible();
 	await expect(movie.getByText('Playing', { exact: true })).toBeVisible();
+	await expect(movie.getByRole('heading').getByText('E2E Live Movie')).toBeVisible();
+	await expect.poll(() => [...tried].sort()).toEqual(['backdrop', 'logo', 'primary']);
 	await expect(movie).toContainText('alice');
 	await expect(movie).toContainText('Jellyfin Web on Firefox');
 	await expect(movie).toContainText(serverName);
@@ -87,4 +96,25 @@ test('live sessions update in place and finished plays reach history', async ({ 
 	const play = history.items.find((h) => h.title === 'E2E Live Movie');
 	expect(play?.outcome).toBe('completed');
 	expect(play?.play_method).toBe('direct_play');
+});
+
+test('the overview rows show the backdrop, or the poster colours without one', async ({ page, adminApi }) => {
+	const key = unique('rows');
+	await adminApi.addFakeServer(key, `Row server ${key}`);
+	await setSessions(key, [EPISODE]);
+	const row = page.locator('[data-key="playing"]').getByRole('listitem').filter({ hasText: `Row server ${key}` });
+	const backdrop = row.locator('img[src*="kind=backdrop"]');
+
+	await page.goto('/');
+	await settled(page, 'Overview');
+	await expect(row).toContainText(/\d+m left/);
+	await expect(backdrop).toHaveJSProperty('complete', true);
+
+	await page.route('**/api/v1/images/**kind=backdrop**', (r) => r.fulfill({ status: 404 }));
+	await page.reload();
+	await expect(row).toContainText('carol');
+	await expect(backdrop).toHaveCount(0);
+	await expect(row.locator('img')).toHaveCount(2);
+
+	await setSessions(key, []);
 });

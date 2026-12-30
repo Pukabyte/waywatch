@@ -344,7 +344,11 @@ func TestImage(t *testing.T) {
 	if _, _, err := p.Image(ctx, "5e41e500000040008000000000000b00", "thumb", 100); providers.KindOf(err) != providers.ErrProtocol {
 		t.Errorf("non-image err = %v", err)
 	}
-	if _, _, err := p.Image(ctx, "5e41e500000040008000000000000b00", "logo", 100); providers.KindOf(err) != providers.ErrUnsupported {
+	_, _, _ = p.Image(ctx, "5e41e500000040008000000000000b00", "logo", 100)
+	if r := fs.requests("GET", "/Items/5e41e500000040008000000000000b00/Images/Logo"); len(r) != 1 {
+		t.Errorf("logo requests = %+v", r)
+	}
+	if _, _, err := p.Image(ctx, "5e41e500000040008000000000000b00", "disc", 100); providers.KindOf(err) != providers.ErrUnsupported {
 		t.Errorf("unknown kind err = %v", err)
 	}
 	if _, _, err := p.Image(ctx, "../../System/Info", "primary", 100); err == nil {

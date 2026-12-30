@@ -298,7 +298,8 @@ type LibraryItem struct {
 // ImageFetcher streams artwork so the browser never needs server credentials.
 type ImageFetcher interface {
 	// Image returns the image body and content type. kind is "primary",
-	// "backdrop" or "thumb". maxWidth bounds the size.
+	// "backdrop", "thumb" or "logo" (the title as a transparent image).
+	// maxWidth bounds the size.
 	Image(ctx context.Context, itemID, kind string, maxWidth int) (io.ReadCloser, string, error)
 }
 

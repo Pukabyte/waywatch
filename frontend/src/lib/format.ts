@@ -206,6 +206,9 @@ export const PROVIDER_LABELS: Record<ProviderKind, string> = {
 	silo: 'Silo'
 };
 
+/** Progress bar colour of each media server product. */
+export const PROVIDER_COLORS: Record<ProviderKind, string> = { plex: '#e5a00d', emby: '#52b54b', jellyfin: '#00a4dc', silo: '#6ab0f5' };
+
 export function providerLabel(p: string | null | undefined): string {
 	return PROVIDER_LABELS[p as ProviderKind] ?? humanize(p ?? '');
 }

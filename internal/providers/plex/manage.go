@@ -2,6 +2,7 @@ package plex
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -139,7 +140,7 @@ func (p *Provider) apiRecentlyAdded(ctx context.Context, limit int) ([]providers
 	return all, nil
 }
 
-var imageElements = map[string]string{"primary": "thumb", "thumb": "thumb", "backdrop": "art"}
+var imageElements = map[string]string{"primary": "thumb", "thumb": "thumb", "backdrop": "art", "logo": "clearLogo"}
 
 // Image fetches artwork. It reads the item (GET /library/metadata/{id}) for
 // the element's server path, then asks the documented image transcoder
@@ -156,7 +157,7 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, maxWidth int)
 	if itemID == "" || strings.ContainsAny(itemID, "/?#") {
 		return nil, "", &providers.Error{Kind: providers.ErrProtocol, Op: op, Err: errors.New("invalid item id")}
 	}
-	var mc metadataContainer
+	var mc artworkContainer
 	if err := p.get(ctx, "/library/metadata/"+url.PathEscape(itemID), nil, &mc); err != nil {
 		return nil, "", err
 	}
@@ -165,8 +166,11 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, maxWidth int)
 	}
 	m := mc.MediaContainer.Metadata[0]
 	path := m.Thumb
-	if elem == "art" {
+	switch elem {
+	case "art":
 		path = m.Art
+	case "clearLogo":
+		path = m.logo()
 	}
 	if !strings.HasPrefix(path, "/library/metadata/") || strings.Contains(path, "..") {
 		return nil, "", &providers.Error{Kind: providers.ErrNotFound, Op: op, Hint: "The item has no artwork stored on the server."}
@@ -176,11 +180,42 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, maxWidth int)
 			maxWidth = 3840
 		}
 		q := url.Values{"url": {path}, "width": {strconv.Itoa(maxWidth)}, "height": {strconv.Itoa(maxWidth * 2)}, "upscale": {"0"}, "minSize": {"0"}}
+		if elem == "clearLogo" {
+			q.Set("format", "png") // keep the transparency
+		}
 		if rc, ct, err := p.fetchImage(ctx, "/photo/:/transcode", q); err == nil {
 			return rc, ct, nil
 		}
 	}
 	return p.fetchImage(ctx, path, nil)
+}
+
+// artworkContainer is the part of an item's metadata that names its artwork.
+type artworkContainer struct {
+	MediaContainer struct {
+		Metadata []artworkDTO `json:"Metadata"`
+	} `json:"MediaContainer"`
+}
+
+type artworkDTO struct {
+	Thumb string `json:"thumb"`
+	Art   string `json:"art"`
+	// Read only for logos, so an unexpected shape never costs the poster.
+	Image json.RawMessage `json:"Image"`
+}
+
+func (a artworkDTO) logo() string {
+	var images []struct {
+		Type string `json:"type"`
+		URL  string `json:"url"`
+	}
+	_ = json.Unmarshal(a.Image, &images)
+	for _, i := range images {
+		if i.Type == "clearLogo" {
+			return i.URL
+		}
+	}
+	return ""
 }
 
 func (p *Provider) fetchImage(ctx context.Context, path string, q url.Values) (io.ReadCloser, string, error) {

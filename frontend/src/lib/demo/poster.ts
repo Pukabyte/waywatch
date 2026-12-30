@@ -19,11 +19,10 @@ function realPoster(itemId: string): string | null {
 	return name ? (art[`./posters/${name}.jpg`] ?? null) : null;
 }
 
-export function demoPoster(itemId: string, kind: 'primary' | 'backdrop' | 'thumb' = 'primary'): string {
-	if (kind === 'primary') {
-		const real = realPoster(itemId);
-		if (real) return real;
-	}
+export function demoPoster(itemId: string, kind: 'primary' | 'backdrop' | 'thumb' | 'logo' = 'primary'): string | null {
+	if (kind === 'logo') return null;
+	const real = realPoster(itemId);
+	if (real && kind !== 'thumb') return real;
 	const h = Math.abs(hash(itemId));
 	const hue = h % 360;
 	const hue2 = (hue + 40 + (h % 50)) % 360;

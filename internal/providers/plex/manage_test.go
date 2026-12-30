@@ -186,6 +186,36 @@ func TestRecentlyAdded(t *testing.T) {
 	}
 }
 
+// A title's logo is listed in the item's Image array and stays transparent.
+func TestLogoImage(t *testing.T) {
+	f, srv := newFakePlex(t)
+	f.json("/library/metadata/60", []byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"60","thumb":"/library/metadata/60/thumb/1","Image":[
+		{"type":"coverPoster","url":"/library/metadata/60/thumb/1"},{"type":"clearLogo","url":"/library/metadata/60/clearLogo/2"}]}]}}`))
+	f.json("/library/metadata/61", []byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"61","Image":[{"type":"clearLogo","url":"https://images.example.invalid/x.png"}]}]}}`))
+	f.json("/library/metadata/62", []byte(`{"MediaContainer":{"Metadata":[{"ratingKey":"62","thumb":"/library/metadata/62/thumb/1","Image":"unexpected"}]}}`))
+	var asked []string
+	f.routes["/photo/:/transcode"] = func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Query().Get("url")+" "+r.URL.Query().Get("format"))
+		w.Header().Set("Content-Type", "image/png")
+	}
+	p := newTestProvider(t, srv, testToken)
+	for _, c := range []struct {
+		id, kind string
+		want     providers.ErrorKind
+	}{{"60", "logo", ""}, {"61", "logo", providers.ErrNotFound}, {"62", "logo", providers.ErrNotFound}, {"62", "primary", ""}} {
+		rc, _, err := p.Image(context.Background(), c.id, c.kind, 400)
+		if err == nil {
+			rc.Close()
+		}
+		if (err == nil) != (c.want == "") || err != nil && providers.KindOf(err) != c.want {
+			t.Errorf("%s %s: %v", c.id, c.kind, err)
+		}
+	}
+	if len(asked) != 2 || asked[0] != "/library/metadata/60/clearLogo/2 png" || asked[1] != "/library/metadata/62/thumb/1 " {
+		t.Errorf("asked %q", asked)
+	}
+}
+
 func TestImage(t *testing.T) {
 	f, srv := newFakePlex(t)
 	var transcodeURL string
@@ -232,7 +262,7 @@ func TestImage(t *testing.T) {
 	if _, _, err := p.Image(context.Background(), "55", "primary", 0); providers.KindOf(err) != providers.ErrNotFound {
 		t.Errorf("external: %v", err)
 	}
-	if _, _, err := p.Image(context.Background(), "4001", "logo", 0); providers.KindOf(err) != providers.ErrUnsupported {
+	if _, _, err := p.Image(context.Background(), "4001", "disc", 0); providers.KindOf(err) != providers.ErrUnsupported {
 		t.Errorf("kind: %v", err)
 	}
 	if _, _, err := p.Image(context.Background(), "../x", "primary", 0); err == nil {

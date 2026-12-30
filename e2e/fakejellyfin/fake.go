@@ -589,7 +589,7 @@ func (f *Fake) items(w http.ResponseWriter, r *http.Request, s *fakeServer) {
 // by the browser through Waywatch's image proxy succeed.
 func (f *Fake) image(w http.ResponseWriter, r *http.Request, _ *fakeServer) {
 	switch r.PathValue("type") {
-	case "Primary", "Backdrop", "Thumb":
+	case "Primary", "Backdrop", "Thumb", "Logo":
 	default:
 		http.NotFound(w, r)
 		return

@@ -279,9 +279,9 @@ func (s *Server) image(w http.ResponseWriter, r *http.Request) error {
 	switch kind {
 	case "", "primary":
 		kind = "primary"
-	case "backdrop", "thumb":
+	case "backdrop", "thumb", "logo":
 	default:
-		return badRequest("kind must be primary, backdrop or thumb")
+		return badRequest("kind must be primary, backdrop, thumb or logo")
 	}
 	width := clampInt(r.URL.Query().Get("w"), 300, 32, 1280)
 	prov, err := s.Tracker.Provider(serverID)

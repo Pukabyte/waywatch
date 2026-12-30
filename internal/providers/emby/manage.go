@@ -236,7 +236,7 @@ func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.Me
 const maxImageBytes = 20 << 20
 
 // Image implements providers.ImageFetcher via
-// GET /Items/{Id}/Images/{Primary|Backdrop/0|Thumb}. Pass MediaItem.ImageItemID
+// GET /Items/{Id}/Images/{Primary|Backdrop/0|Thumb|Logo}. Pass MediaItem.ImageItemID
 // as itemID to get series art for episodes.
 func (p *Provider) Image(ctx context.Context, itemID, kind string, maxWidth int) (io.ReadCloser, string, error) {
 	var typ string
@@ -247,6 +247,8 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, maxWidth int)
 		typ = "Backdrop/0"
 	case "thumb":
 		typ = "Thumb"
+	case "logo":
+		typ = "Logo"
 	default:
 		return nil, "", &providers.Error{Kind: providers.ErrUnsupported, Op: "image", Err: errors.New("unknown image kind " + strconv.Quote(kind))}
 	}

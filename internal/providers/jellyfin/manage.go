@@ -325,7 +325,7 @@ func (p *Provider) RecentlyAdded(ctx context.Context, limit int) ([]providers.Me
 // maxImageBytes bounds an image body streamed to the browser.
 const maxImageBytes = 20 << 20
 
-var imageTypes = map[string]string{"primary": "Primary", "backdrop": "Backdrop", "thumb": "Thumb"}
+var imageTypes = map[string]string{"primary": "Primary", "backdrop": "Backdrop", "thumb": "Thumb", "logo": "Logo"}
 
 // Image streams artwork from GET /Items/{id}/Images/{type}. For an episode,
 // pass MediaItem.ImageItemID (the series) to get series artwork.

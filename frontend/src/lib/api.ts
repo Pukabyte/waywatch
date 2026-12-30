@@ -173,7 +173,7 @@ export function errorText(err: unknown): { message: string; hint: string } {
 export function imageUrl(
 	serverId: number,
 	itemId: string | null | undefined,
-	kind: 'primary' | 'backdrop' | 'thumb' = 'primary',
+	kind: 'primary' | 'backdrop' | 'thumb' | 'logo' = 'primary',
 	width = 300
 ): string | null {
 	if (!itemId) return null;
