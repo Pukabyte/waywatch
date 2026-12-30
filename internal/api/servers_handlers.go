@@ -93,6 +93,7 @@ type testInput struct {
 	Provider      providers.Kind `json:"provider"`
 	URL           string         `json:"url"`
 	APIKey        string         `json:"api_key"`
+	AdminAPIKey   *string        `json:"admin_api_key"`
 	TLSSkipVerify bool           `json:"tls_skip_verify"`
 	CACertPEM     string         `json:"ca_cert_pem"`
 	ServerID      int64          `json:"server_id"` // reuse the stored key of an existing server
@@ -103,17 +104,22 @@ func (s *Server) testServer(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &in); err != nil {
 		return err
 	}
-	if in.APIKey == "" && in.ServerID > 0 {
+	if in.ServerID > 0 && (in.APIKey == "" || in.AdminAPIKey == nil) {
 		// The stored key is sent to the URL in the request, so only a
 		// caller who may manage that server can borrow it.
 		if !principal(r).CanServer(in.ServerID) {
 			return servers.ErrNotFound
 		}
-		_, cfg, err := s.Servers.ProviderConfig(r.Context(), in.ServerID)
+		stored, cfg, err := s.Servers.ProviderConfig(r.Context(), in.ServerID)
 		if err != nil {
 			return err
 		}
-		in.APIKey = cfg.Credential.APIKey
+		if in.APIKey == "" {
+			in.APIKey = cfg.Credential.APIKey
+		}
+		if in.AdminAPIKey == nil && stored.Provider == providers.KindSilo && (in.Provider == "" || in.Provider == providers.KindSilo) {
+			in.AdminAPIKey = &cfg.Credential.AdminAPIKey
+		}
 	}
 	return ok(w, s.runTest(r.Context(), in))
 }
@@ -169,7 +175,11 @@ func (s *Server) runTest(ctx context.Context, in testInput) TestResult {
 		res.Steps = append(res.Steps, TestStep{Name: "auth", Message: "No API key given.", Hint: apiKeyHint(kind)})
 		return res
 	}
-	prov, err := providers.New(kind, providers.Config{BaseURL: u, Credential: providers.Credential{APIKey: strings.TrimSpace(in.APIKey)},
+	adminKey := ""
+	if in.AdminAPIKey != nil {
+		adminKey = strings.TrimSpace(*in.AdminAPIKey)
+	}
+	prov, err := providers.New(kind, providers.Config{BaseURL: u, Credential: providers.Credential{APIKey: strings.TrimSpace(in.APIKey), AdminAPIKey: adminKey},
 		HTTP: client, ClientName: s.Servers.ClientName, DeviceID: s.Servers.DeviceID + "-test", Version: s.Version})
 	if err != nil {
 		res.Steps = append(res.Steps, TestStep{Name: "auth", Message: err.Error()})
@@ -260,7 +270,7 @@ func (s *Server) createServer(w http.ResponseWriter, r *http.Request) error {
 	if in.CACertPEM != nil {
 		ca = *in.CACertPEM
 	}
-	test := s.runTest(r.Context(), testInput{Provider: in.Provider, URL: in.URL, APIKey: in.APIKey, TLSSkipVerify: in.TLSSkipVerify, CACertPEM: ca})
+	test := s.runTest(r.Context(), testInput{AdminAPIKey: in.AdminAPIKey, Provider: in.Provider, URL: in.URL, APIKey: in.APIKey, TLSSkipVerify: in.TLSSkipVerify, CACertPEM: ca})
 	if !test.OK {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": map[string]string{"code": "connection_failed", "message": "The connection test failed."}, "test": test})
 		return nil

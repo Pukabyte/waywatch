@@ -26,6 +26,13 @@ func TestServerTestCannotBorrowAnOutOfScopeKey(t *testing.T) {
 	if code := scoped.do("POST", "/api/v1/servers/test", body(other), nil); code != 404 {
 		t.Fatalf("test with another server's stored key: %d, want 404", code)
 	}
+	// A replacement primary key must not bypass authorization when the
+	// omitted secondary credential could still be borrowed from server_id.
+	replacement := body(other)
+	replacement["api_key"] = "good-key"
+	if code := scoped.do("POST", "/api/v1/servers/test", replacement, nil); code != 404 {
+		t.Fatalf("test with replacement primary and out-of-scope secondary: %d", code)
+	}
 	var res TestResult
 	if code := scoped.do("POST", "/api/v1/servers/test", body(mine), &res); code != 200 || !res.OK {
 		t.Fatalf("test with own server's stored key: %d %+v", code, res)

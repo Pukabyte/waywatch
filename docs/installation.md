@@ -307,7 +307,7 @@ uses and what is unverified.
 1. Open Silo's admin settings as an administrator and create an API key.
 2. Grant the `admin:monitor:read` scope (required). Add
    `admin:sessions:control` if Waywatch should be able to stop streams and
-   send messages. Library information needs an unscoped admin key.
+   send messages. Keep this scoped key for monitoring and push updates.
 3. Paste the key into Waywatch.
 
 Use Silo's **native** address (port 8090 in Silo's default Compose file), not
@@ -349,3 +349,25 @@ In Docker, `localhost` and `127.0.0.1` mean the Waywatch container itself,
 not the host. Use the host's LAN address, or put Waywatch on the same Docker
 network as the media server and use the media server's service or container
 name (for example `http://jellyfin:8096`).
+
+### Optional Silo administrator credential
+
+Silo requires `admin:monitor:read` explicitly for its monitoring event socket,
+while its libraries, scheduled tasks and activity log endpoints require an
+unscoped administrator key. To use both, choose Silo in the server form, keep
+the scoped monitoring key in **API key**, and optionally enter a separate
+unscoped administrator key in **Administrator API key**. This second key has
+full administrator authority; Waywatch confines its use to GET requests for
+`/api/v2/libraries`, `/api/v2/admin/tasks` and `/api/v2/admin/logs/audit`, including
+capability probes. It is encrypted with the existing server credential and never
+returned by the server API or shown again in the form. See the authorization
+contracts in [Silo API research](research/silo-api.md).
+
+When editing, **Keep existing administrator key** preserves it, **Set or replace**
+requires a new value, and **Remove** clears it. Connection tests use the same
+selection. Existing single-key configurations continue to work unchanged.
+
+For API clients, server create/update and connection-test requests accept
+`admin_api_key`. Omit it or send null to preserve/reuse the stored secondary key;
+send an empty string to remove it (or test without it). Rotating `api_key` leaves
+the secondary key unchanged. Nonempty secondary keys are accepted only for Silo.

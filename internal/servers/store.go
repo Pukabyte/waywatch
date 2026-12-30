@@ -54,6 +54,7 @@ type Input struct {
 	Provider      providers.Kind `json:"provider"`
 	URL           string         `json:"url"`
 	APIKey        string         `json:"api_key"`
+	AdminAPIKey   *string        `json:"admin_api_key"` // nil preserves; empty clears Silo administrator key
 	TLSSkipVerify bool           `json:"tls_skip_verify"`
 	CACertPEM     *string        `json:"ca_cert_pem"` // nil = unchanged on update
 	Enabled       *bool          `json:"enabled"`
@@ -213,6 +214,16 @@ func (in *Input) Validate(requireKey bool) error {
 	if len(in.APIKey) > 512 {
 		return errors.New("API key is too long")
 	}
+	if in.AdminAPIKey != nil {
+		key := strings.TrimSpace(*in.AdminAPIKey)
+		if len(key) > 512 || strings.ContainsAny(key, "\r\n") {
+			return errors.New("invalid administrator API key")
+		}
+		if key != "" && in.Provider != providers.KindSilo {
+			return errors.New("administrator API key is only supported for Silo")
+		}
+		in.AdminAPIKey = &key
+	}
 	if in.CACertPEM != nil && len(*in.CACertPEM) > 64*1024 {
 		return errors.New("CA certificate is too large")
 	}
@@ -231,7 +242,11 @@ func (st *Store) Create(ctx context.Context, in Input, info *providers.ServerInf
 	if err := in.Validate(true); err != nil {
 		return 0, err
 	}
-	cred, err := st.seal(providers.Credential{APIKey: in.APIKey})
+	credential := providers.Credential{APIKey: in.APIKey}
+	if in.AdminAPIKey != nil {
+		credential.AdminAPIKey = *in.AdminAPIKey
+	}
+	cred, err := st.seal(credential)
 	if err != nil {
 		return 0, err
 	}
@@ -287,8 +302,26 @@ func (st *Store) Update(ctx context.Context, id int64, in Input) error {
 			in.Name, in.URL, in.TLSSkipVerify, now, id); err != nil {
 			return err
 		}
-		if in.APIKey != "" {
-			cred, err := st.seal(providers.Credential{APIKey: in.APIKey})
+		if in.APIKey != "" || in.AdminAPIKey != nil {
+			var enc []byte
+			if err := tx.QueryRowContext(ctx, `SELECT credential_enc FROM servers WHERE id=?`, id).Scan(&enc); err != nil {
+				return err
+			}
+			plaintext, err := st.box.Open(enc)
+			if err != nil {
+				return err
+			}
+			var credential providers.Credential
+			if err := json.Unmarshal(plaintext, &credential); err != nil {
+				return err
+			}
+			if in.APIKey != "" {
+				credential.APIKey = in.APIKey
+			}
+			if in.AdminAPIKey != nil {
+				credential.AdminAPIKey = *in.AdminAPIKey
+			}
+			cred, err := st.seal(credential)
 			if err != nil {
 				return err
 			}

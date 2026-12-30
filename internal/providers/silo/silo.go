@@ -41,6 +41,7 @@ func init() {
 type Provider struct {
 	cfg     providers.Config
 	c       *httpx.Client
+	admin   *httpx.Client // restricted to administrator read endpoints
 	pub     *httpx.Client // same server, no credentials
 	now     func() time.Time
 	seqM    sync.Mutex
@@ -98,7 +99,23 @@ func New(cfg providers.Config) (providers.Provider, error) {
 		seq:   map[string]int64{},
 		local: newLocalState(cfg.LocalDB),
 	}
+	p.admin = p.c
+	if adminKey := strings.TrimSpace(cfg.Credential.AdminAPIKey); adminKey != "" {
+		client := *p.c
+		client.Auth = func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+adminKey) }
+		p.admin = &client
+	}
 	return p, nil
+}
+
+// readClient confines the optional administrator credential to these reads.
+func (p *Provider) readClient(path string) *httpx.Client {
+	switch path {
+	case apiPrefix + "/libraries", apiPrefix + "/admin/tasks", apiPrefix + "/admin/logs/audit":
+		return p.admin
+	default:
+		return p.c
+	}
 }
 
 func userAgent(cfg providers.Config) string {
