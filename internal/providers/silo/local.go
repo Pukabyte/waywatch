@@ -143,6 +143,7 @@ type localState struct {
 
 	mu       sync.Mutex
 	db       *sql.DB
+	closed   bool
 	failedAt time.Time
 	lastErr  error
 	checked  map[string]bool // features whose schema passed on the open handle
@@ -162,6 +163,9 @@ func newLocalState(value string) *localState {
 func (s *localState) get(ctx context.Context, feature string, validate func(context.Context, *sql.DB) error) (*sql.DB, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed {
+		return nil, fmt.Errorf("%w: provider is closed", localdb.ErrUnavailable)
+	}
 	if s.db == nil {
 		if !s.failedAt.IsZero() && s.now().Sub(s.failedAt) < reopenAfterFailure {
 			return nil, s.lastErr
@@ -250,12 +254,22 @@ func (s *localState) use(ctx context.Context, feature string, schema []pgTable, 
 	return nil
 }
 
-// close releases the handle; for tests.
-func (s *localState) close() {
+// Close releases the local PostgreSQL pool when a provider is retired.
+func (p *Provider) Close() error {
+	if p.local == nil {
+		return nil
+	}
+	return p.local.close()
+}
+
+func (s *localState) close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closed = true
 	if s.db != nil {
-		_ = s.db.Close()
+		err := s.db.Close()
 		s.db = nil
+		return err
 	}
+	return nil
 }

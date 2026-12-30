@@ -134,7 +134,7 @@ func localProvider(t *testing.T, f *fakePG, api *Provider) *Provider {
 		},
 		now: func() time.Time { return now },
 	}
-	t.Cleanup(api.local.close)
+	t.Cleanup(func() { _ = api.local.close() })
 	return api
 }
 
