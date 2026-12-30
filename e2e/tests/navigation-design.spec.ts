@@ -86,3 +86,20 @@ test('quick search opens pages and searches the history from the keyboard', asyn
 	});
 	await expect(field).toBeFocused();
 });
+
+test('quick search keeps the focus when it is opened during a page change', async ({ page }) => {
+	await page.goto('/servers');
+	await expect(page.getByRole('heading', { name: 'Servers', exact: true })).toBeVisible();
+	// The address changes first; the router clears the focus a moment later.
+	await page.evaluate(() => {
+		const push = history.pushState;
+		history.pushState = function (...args) {
+			push.apply(this, args);
+			history.pushState = push;
+			window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+		};
+	});
+	await page.getByRole('complementary', { name: 'Primary' }).getByRole('link', { name: 'History' }).click();
+	await expect(page.getByRole('heading', { name: 'History', exact: true, includeHidden: true })).toBeAttached();
+	await expect(page.getByRole('dialog', { name: 'Search Waywatch' }).getByRole('combobox')).toBeFocused();
+});

@@ -2,6 +2,7 @@
 	// Finds pages, servers, people and titles from anywhere (Ctrl+K or Cmd+K).
 	// An ARIA combobox in a native modal dialog; every result is a real link,
 	// so it can also be opened in a new tab.
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api } from '../api.ts';
 	import { directory } from '../directory.svelte.ts';
@@ -103,6 +104,10 @@
 	function close() {
 		dialog?.close();
 	}
+	// The router clears the focus during a page change, also when this was opened meanwhile.
+	afterNavigate(() => {
+		if (dialog?.open) input?.focus();
+	});
 
 	/** Fills one group as soon as its own answer is in. */
 	async function fill(signal: AbortSignal, get: () => Promise<Entry[]>, set: (e: Entry[]) => void) {

@@ -5,6 +5,12 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.39] - 2026-12-30
+
+### Fixed
+
+- Quick search keeps the keyboard focus when it is opened while a page is still changing. Before, what you typed could go nowhere.
+
 ## [0.1.0-beta.38] - 2026-12-30
 
 ### Changed

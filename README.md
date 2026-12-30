@@ -70,7 +70,7 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.38`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.39`): the
 `latest` tag only follows final releases.
 
 No folder to prepare, the quickest way to try it:
@@ -78,7 +78,7 @@ No folder to prepare, the quickest way to try it:
 ```sh
 docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v waywatch-data:/data --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.38
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.39
 ```
 
 Or with Docker Compose and the data in a folder of your own:
