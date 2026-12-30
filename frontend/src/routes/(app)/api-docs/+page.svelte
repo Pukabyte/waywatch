@@ -147,7 +147,7 @@
 														<tbody>
 															{#each o.op.parameters as p (p.in + p.name)}
 																<tr class="border-t border-line">
-																	<td class="py-1 pr-3 font-mono text-fg">{p.name}{#if p.required}<span class="text-bad" aria-label="required"> *</span>{/if}</td>
+																	<td class="py-1 pr-3 font-mono text-fg">{p.name}{#if p.required}<span class="text-bad" aria-label="required">{' '}*</span>{/if}</td>
 																	<td class="py-1 pr-3 text-muted">{p.in}</td>
 																	<td class="py-1 pr-3 font-mono text-muted">{p.schema?.type === 'array' ? 'string[]' : (p.schema?.type ?? '')}</td>
 																	<td class="py-1 text-muted">{p.description ?? ''}</td>

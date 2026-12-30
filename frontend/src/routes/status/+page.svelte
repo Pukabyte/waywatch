@@ -119,7 +119,7 @@
 							</div>
 							<p class="text-xs text-subtle">
 								{formatDateTime(m.starts_at)} to {formatDateTime(m.ends_at)}{#if m.affected?.length}
-									· {m.affected.join(', ')}{/if}
+									{' '}· {m.affected.join(', ')}{/if}
 							</p>
 							{#if m.description}<p class="mt-1 text-sm whitespace-pre-line text-muted">{m.description}</p>{/if}
 						</article>

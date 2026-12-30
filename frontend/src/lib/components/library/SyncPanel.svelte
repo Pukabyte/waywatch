@@ -6,7 +6,7 @@
 	import { clock } from '../../clock.svelte.ts';
 	import { toast } from '../../toast.svelte.ts';
 	import { formatDuration, formatNumber, relativeTime } from '../../format.ts';
-	import { passProgress, syncPhase, type ServerStatus, type StatusResponse, type SyncPhase } from '../../library.ts';
+	import { passProgress, passTotal, syncPhase, type ServerStatus, type StatusResponse, type SyncPhase } from '../../library.ts';
 	import Notice from '../Notice.svelte';
 	import ProviderBadge from '../ProviderBadge.svelte';
 	import type { ProviderKind } from '../../types.ts';
@@ -72,6 +72,7 @@
 		<ul class="divide-y divide-line">
 			{#each status.servers as s (s.server_id)}
 				{@const phase = syncPhase(s)}
+				{@const total = passTotal(s)}
 				{@const pct = passProgress(s)}
 				<li class="flex flex-col gap-2 px-pad py-3 sm:flex-row sm:items-start" data-testid="library-sync-{s.server_id}">
 					<div class="min-w-0 flex-1 space-y-1">
@@ -92,8 +93,8 @@
 						</p>
 						{#if s.sync.running}
 							<p class="text-xs text-muted">
-								Sync in progress: {formatNumber(s.sync.items_seen)}{#if s.sync.items_total != null}
-									of {formatNumber(s.sync.items_total)}{/if} items read
+								Sync in progress: {formatNumber(s.sync.items_seen)}{#if total != null}
+									{' '}of about {formatNumber(total)}{/if} items read
 								{#if pct != null}
 									<progress class="ml-1 h-1.5 w-24 align-middle" max="100" value={pct} aria-label="Sync progress">{pct}%</progress>
 								{/if}

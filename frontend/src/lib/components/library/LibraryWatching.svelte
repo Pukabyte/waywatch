@@ -141,7 +141,7 @@
 					Present items with at least one finished play in the last {days} days.
 				{:else}
 					Present items with no finished play in Waywatch's history{#if w?.history_start}
-						(which starts {formatDate(w.history_start)}){/if}, added at least {minAge} days ago. Plays
+						{' '}(which starts {formatDate(w.history_start)}){/if}, added at least {minAge} days ago. Plays
 					before Waywatch was installed are unknown unless imported.
 				{/if}
 			</p>

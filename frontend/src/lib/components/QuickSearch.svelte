@@ -190,7 +190,7 @@
 	function onShortcut(e: KeyboardEvent) {
 		if (e.key.toLowerCase() !== 'k' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
 		e.preventDefault();
-		if (open) close();
+		if (dialog?.open) close(); // the close event, and so `open`, come later
 		else show();
 	}
 </script>
@@ -214,6 +214,7 @@
 	class="quick mx-auto mt-[max(0.75rem,10dvh)] mb-auto w-[calc(100%-1.5rem)] max-w-xl rounded-card border border-line-strong bg-surface p-0 text-fg shadow-[var(--ww-shadow)]"
 	aria-label="Search Waywatch"
 	onclose={() => {
+		if (dialog?.open) return; // opened again before this event arrived
 		open = false;
 		stop();
 	}}

@@ -230,7 +230,7 @@
 								<td class="num text-right">{formatNumber(l.cold_items)}</td>
 								<td class="num text-right">
 									{formatBytes(l.cold_size_bytes)}{#if l.cold_without_size > 0}
-										<span class="text-xs text-muted"> ({formatNumber(l.cold_without_size)} without size)</span>{/if}
+										{' '}<span class="text-xs text-muted">({formatNumber(l.cold_without_size)} without size)</span>{/if}
 								</td>
 							</tr>
 						{/each}

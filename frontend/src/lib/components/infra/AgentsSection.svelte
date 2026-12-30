@@ -100,7 +100,7 @@
 		<div class="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
 			<div class="px-pad py-3">
 				<p class="eyebrow">Online agents</p>
-				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{online}<span class="text-base font-normal text-muted"> / {agents.data.length}</span></p>
+				<p class="num mt-1 text-2xl font-semibold tracking-tight text-fg">{online}<span class="text-base font-normal text-muted">{' '}/ {agents.data.length}</span></p>
 			</div>
 			<div class="px-pad py-3">
 				<p class="eyebrow">Metrics coverage</p>

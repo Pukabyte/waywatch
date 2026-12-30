@@ -26,7 +26,7 @@
 	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatBitrate(total)}</p>
 	<p class="text-xs text-muted">
 		estimated from bitrates{#if item.size !== 's' && total}
-			· {formatBitrate(transcoded)} transcoded{/if}{#if unreported}
-			· {unreported} without a bitrate{/if}
+			{' '}· {formatBitrate(transcoded)} transcoded{/if}{#if unreported}
+			{' '}· {unreported} without a bitrate{/if}
 	</p>
 </TileCard>

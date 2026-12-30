@@ -310,11 +310,22 @@ export function syncPhase(s: ServerStatus): SyncPhase {
 	return 'complete';
 }
 
+/**
+ * About how many items the current pass will read, or null when unknown. The
+ * pass's own total misses every library that has not started or reports none
+ * (local databases do not), so until it covers all of them a synced server
+ * uses the number of items it already tracks.
+ */
+export function passTotal(s: ServerStatus): number | null {
+	const whole = s.libraries.length > 0 && s.libraries.every((l) => l.items_total != null);
+	const t = whole ? s.sync.items_total : s.complete ? s.items : null;
+	return t && t >= s.sync.items_seen ? t : null;
+}
+
 /** Items read in the current pass as a percentage, when the total is known. */
 export function passProgress(s: ServerStatus): number | null {
-	const t = s.sync.items_total;
-	if (!s.sync.running || t == null || t <= 0) return null;
-	return Math.min(100, Math.round((s.sync.items_seen / t) * 100));
+	const t = passTotal(s);
+	return s.sync.running && t ? Math.round((s.sync.items_seen / t) * 100) : null;
 }
 
 /** True when none of the servers in view has completed a sync. */

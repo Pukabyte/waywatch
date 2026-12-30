@@ -17,6 +17,6 @@
 	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatNumber(sessions.length)}</p>
 	<p class="text-xs text-muted">
 		{liveAsOf() || 'right now'}{#if item.size !== 's' && sessions.length}
-			· {formatNumber(sessions.length - paused)} playing, {formatNumber(paused)} paused{/if}
+			{' '}· {formatNumber(sessions.length - paused)} playing, {formatNumber(paused)} paused{/if}
 	</p>
 </TileCard>

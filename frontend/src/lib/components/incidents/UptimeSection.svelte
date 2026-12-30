@@ -54,8 +54,8 @@
 							{#if span}
 								<dd class="text-xs text-subtle">
 									{#if span.down_ms > 0}down {formatDuration(span.down_ms)}{:else}no downtime{/if}{#if span.maintenance_ms > 0}
-										· maintenance {formatDuration(span.maintenance_ms)}{/if}{#if span.no_data_ms > 0}
-										· no data {formatDuration(span.no_data_ms)}{/if}
+										{' '}· maintenance {formatDuration(span.maintenance_ms)}{/if}{#if span.no_data_ms > 0}
+										{' '}· no data {formatDuration(span.no_data_ms)}{/if}
 								</dd>
 							{/if}
 						</div>

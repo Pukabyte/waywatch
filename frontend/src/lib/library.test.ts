@@ -8,7 +8,7 @@ import {
 	incompleteServers,
 	itemLabel,
 	noCompleteData,
-	passProgress,
+	passProgress, passTotal,
 	syncPhase,
 	transcodeShare,
 	type ServerStatus
@@ -98,8 +98,14 @@ describe('sync state', () => {
 		expect(syncPhase(status())).toBe('complete');
 	});
 	it('reports progress only with a known total', () => {
-		expect(passProgress(status({}, { running: true, items_seen: 5, items_total: 20 }))).toBe(25);
-		expect(passProgress(status({}, { running: true, items_total: null }))).toBeNull();
+		const lib = (items_total: number | null) => ({ id: '1', name: 'Movies', done: false, items_seen: 5, items_total });
+		const pass = { running: true, items_seen: 5, items_total: 20 };
+		expect(passProgress(status({ libraries: [lib(20)] }, pass))).toBe(25);
+		// One library reports no total: the tracked items count, not the partial sum.
+		const partial = { libraries: [lib(20), lib(null)], items: 50 };
+		expect(passTotal(status(partial, pass))).toBe(50);
+		expect(passTotal(status({ ...partial, complete: false }, pass))).toBeNull(); // a first sync
+		expect(passTotal(status({ ...partial, items: 4 }, pass))).toBeNull(); // never less than was read
 		expect(passProgress(status())).toBeNull();
 	});
 	it('lists incomplete servers with the reason', () => {

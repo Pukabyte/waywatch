@@ -5,6 +5,14 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.36] - 2026-12-30
+
+### Fixed
+
+- The progress of a library sync could say that more items were read than the server has, such as "1,476,476 of 8,200". The total only counted some of the libraries. It now covers all of them, or is left out when it is not known. The sync itself was not affected.
+- Quick search opens again when Ctrl+K is pressed right after it was closed.
+- Missing spaces between words, for example in the sync progress, the **Active streams** and **Bandwidth** widgets, uptime details, library tables, people and the status page.
+
 ## [0.1.0-beta.35] - 2026-12-30
 
 ### Added

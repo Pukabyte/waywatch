@@ -76,4 +76,13 @@ test('quick search opens pages and searches the history from the keyboard', asyn
 	await field.fill('no such thing & more');
 	await page.keyboard.press('Enter');
 	await expect(page).toHaveURL(/\/history\?q=no%20such%20thing%20%26%20more$/);
+
+	// Closing and opening again in one go: the dialog reports the close only later.
+	await page.keyboard.press('Control+k');
+	await expect(field).toBeFocused();
+	await page.evaluate(() => {
+		document.querySelector<HTMLDialogElement>('dialog[open]')?.close();
+		window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+	});
+	await expect(field).toBeFocused();
 });
