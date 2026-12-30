@@ -1,6 +1,7 @@
 package jellyfin
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -366,6 +367,7 @@ type limitedBody struct {
 type taskDTO struct {
 	ID                        string   `json:"Id"`
 	Name                      string   `json:"Name"`
+	Description               string   `json:"Description"`
 	Category                  string   `json:"Category"`
 	State                     string   `json:"State"`
 	CurrentProgressPercentage *float64 `json:"CurrentProgressPercentage"`
@@ -373,7 +375,9 @@ type taskDTO struct {
 		StartTimeUtc jfTime `json:"StartTimeUtc"`
 		EndTimeUtc   jfTime `json:"EndTimeUtc"`
 		Status       string `json:"Status"`
+		ErrorMessage string `json:"ErrorMessage"`
 	} `json:"LastExecutionResult"`
+	Triggers []providers.MediaBrowserTrigger `json:"Triggers"`
 }
 
 // ScheduledTasks lists visible maintenance tasks (GET /ScheduledTasks).
@@ -386,10 +390,12 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 	out := make([]providers.ScheduledTask, 0, len(raw))
 	for _, t := range raw {
 		st := providers.ScheduledTask{
-			ID:       t.ID,
-			Name:     t.Name,
-			Category: t.Category,
-			State:    strings.ToLower(t.State),
+			ID:          t.ID,
+			Name:        t.Name,
+			Description: t.Description,
+			Category:    t.Category,
+			State:       strings.ToLower(t.State),
+			Schedule:    providers.MediaBrowserSchedule(t.Triggers),
 		}
 		if st.State == "" {
 			st.State = "idle"
@@ -400,10 +406,54 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 		}
 		if r := t.LastExecutionResult; r != nil {
 			st.LastStatus = strings.ToLower(r.Status)
+			st.LastError = r.ErrorMessage
 			st.LastStarted = r.StartTimeUtc.Time
 			st.LastEnded = r.EndTimeUtc.Time
 		}
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+// ---------------------------------------------------------------- activity log
+
+type activityLogDTO struct {
+	Items []struct {
+		ID            int64  `json:"Id"`
+		Name          string `json:"Name"`
+		Overview      string `json:"Overview"`
+		ShortOverview string `json:"ShortOverview"`
+		Type          string `json:"Type"`
+		Date          jfTime `json:"Date"`
+		UserID        string `json:"UserId"`
+		Severity      string `json:"Severity"`
+	} `json:"Items"`
+	TotalRecordCount int `json:"TotalRecordCount"`
+}
+
+// ActivityLog reads one page of the server's activity log, newest first
+// (GET /System/ActivityLog/Entries).
+func (p *Provider) ActivityLog(ctx context.Context, cursor string, limit int) (providers.ActivityLogPage, error) {
+	offset, err := providers.OffsetCursor(cursor)
+	if err != nil {
+		return providers.ActivityLogPage{}, err
+	}
+	var res activityLogDTO
+	q := url.Values{"startIndex": {strconv.Itoa(offset)}, "limit": {strconv.Itoa(limit)}}
+	if err := p.c.Do(ctx, http.MethodGet, "/System/ActivityLog/Entries", q, nil, &res); err != nil {
+		return providers.ActivityLogPage{}, err
+	}
+	page := providers.ActivityLogPage{Next: providers.NextOffset(offset, len(res.Items), limit, res.TotalRecordCount)}
+	for _, e := range res.Items {
+		page.Entries = append(page.Entries, providers.ActivityEntry{
+			ID:       strconv.FormatInt(e.ID, 10),
+			Time:     e.Date.Time,
+			Severity: providers.ActivitySeverity(e.Severity),
+			Type:     e.Type,
+			Title:    e.Name,
+			Detail:   cmp.Or(e.ShortOverview, e.Overview),
+			UserID:   cleanGuid(e.UserID),
+		})
+	}
+	return page, nil
 }

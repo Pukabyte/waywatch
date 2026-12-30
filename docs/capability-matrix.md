@@ -52,9 +52,9 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
 | Server device registry | Not yet | Not yet | No documented endpoint | Not yet |
 | Recently added | Yes (scheduled reports) | Yes (scheduled reports) | Yes (scheduled reports) | Scope (probed; scheduled reports) |
 | Library items ([library.md](library.md)) | Yes (`/Items` per library) | Yes (`/Items` per library) | Yes (section listings; HDR and external ids only when Plex includes them, unverified) | Scope: `admin:monitor:read` (catalog listing; no run time or width) |
-| Scheduled tasks | Not yet | Not yet | Not yet | Not yet |
+| Scheduled tasks | Yes | Yes | Yes (Butler tasks and running activities; Plex reports no last run; unverified live) | Scope: admin key (probed; unverified live) |
 | History import | Plugin (Playback Reporting; [imports.md](imports.md)) | Plugin (Playback Reporting; [imports.md](imports.md)) | Yes (views only; full history from Tautulli; [imports.md](imports.md)) | Scope (`/admin/playback-history`; [imports.md](imports.md)) |
-| Server activity log | Not yet | Not yet | No | Not yet |
+| Server activity log | Yes | Yes | No | Scope: unscoped admin key (the audit log; probed; unverified live) |
 
 ## Notes
 
@@ -79,5 +79,10 @@ the server API. **Not yet** = the server offers it, but no Waywatch feature uses
   message format. Waywatch reads them as documented by community client
   libraries and labels the resulting values in
   [research/plex-api.md](research/plex-api.md).
+- **Scheduled tasks and activity log.** Both are read from the media server
+  when somebody opens the server's page, and Waywatch stores nothing of them.
+  They are read-only: Waywatch does not start or stop tasks. On Silo the
+  activity log is the audit log, and only the names of changed fields are
+  shown, never their values.
 - **Devices page.** The Devices page lists the client devices Waywatch has seen
   in playback. It does not read the server's own device registry.

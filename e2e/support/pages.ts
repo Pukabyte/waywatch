@@ -60,6 +60,8 @@ export const STATIC_PAGES: AppPage[] = [
 export function dataPages(s: Showcase): AppPage[] {
 	return [
 		{ path: `/users/${s.userId}`, heading: s.userName },
+		{ path: `/servers/${s.server.id}`, heading: s.server.name },
+		{ path: `/servers/${s.server.id}?tab=activity`, heading: s.server.name },
 		{ path: `/history?play=${s.playId}`, heading: 'History' }
 	];
 }

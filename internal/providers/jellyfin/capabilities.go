@@ -47,7 +47,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		providers.CapLibraryItems:     native("Pages through each library's items (GET /Items) with codecs, file sizes, genres, cast and provider ids."),
 		providers.CapImages:           native(""),
 		providers.CapScheduledTasks:   native(""),
-		providers.CapActivityLog:      native("The core activity log holds start/stop events only and is kept 30 days by default."),
+		providers.CapActivityLog:      native("Jellyfin keeps its activity log for 30 days by default."),
 		providers.CapClientBuffering: {Support: providers.SupportUnavailable,
 			Note: "Jellyfin does not report client buffer state; Waywatch can only flag stalls it infers from position."},
 	}

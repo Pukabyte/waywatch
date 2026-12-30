@@ -226,8 +226,9 @@ with host names, server IDs and addresses scrubbed.
   hosts. Jellyfin 10.11.11 was covered by the second run for the read paths,
   library items, enable/disable and the event stream, but not for transcode
   details with full-length clips.
-- **Unused or unimplemented features.** Activity logs, and scheduled tasks
-  beyond listing them. (User enable and disable was verified in the
+- **Activity logs, and scheduled tasks beyond listing them.** The pages that
+  show schedules, errors and the activity log were built later, against
+  fixtures only. (User enable and disable was verified in the
   [second run](#second-run-2026-12-18).)
 
 ## Second run (2026-12-18)

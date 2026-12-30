@@ -57,7 +57,11 @@ func newFakeSilo(t *testing.T) (*fakeSilo, *httptest.Server) {
 	f.json("/api/v2/events/capabilities", []byte(`{"schema_version":1,"allowed":true,"channels":["sessions","catalog","downloads"],"state":"ready","revision":"r1"}`))
 	f.json("/api/v2/admin/devices", []byte(`{"items":[{"device_id":"dev-1","device_name":"Living Room","device_platform":"android_tv","user_id":"2","username":"viewer-one","email":"","last_updated":"2026-12-14T20:00:00.000Z","override_count":0,"profile_count":1,"profiles":[]}],"page":{"has_more":false}}`))
 	f.json("/api/v2/libraries", []byte(`{"items":[{"id":"1","name":"Films","type":"movies"},{"id":"2","name":"Shows","type":"series"},{"id":"3","name":"Reading","type":"ebooks"}]}`))
-	f.json("/api/v2/admin/tasks", []byte(`{"items":[{"key":"library_scan","name":"Scan libraries","category":"library","state":"running","progress":42.5,"manual_only":false,"triggers":[],"execution_scope":"process","last_execution":{"task_key":"library_scan","started_at":"2026-12-13T03:00:00.000Z","completed_at":"2026-12-13T03:05:00.000Z","status":"completed","duration_ms":300000}},{"key":"cleanup","name":"Cleanup","category":"system","state":"idle","progress":0,"manual_only":true,"triggers":[],"execution_scope":"process"}]}`))
+	f.json("/api/v2/admin/tasks", []byte(`{"items":[{"key":"library_scan","name":"Scan libraries","category":"library","state":"running","progress":42.5,"manual_only":false,"next_run_at":"2026-12-20T03:00:00.000Z","triggers":[{"type":"weekly","day_of_week":0,"time_of_day":"03:00"}],"execution_scope":"process","last_execution":{"task_key":"library_scan","started_at":"2026-12-13T03:00:00.000Z","completed_at":"2026-12-13T03:05:00.000Z","status":"completed","duration_ms":300000}},{"key":"cleanup","name":"Cleanup","category":"system","state":"idle","progress":0,"manual_only":true,"triggers":[],"execution_scope":"process"}]}`))
+	f.json("/api/v2/admin/logs/audit", []byte(`{"items":[
+		{"id":"7","timestamp":"2026-12-14T20:00:00.000Z","action":"user.update","method":"PATCH","path":"/api/v2/admin/users/2","path_pattern":"/api/v2/admin/users/{id}","status_code":200,"duration_ms":4,"client_ip":"203.0.113.7","user_id":"1","target_type":"user","target_id":"2","changes":[{"field":"role","before":"user","after":"admin"}]},
+		{"id":"6","timestamp":"2026-12-14T19:00:00.000Z","method":"POST","path":"/api/v2/admin/tasks/x/run","status_code":500,"duration_ms":4,"client_ip":""}],
+		"page":{"has_more":true,"next_cursor":"c2"}}`))
 	f.json("/api/v2/admin/playback-history", []byte(`{"items":[],"page":{"has_more":false}}`))
 	f.json("/api/v2/admin/catalog/items", []byte(`{"items":[
 		{"content_id":"movie-a","type":"movie","title":"Older Movie","year":2020,"added_at":"2026-12-01T00:00:00.000Z","library_ids":["1"],"versions":[]},
@@ -297,6 +301,9 @@ func TestScheduledTasks(t *testing.T) {
 	if t0.ID != "library_scan" || t0.Name != "Scan libraries" || t0.Category != "library" || t0.State != "running" || t0.Progress == nil || *t0.Progress != 42.5 || t0.LastStatus != "completed" || t0.LastStarted.IsZero() || t0.LastEnded.IsZero() {
 		t.Fatalf("task0 = %+v", t0)
 	}
+	if t0.Schedule != "Every Sunday at 03:00" || t0.NextRun.IsZero() {
+		t.Fatalf("task0 schedule = %+v", t0)
+	}
 	if tasks[1].Progress != nil || tasks[1].LastStatus != "" {
 		t.Fatalf("task1 = %+v", tasks[1])
 	}
@@ -396,5 +403,27 @@ func TestUserEmails(t *testing.T) {
 	got, err := newTestProvider(t, srv, testKey).UserEmails(context.Background())
 	if err != nil || len(got) != 1 || got["1"] != "owner@example.test" {
 		t.Fatalf("emails = %v %v", got, err)
+	}
+}
+
+func TestActivityLog(t *testing.T) {
+	f, srv := newFakeSilo(t)
+	page, err := newTestProvider(t, srv, testKey).ActivityLog(context.Background(), "c1", 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 2 || page.Next != "c2" {
+		t.Fatalf("page = %+v", page)
+	}
+	e := page.Entries[0]
+	if e.Title != "user.update" || e.Severity != "info" || e.UserID != "1" || e.Address != "203.0.113.7" ||
+		e.Detail != "user 2 · changed role · PATCH /api/v2/admin/users/{id} · HTTP 200" {
+		t.Errorf("entry = %+v", e)
+	}
+	if e := page.Entries[1]; e.Title != "POST /api/v2/admin/tasks/x/run" || e.Severity != "error" || e.Detail != "HTTP 500" {
+		t.Errorf("entry = %+v", e)
+	}
+	if q := f.requests[len(f.requests)-1].URL.Query(); q.Get("cursor") != "c1" || q.Get("limit") != "25" {
+		t.Errorf("query = %v", q)
 	}
 }

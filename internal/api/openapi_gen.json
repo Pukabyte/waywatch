@@ -3823,6 +3823,45 @@
         }
       }
     },
+    "GET /api/v1/servers/{id}/activity-log": {
+      "handler": "serverActivityLog",
+      "path_params": {
+        "id": "integer"
+      },
+      "query": [
+        {
+          "name": "cursor",
+          "type": "string"
+        },
+        {
+          "name": "limit",
+          "type": "integer"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "entries": {
+                "items": {
+                  "$ref": "#/components/schemas/api.serverLogEntry"
+                },
+                "type": "array"
+              },
+              "next_cursor": {
+                "type": "string"
+              },
+              "read_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/servers/{id}/checks": {
       "handler": "serverChecks",
       "path_params": {
@@ -3859,6 +3898,32 @@
               },
               "uptime_pct": {
                 "type": "number"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/servers/{id}/tasks": {
+      "handler": "serverTasks",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "read_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "tasks": {
+                "items": {
+                  "$ref": "#/components/schemas/providers.ScheduledTask"
+                },
+                "type": "array"
               }
             },
             "type": "object"
@@ -8170,6 +8235,45 @@
           "type": "boolean"
         },
         "stop_reason": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "api.serverLogEntry": {
+      "properties": {
+        "address": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "media_user_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "severity": {
+          "type": "string"
+        },
+        "time": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "user_id": {
+          "type": "string"
+        },
+        "user_name": {
           "type": "string"
         }
       },
@@ -15426,6 +15530,50 @@
         },
         "year": {
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "providers.ScheduledTask": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_ended": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_error": {
+          "type": "string"
+        },
+        "last_started": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_status": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "next_run": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "schedule": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
         }
       },
       "type": "object"

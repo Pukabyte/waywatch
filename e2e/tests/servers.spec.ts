@@ -101,3 +101,25 @@ test('a wrong API key fails the connection test with a hint and saves nothing', 
 	const list = await adminApi.get<{ servers: Server[] }>('/api/v1/servers');
 	expect(list.servers.map((s) => s.url)).not.toContain(fakeServerUrl(key));
 });
+
+test('read the scheduled tasks and the activity log of a server', async ({ page, adminApi }) => {
+	const name = `Tasks ${unique('tasks')}`;
+	const server = await adminApi.addFakeServer(unique('tasks'), name);
+	await page.goto('/servers');
+	await page.getByRole('link', { name: `Scheduled tasks of ${name}` }).click();
+	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+
+	const library = page.getByRole('region', { name: 'Library' });
+	await expect(library.getByRole('listitem')).toContainText('Every 12 hours');
+	await expect(library.getByRole('progressbar', { name: 'Progress of Scan Media Library' })).toHaveAttribute('aria-valuenow', '40');
+	await expect(page.getByRole('region', { name: 'Maintenance' })).toContainText('Disk is full');
+
+	await page.getByRole('link', { name: 'Activity log' }).click();
+	await expect(page).toHaveURL(new RegExp(`/servers/${server.id}\\?tab=activity`));
+	const log = page.getByRole('list', { name: 'Activity log' });
+	await expect(log.getByRole('listitem')).toHaveCount(50);
+	await expect(log.getByRole('listitem').first()).toContainText('Log entry 60');
+	await page.getByRole('button', { name: 'Load more' }).click();
+	await expect(log.getByRole('listitem')).toHaveCount(60);
+	await expect(page.getByText('End of the activity log.')).toBeVisible();
+});

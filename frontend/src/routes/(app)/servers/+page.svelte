@@ -9,7 +9,8 @@
 	import { live } from '#lib/live.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import { isAvailable } from '#lib/capabilities.ts';
+	import { hasCap, isAvailable } from '#lib/capabilities.ts';
+	import { serverTabs } from '#lib/server-log.ts';
 	import { formatDateTime, formatPercent, relativeTime } from '#lib/format.ts';
 	import type { Server, ServerChecks } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
@@ -24,6 +25,7 @@
 	import Icon from '#lib/components/Icon.svelte';
 
 	const manage = can('servers.manage');
+	const tabs = serverTabs(can);
 	let addOpen = $state(false);
 	let addKey = $state(0);
 	let editing = $state<Server | null>(null);
@@ -193,6 +195,11 @@
 						<Icon name={expanded[s.id] ? 'chevron-up' : 'chevron-down'} size={14} />
 						Capabilities <span class="num text-subtle">{cs.avail}/{cs.total}</span>
 					</button>
+					{#each tabs as t (t.id)}
+						{#if s.enabled && hasCap(s.capabilities, t.cap)}
+							<a class="btn btn-ghost btn-sm" href={resolve(`servers/${s.id}`) + `?tab=${t.id}`} aria-label="{t.label} of {s.name}"><Icon name={t.icon} size={14} /> {t.label}</a>
+						{/if}
+					{/each}
 					{#if manage}
 						<!-- On a phone the four actions share a row of their own. -->
 						<div class="flex items-center gap-1 max-sm:w-full max-sm:justify-between sm:ml-auto">

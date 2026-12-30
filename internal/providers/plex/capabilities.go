@@ -116,10 +116,15 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 	}
 	caps[providers.CapHistoryImport] = status(r, "Plex's own history records only when an item was watched: no play time, method or client. For full history, import from Tautulli.")
 
+	r, err = p.probe(ctx, "/butler", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	caps[providers.CapScheduledTasks] = status(r, "Plex lists its maintenance tasks and what it is doing now, but not when a task last ran.")
+
 	caps[providers.CapUsers] = unavailable("The Plex Media Server API reference documents no account list; users are recorded as they appear in sessions.")
 	caps[providers.CapUserManagement] = unavailable("Plex accounts are managed on plex.tv, not through the server API.")
 	caps[providers.CapDevices] = unavailable("The Plex Media Server API reference documents no device list.")
-	caps[providers.CapScheduledTasks] = unavailable("Not implemented for Plex (the server's Butler tasks are not read yet).")
 	caps[providers.CapActivityLog] = unavailable("Plex has no activity log endpoint in its API reference.")
 	p.localCapabilities(ctx, caps)
 	return caps.Normalize(), nil

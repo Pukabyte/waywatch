@@ -51,6 +51,11 @@ type Config struct {
 	// LibraryRemovalInterval is the time between checks for removed items on
 	// servers read through their own database; negative turns them off.
 	LibraryRemovalInterval time.Duration
+	// LibrarySyncWindow limits scheduled complete library passes to a daily
+	// span of local time, "HH:MM-HH:MM"; empty means any time.
+	LibrarySyncWindow string
+	// LibraryPageDelay is the least pause between two library pages (default 500ms).
+	LibraryPageDelay time.Duration
 	// DatabaseCacheMB is the memory, in MiB, that the database page caches of
 	// all connections may use together.
 	DatabaseCacheMB int
@@ -127,6 +132,15 @@ func Load(args []string) (*Config, error) {
 			return nil, fmt.Errorf("WAYWATCH_LIBRARY_INCREMENTAL_INTERVAL: %w", err)
 		}
 		c.LibraryIncrementalInterval = d
+	}
+	c.LibrarySyncWindow = os.Getenv("WAYWATCH_LIBRARY_SYNC_WINDOW")
+	c.LibraryPageDelay = 500 * time.Millisecond
+	if v := os.Getenv("WAYWATCH_LIBRARY_PAGE_DELAY"); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil {
+			return nil, fmt.Errorf("WAYWATCH_LIBRARY_PAGE_DELAY: %w", err)
+		}
+		c.LibraryPageDelay = d
 	}
 	c.LibraryRemovalInterval = time.Hour
 	if v := os.Getenv("WAYWATCH_LIBRARY_REMOVAL_INTERVAL"); v != "" {
@@ -216,6 +230,9 @@ func Load(args []string) (*Config, error) {
 	}
 	if c.LibraryRemovalInterval >= 0 && c.LibraryRemovalInterval < 15*time.Minute {
 		return nil, errors.New("library removal check interval must be negative (off) or at least 15m")
+	}
+	if c.LibraryPageDelay < 0 {
+		return nil, errors.New("library page delay must not be negative")
 	}
 	if c.DataDir == "" {
 		return nil, errors.New("data directory must be set")

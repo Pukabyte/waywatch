@@ -61,11 +61,18 @@ type Options struct {
 	// Debounce is how long after the last library-changed event an
 	// incremental pass starts (default 30s).
 	Debounce time.Duration
-	// PageSize is the number of items requested per page. Zero uses 100, or
-	// 200 for a server that supports incremental passes; a set value always wins.
+	// PageSize is the number of items requested per page. Zero uses 200, the
+	// adapters' largest page; a set value always wins.
 	PageSize int
-	// PageDelay is the pause between two pages of the same server (default 500ms).
+	// PageDelay is the least pause between two pages of the same server
+	// (default 500ms). The pause grows to twice the time the last page took
+	// (at most maxPageDelay), so a slow server is read at most a third of the time.
 	PageDelay time.Duration
+	// Window limits scheduled complete passes to a daily span of local time. A
+	// pass that is running when the window closes stops after its current page
+	// and resumes when it opens again. Quick passes, removal checks and manual
+	// runs ignore it. The zero value is always open.
+	Window Window
 	// Tick is how often due servers are checked (default 1 minute).
 	Tick time.Duration
 	// RetryAfter is how long a failed pass waits before it resumes (default 15 minutes).
@@ -115,6 +122,30 @@ const maxPagesPerLibrary = 80000
 // without losing the current pass.
 const maxPagesPerTurn = 10
 
+// slowPage is a page time after which the next page is requested at half the
+// size, down to minPageSize. A long query holds the server's database for its
+// whole length; short ones let playback writes in between. Pages that answer
+// within fastPage grow back by half, up to the configured size.
+const (
+	slowPage    = 4 * time.Second
+	fastPage    = time.Second
+	minPageSize = 25
+)
+
+// nextLimit is the page size after a page that took the given time.
+func nextLimit(cur, limit int, took time.Duration) int {
+	switch {
+	case took > slowPage:
+		cur /= 2
+	case took < fastPage:
+		cur += max(1, cur/2)
+	}
+	return min(limit, max(cur, minPageSize))
+}
+
+// maxPageDelay caps the pause the adaptive throttle puts between pages.
+const maxPageDelay = 30 * time.Second
+
 // Service runs the sync job and answers analytics queries.
 type Service struct {
 	db      *database.DB
@@ -134,7 +165,8 @@ type Service struct {
 	running int64 // server being synced, 0 when idle
 	wg      sync.WaitGroup
 
-	presence map[int64]*presenceState // used by the scheduler loop only
+	presence  map[int64]*presenceState // used by the scheduler loop only
+	manualRun bool                     // the pass in progress was asked for; scheduler loop only
 }
 
 // New creates the service. prov may be nil in tests that only query.
@@ -202,14 +234,11 @@ func supportsIncremental(prov any) bool {
 }
 
 // pageSize is the page size for a server's listings.
-func (s *Service) pageSize(incremental bool) int {
-	switch {
-	case s.opts.PageSize > 0:
+func (s *Service) pageSize() int {
+	if s.opts.PageSize > 0 {
 		return s.opts.PageSize
-	case incremental:
-		return 200
 	}
-	return 100
+	return 200 // the adapters' largest page: a deep offset costs the same however many rows follow, so fewer pages is less load
 }
 
 // Start launches the scheduler, the search indexer and the upkeep of item names. They stop when ctx ends; call Wait afterwards.
@@ -303,7 +332,12 @@ func (s *Service) runDue(ctx context.Context) {
 		}
 		incr := s.incrementalCapable(sv.ID)
 		run := s.syncServer
-		if !(manual || s.due(st, incr)) {
+		full := manual || s.due(st, incr)
+		if full && !manual && !s.opts.Window.Open(s.now()) {
+			full = false // outside the sync window; quick passes and removal checks still run
+		}
+		s.manualRun = manual
+		if !full {
 			switch {
 			case incr && s.incrementalDue(st):
 				run = s.syncIncremental
@@ -322,9 +356,14 @@ func (s *Service) runDue(ctx context.Context) {
 		s.mu.Unlock()
 		if errors.Is(err, errYield) {
 			yielded = true
+			if manual { // still a manual run in its next turn, so a closed window does not stop it
+				s.mu.Lock()
+				s.manual[sv.ID] = true
+				s.mu.Unlock()
+			}
 			continue
 		}
-		if err != nil && ctx.Err() == nil {
+		if err != nil && ctx.Err() == nil && !errors.Is(err, errWindow) {
 			s.log.Warn("library sync failed", "server_id", sv.ID, "err", err)
 		}
 	}
@@ -420,7 +459,7 @@ func (s *Service) syncServer(ctx context.Context, sv *servers.Server) error {
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
-			if errors.Is(err, errYield) {
+			if errors.Is(err, errYield) || errors.Is(err, errWindow) {
 				return err
 			}
 			if errors.Is(err, errDisabled) {
@@ -575,6 +614,10 @@ var errDisabled = errors.New("library sync turned off")
 // failure: the saved cursor makes the next turn resume the same pass.
 var errYield = errors.New("library sync yielded")
 
+// errWindow ends a complete pass whose sync window closed. The saved cursor
+// resumes it when the window opens; the scheduler does not wake itself for it.
+var errWindow = errors.New("library sync window closed")
+
 // pageKey identifies one durable library listing. Page counts need not survive
 // restart: the previous unbounded attempt also reset its guard after restart.
 type pageKey struct {
@@ -609,7 +652,8 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 	if incr && st.incrSince != nil {
 		k.since = *st.incrSince
 	}
-	req := providers.LibraryItemsRequest{LibraryID: lib.ID, Limit: s.pageSize(supportsIncremental(lister))}
+	maxLimit := s.pageSize()
+	req := providers.LibraryItemsRequest{LibraryID: lib.ID, Limit: maxLimit}
 	save := func(items []providers.LibraryItem, next string, done bool, total *int64) error {
 		if incr {
 			return s.saveIncrementalPage(ctx, sv.ID, st, lib, items, next, done)
@@ -639,7 +683,9 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 		}
 		cctx, cancel := context.WithTimeout(ctx, s.opts.PageTimeout)
 		req.Cursor = cursor
+		began := time.Now()
 		page, err := lister.LibraryItems(cctx, req)
+		took := time.Since(began)
 		cancel()
 		release()
 		if err != nil {
@@ -669,11 +715,15 @@ func (s *Service) syncLibrary(ctx context.Context, sv *servers.Server, lister pr
 		}
 		cursor = page.Next
 		lib.Cursor = cursor
+		req.Limit = nextLimit(req.Limit, maxLimit, took)
+		if !incr && !s.manualRun && !s.opts.Window.Open(s.now()) {
+			return errWindow
+		}
 		if s.opts.PageDelay > 0 {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
-			case <-time.After(s.opts.PageDelay):
+			case <-time.After(max(s.opts.PageDelay, min(2*took, maxPageDelay))):
 			}
 		}
 	}

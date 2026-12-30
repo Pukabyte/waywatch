@@ -165,6 +165,12 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 	}
 	caps[providers.CapScheduledTasks] = status(r, "Task state is per Silo API process.", needUnscoped)
 
+	r, err = p.probe(ctx, apiPrefix+"/admin/logs/audit", one, nil)
+	if err != nil {
+		return nil, err
+	}
+	caps[providers.CapActivityLog] = status(r, "From Silo's audit log of administrative requests.", needUnscoped)
+
 	// History: Silo stores rich per-play history readable with
 	// admin:monitor:read; the importer reads it page by page.
 	r, err = p.probe(ctx, apiPrefix+"/admin/playback-history", one, nil)
@@ -176,7 +182,6 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		needMonitor)
 
 	caps[providers.CapImages] = providers.CapabilityStatus{Support: providers.SupportNative, Note: "Primary artwork only, from the signed poster URLs in Silo's catalog. Unverified against a live server."}
-	caps[providers.CapActivityLog] = unavailable("Silo's audit log needs an unscoped administrator key and is not read by Waywatch yet.")
 	caps[providers.CapUserManagement] = unavailable("Silo's published API documents reading accounts (/api/v2/admin/users) but no endpoint to enable or disable one, so Waywatch cannot do it.")
 
 	return caps.Normalize(), nil

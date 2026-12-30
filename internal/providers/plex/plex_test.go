@@ -48,6 +48,10 @@ func newFakePlex(t *testing.T) (*fakePlex, *httptest.Server) {
 	f.json("/library/metadata/4001", fixture(t, "metadata_4001.synthesized.json"))
 	f.json("/library/sections/all", fixture(t, "sections.synthesized.json"))
 	f.json("/status/sessions/history/all", fixture(t, "history.synthesized.json"))
+	f.json("/butler", []byte(`{"ButlerTasks":{"ButlerTask":[
+		{"name":"BackupDatabase","title":"Backup Database","description":"Create a backup copy of the server's database","interval":3,"scheduleRandomized":false,"enabled":true},
+		{"name":"DeepMediaAnalysis","title":"Deep Media Analysis","interval":1,"enabled":false}]}}`))
+	f.json("/activities", []byte(`{"MediaContainer":{"size":1,"Activity":[{"uuid":"a1","type":"library.update.section","title":"Scanning Movies","subtitle":"Example Movie","progress":37,"cancellable":false,"userID":1}]}}`))
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv

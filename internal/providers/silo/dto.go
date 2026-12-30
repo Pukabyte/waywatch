@@ -186,21 +186,54 @@ type taskExecution struct {
 	StartedAt   time.Time `json:"started_at"`
 	CompletedAt time.Time `json:"completed_at"`
 	Status      string    `json:"status"`
+	Error       string    `json:"error_message,omitempty"`
+}
+
+type taskTrigger struct {
+	Type       string `json:"type"` // interval, daily, weekly, startup
+	IntervalMS int64  `json:"interval_ms,omitempty"`
+	TimeOfDay  string `json:"time_of_day,omitempty"`
+	DayOfWeek  int    `json:"day_of_week,omitempty"` // 0 is Sunday
 }
 
 type adminTask struct {
 	Key           string         `json:"key"`
 	Name          string         `json:"name"`
+	Description   string         `json:"description"`
 	Category      string         `json:"category"`
 	State         string         `json:"state"`
 	Progress      float64        `json:"progress"` // percent
 	StartedAt     *time.Time     `json:"started_at,omitempty"`
+	NextRunAt     *time.Time     `json:"next_run_at,omitempty"`
+	Triggers      []taskTrigger  `json:"triggers"`
 	LastExecution *taskExecution `json:"last_execution,omitempty"`
 }
 
 type taskCollection struct {
 	Items []adminTask `json:"items"`
 	Page  *pageInfo   `json:"page,omitempty"`
+}
+
+type auditEntry struct {
+	ID          string    `json:"id"`
+	Timestamp   time.Time `json:"timestamp"`
+	Action      string    `json:"action"`
+	Method      string    `json:"method"`
+	Path        string    `json:"path"`
+	PathPattern string    `json:"path_pattern"`
+	StatusCode  int       `json:"status_code"`
+	TargetType  string    `json:"target_type"`
+	TargetID    string    `json:"target_id"`
+	UserID      string    `json:"user_id"`
+	ClientIP    string    `json:"client_ip"`
+	Changes     []struct {
+		Field string `json:"field"` // the values are not read: they can be private
+	} `json:"changes"`
+}
+
+type auditCollection struct {
+	Items []auditEntry `json:"items"`
+	Page  *pageInfo    `json:"page,omitempty"`
 }
 
 type wsTicket struct {

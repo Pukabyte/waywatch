@@ -1,6 +1,7 @@
 package emby
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -283,7 +284,8 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 	}
 	out := make([]providers.ScheduledTask, 0, len(res))
 	for _, t := range res {
-		st := providers.ScheduledTask{ID: t.ID, Name: t.Name, Category: t.Category, State: lower(t.State)}
+		st := providers.ScheduledTask{ID: t.ID, Name: t.Name, Description: t.Description, Category: t.Category, State: lower(t.State),
+			Schedule: providers.MediaBrowserSchedule(t.Triggers)}
 		if st.State == "" {
 			st.State = "idle"
 		}
@@ -292,10 +294,30 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 			st.Progress = &v
 		}
 		if r := t.LastExecutionResult; r != nil {
-			st.LastStatus = lower(r.Status)
+			st.LastStatus, st.LastError = lower(r.Status), r.ErrorMessage
 			st.LastStarted, st.LastEnded = r.StartTimeUtc.Time, r.EndTimeUtc.Time
 		}
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+// ActivityLog implements providers.ActivityLogReader via
+// GET /System/ActivityLog/Entries (admin), which lists the newest entry first.
+func (p *Provider) ActivityLog(ctx context.Context, cursor string, limit int) (providers.ActivityLogPage, error) {
+	offset, err := providers.OffsetCursor(cursor)
+	if err != nil {
+		return providers.ActivityLogPage{}, err
+	}
+	var res activityLogQuery
+	q := url.Values{"StartIndex": {strconv.Itoa(offset)}, "Limit": {strconv.Itoa(limit)}}
+	if err := p.client.Do(ctx, http.MethodGet, "/System/ActivityLog/Entries", q, nil, &res); err != nil {
+		return providers.ActivityLogPage{}, err
+	}
+	page := providers.ActivityLogPage{Next: providers.NextOffset(offset, len(res.Items), limit, res.TotalRecordCount)}
+	for _, e := range res.Items {
+		page.Entries = append(page.Entries, providers.ActivityEntry{ID: strconv.FormatInt(e.ID, 10), Time: e.Date.Time, Type: e.Type,
+			Severity: providers.ActivitySeverity(e.Severity), Title: e.Name, Detail: cmp.Or(e.ShortOverview, e.Overview), UserID: e.UserID})
+	}
+	return page, nil
 }

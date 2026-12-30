@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"strings"
 	"time"
+
+	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
 
 // Wire types for the subset of the Emby API the adapter reads. Field names are
@@ -215,6 +217,7 @@ type itemQuery struct {
 type taskInfo struct {
 	ID                        string   `json:"Id"`
 	Name                      string   `json:"Name"`
+	Description               string   `json:"Description"`
 	Category                  string   `json:"Category"`
 	State                     string   `json:"State"`
 	CurrentProgressPercentage *float64 `json:"CurrentProgressPercentage"`
@@ -222,7 +225,23 @@ type taskInfo struct {
 		StartTimeUtc embyTime `json:"StartTimeUtc"`
 		EndTimeUtc   embyTime `json:"EndTimeUtc"`
 		Status       string   `json:"Status"`
+		ErrorMessage string   `json:"ErrorMessage"`
 	} `json:"LastExecutionResult"`
+	Triggers []providers.MediaBrowserTrigger `json:"Triggers"`
+}
+
+type activityLogQuery struct {
+	Items []struct {
+		ID            int64    `json:"Id"`
+		Name          string   `json:"Name"`
+		Overview      string   `json:"Overview"`
+		ShortOverview string   `json:"ShortOverview"`
+		Type          string   `json:"Type"`
+		Date          embyTime `json:"Date"`
+		UserID        string   `json:"UserId"`
+		Severity      string   `json:"Severity"`
+	} `json:"Items"`
+	TotalRecordCount int `json:"TotalRecordCount"`
 }
 
 // wsMessage is the WebSocket envelope used in both directions.

@@ -200,3 +200,62 @@ type limitedBody struct {
 	io.Reader
 	io.Closer
 }
+
+// butlerDTO is the answer of GET /butler.
+type butlerDTO struct {
+	ButlerTasks struct {
+		ButlerTask []struct {
+			Name        string   `json:"name"`
+			Title       string   `json:"title"`
+			Description string   `json:"description"`
+			Enabled     flexBool `json:"enabled"`
+			Interval    flexInt  `json:"interval"` // days
+		} `json:"ButlerTask"`
+	} `json:"ButlerTasks"`
+}
+
+// activitiesDTO is the answer of GET /activities: what the server does now.
+type activitiesDTO struct {
+	MediaContainer struct {
+		Activity []struct {
+			UUID     string    `json:"uuid"`
+			Title    string    `json:"title"`
+			Subtitle string    `json:"subtitle"`
+			Progress flexFloat `json:"progress"`
+		} `json:"Activity"`
+	} `json:"MediaContainer"`
+}
+
+// ScheduledTasks lists what the server is doing now (GET /activities),
+// followed by its Butler maintenance tasks (GET /butler). Plex reports neither
+// whether a Butler task is running nor when it last ran, so their state is
+// left empty.
+func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTask, error) {
+	var butler butlerDTO
+	if err := p.get(ctx, "/butler", nil, &butler); err != nil {
+		return nil, err
+	}
+	var now activitiesDTO
+	if err := p.get(ctx, "/activities", nil, &now); err != nil && statusOf(err) != http.StatusNotFound {
+		return nil, err
+	}
+	var out []providers.ScheduledTask
+	for _, a := range now.MediaContainer.Activity {
+		st := providers.ScheduledTask{ID: "activity-" + a.UUID, Name: a.Title, Description: a.Subtitle, Category: "Running now", State: "running"}
+		if v := float64(a.Progress); v >= 0 && v <= 100 { // -1: no known end
+			st.Progress = &v
+		}
+		out = append(out, st)
+	}
+	for _, t := range butler.ButlerTasks.ButlerTask {
+		st := providers.ScheduledTask{ID: t.Name, Name: t.Title, Description: t.Description, Category: "Maintenance", Schedule: "Turned off"}
+		if st.Name == "" {
+			st.Name = t.Name
+		}
+		if t.Enabled {
+			st.Schedule = providers.DescribeSchedule([]providers.TaskTrigger{{Kind: "interval", Interval: time.Duration(t.Interval) * 24 * time.Hour}})
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}

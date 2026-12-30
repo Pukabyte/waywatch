@@ -301,9 +301,18 @@ type ImageFetcher interface {
 	Image(ctx context.Context, itemID, kind string, maxWidth int) (io.ReadCloser, string, error)
 }
 
-// ScheduledTaskLister lists server maintenance tasks.
+// ScheduledTaskLister lists server maintenance tasks. It is only called when
+// someone opens them.
 type ScheduledTaskLister interface {
 	ScheduledTasks(ctx context.Context) ([]ScheduledTask, error)
+}
+
+// ActivityLogReader reads the server's own activity log, newest entry first.
+// It is only called when someone opens the log.
+type ActivityLogReader interface {
+	// ActivityLog returns one page. cursor is "" for the first page and the
+	// previous page's Next after that.
+	ActivityLog(ctx context.Context, cursor string, limit int) (ActivityLogPage, error)
 }
 
 // EventStreamer delivers push events. Stream blocks until ctx is cancelled or
@@ -500,12 +509,34 @@ type Library struct {
 type ScheduledTask struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
+	Description string    `json:"description,omitempty"`
 	Category    string    `json:"category,omitempty"`
-	State       string    `json:"state"` // idle, running, cancelling
+	State       string    `json:"state"` // idle, running, cancelling, or "" when the server does not say
 	Progress    *float64  `json:"progress,omitempty"`
+	Schedule    string    `json:"schedule,omitempty"`    // in words, in the server's time zone
 	LastStatus  string    `json:"last_status,omitempty"` // completed, failed, cancelled, aborted
+	LastError   string    `json:"last_error,omitempty"`
 	LastStarted time.Time `json:"last_started,omitzero"`
 	LastEnded   time.Time `json:"last_ended,omitzero"`
+	NextRun     time.Time `json:"next_run,omitzero"`
+}
+
+// ActivityEntry is one line of a server's activity log.
+type ActivityEntry struct {
+	ID       string    `json:"id"`
+	Time     time.Time `json:"time"`
+	Severity string    `json:"severity"` // info, warning, error
+	Type     string    `json:"type,omitempty"`
+	Title    string    `json:"title"`
+	Detail   string    `json:"detail,omitempty"`
+	UserID   string    `json:"user_id,omitempty"` // the server's id of the user it is about
+	Address  string    `json:"address,omitempty"` // client IP, when the server reports it on its own
+}
+
+// ActivityLogPage is one page of an activity log. Next is "" on the last page.
+type ActivityLogPage struct {
+	Entries []ActivityEntry
+	Next    string
 }
 
 // EventKind classifies push events.

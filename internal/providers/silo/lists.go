@@ -1,10 +1,12 @@
 package silo
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -218,10 +220,15 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 	out := make([]providers.ScheduledTask, 0, len(col.Items))
 	for _, t := range col.Items {
 		st := providers.ScheduledTask{
-			ID:       t.Key,
-			Name:     t.Name,
-			Category: t.Category,
-			State:    t.State,
+			ID:          t.Key,
+			Name:        t.Name,
+			Description: t.Description,
+			Category:    t.Category,
+			State:       t.State,
+			Schedule:    schedule(t.Triggers),
+		}
+		if t.NextRunAt != nil {
+			st.NextRun = *t.NextRunAt
 		}
 		if t.State == "running" || t.State == "cancelling" {
 			pr := t.Progress
@@ -229,10 +236,66 @@ func (p *Provider) ScheduledTasks(ctx context.Context) ([]providers.ScheduledTas
 		}
 		if t.LastExecution != nil {
 			st.LastStatus = t.LastExecution.Status
+			st.LastError = t.LastExecution.Error
 			st.LastStarted = t.LastExecution.StartedAt
 			st.LastEnded = t.LastExecution.CompletedAt
 		}
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+func schedule(in []taskTrigger) string {
+	out := make([]providers.TaskTrigger, 0, len(in))
+	for _, t := range in {
+		out = append(out, providers.TaskTrigger{Kind: t.Type, TimeOfDay: t.TimeOfDay,
+			Day: time.Weekday(t.DayOfWeek).String(), Interval: time.Duration(t.IntervalMS) * time.Millisecond})
+	}
+	return providers.DescribeSchedule(out)
+}
+
+// ActivityLog reads one page of Silo's audit log, newest first
+// (GET /api/v2/admin/logs/audit, unscoped admin key only).
+func (p *Provider) ActivityLog(ctx context.Context, cursor string, limit int) (providers.ActivityLogPage, error) {
+	var col auditCollection
+	if err := p.c.Do(ctx, http.MethodGet, apiPrefix+"/admin/logs/audit", pageQuery(limit, cursor), nil, &col); err != nil {
+		return providers.ActivityLogPage{}, forbidden(err, unscopedNeed)
+	}
+	var page providers.ActivityLogPage
+	if col.Page != nil && col.Page.HasMore {
+		page.Next = col.Page.NextCursor
+	}
+	for _, e := range col.Items {
+		page.Entries = append(page.Entries, activityEntry(e))
+	}
+	return page, nil
+}
+
+func activityEntry(e auditEntry) providers.ActivityEntry {
+	request := e.Method + " " + cmp.Or(e.PathPattern, e.Path)
+	out := providers.ActivityEntry{ID: e.ID, Time: e.Timestamp, Severity: "info", Type: e.Action,
+		Title: cmp.Or(e.Action, request), UserID: e.UserID, Address: e.ClientIP}
+	switch {
+	case e.StatusCode >= 500:
+		out.Severity = "error"
+	case e.StatusCode >= 400:
+		out.Severity = "warning"
+	}
+	var parts []string
+	if e.TargetType != "" {
+		parts = append(parts, strings.TrimSpace(e.TargetType+" "+e.TargetID))
+	}
+	if len(e.Changes) > 0 {
+		fields := make([]string, len(e.Changes))
+		for i, c := range e.Changes {
+			fields[i] = c.Field
+		}
+		parts = append(parts, "changed "+strings.Join(fields, ", "))
+	}
+	if e.Action != "" {
+		parts = append(parts, request)
+	}
+	parts = append(parts, "HTTP "+strconv.Itoa(e.StatusCode))
+	out.Detail = strings.Join(parts, " · ")
+	return out
 }

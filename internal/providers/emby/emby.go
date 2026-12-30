@@ -69,6 +69,7 @@ var (
 	_ providers.LibraryItemLister   = (*Provider)(nil)
 	_ providers.ImageFetcher        = (*Provider)(nil)
 	_ providers.ScheduledTaskLister = (*Provider)(nil)
+	_ providers.ActivityLogReader   = (*Provider)(nil)
 	_ providers.EventStreamer       = (*Provider)(nil)
 )
 

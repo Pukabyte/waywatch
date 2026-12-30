@@ -20,13 +20,13 @@ func TestDetectCapabilitiesOwner(t *testing.T) {
 	}
 	for _, c := range []providers.Capability{providers.CapSessions, providers.CapTranscodeDetails, providers.CapHWAccelInfo, providers.CapTranscodeSpeed,
 		providers.CapRemoteAddress, providers.CapStopPlayback, providers.CapRealtimeEvents, providers.CapLibraries, providers.CapLibraryCounts,
-		providers.CapRecentlyAdded, providers.CapImages, providers.CapHistoryImport, providers.CapLibraryItems} {
+		providers.CapRecentlyAdded, providers.CapImages, providers.CapHistoryImport, providers.CapLibraryItems, providers.CapScheduledTasks} {
 		if !caps.Has(c) {
 			t.Errorf("%s = %+v, want available", c, caps[c])
 		}
 	}
 	for _, c := range []providers.Capability{providers.CapSendMessage, providers.CapUsers, providers.CapUserManagement, providers.CapDevices,
-		providers.CapScheduledTasks, providers.CapActivityLog, providers.CapClientBuffering} {
+		providers.CapActivityLog, providers.CapClientBuffering} {
 		if caps[c].Support != providers.SupportUnavailable || caps[c].Note == "" {
 			t.Errorf("%s = %+v, want unavailable with a reason", c, caps[c])
 		}
@@ -36,7 +36,7 @@ func TestDetectCapabilitiesOwner(t *testing.T) {
 	}
 	// Effective keeps every native capability: Plex implements each interface.
 	eff := providers.Effective(p, caps)
-	if !eff.Has(providers.CapImages) || !eff.Has(providers.CapHistoryImport) || !eff.Has(providers.CapLibraryItems) || eff.Has(providers.CapSendMessage) {
+	if !eff.Has(providers.CapImages) || !eff.Has(providers.CapHistoryImport) || !eff.Has(providers.CapLibraryItems) || !eff.Has(providers.CapScheduledTasks) || eff.Has(providers.CapSendMessage) {
 		t.Errorf("effective = %+v", eff)
 	}
 }
@@ -245,5 +245,30 @@ func TestImage(t *testing.T) {
 	}
 	if _, _, err := p.Image(context.Background(), "4001", "primary", 0); providers.KindOf(err) != providers.ErrProtocol {
 		t.Errorf("html: %v", err)
+	}
+}
+
+func TestScheduledTasks(t *testing.T) {
+	f, srv := newFakePlex(t)
+	p := newTestProvider(t, srv, testToken)
+	tasks, err := p.ScheduledTasks(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 3 {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+	if now := tasks[0]; now.State != "running" || now.Name != "Scanning Movies" || now.Progress == nil || *now.Progress != 37 {
+		t.Errorf("activity = %+v", now)
+	}
+	if b := tasks[1]; b.Name != "Backup Database" || b.Schedule != "Every 3 days" || b.State != "" || !b.LastEnded.IsZero() {
+		t.Errorf("backup = %+v", b)
+	}
+	if tasks[2].Schedule != "Turned off" {
+		t.Errorf("disabled = %+v", tasks[2])
+	}
+	f.forbidden["/butler"] = true
+	if _, err := p.ScheduledTasks(context.Background()); providers.KindOf(err) != providers.ErrUnauthorized {
+		t.Errorf("shared user token: %v", err)
 	}
 }

@@ -10,12 +10,14 @@ import (
 	"crypto/md5" //nolint:gosec // only derives stable fake ids
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -120,7 +122,23 @@ func New(apiKey string) http.Handler {
 		writeJSON(w, []any{})
 	}))
 	mux.HandleFunc("GET /srv/{key}/ScheduledTasks", f.authed(func(w http.ResponseWriter, _ *http.Request, _ *fakeServer) {
-		writeJSON(w, []any{})
+		writeJSON(w, []any{
+			map[string]any{"Id": "scan", "Name": "Scan Media Library", "Category": "Library", "State": "Running", "CurrentProgressPercentage": 40,
+				"Triggers": []any{map[string]any{"Type": "IntervalTrigger", "IntervalTicks": 432000000000}}},
+			map[string]any{"Id": "clean", "Name": "Clean Cache Directory", "Category": "Maintenance", "State": "Idle", "Triggers": []any{},
+				"LastExecutionResult": map[string]any{"StartTimeUtc": "2026-12-01T03:00:00Z", "EndTimeUtc": "2026-12-01T03:00:05Z", "Status": "Failed", "ErrorMessage": "Disk is full"}},
+		})
+	}))
+	mux.HandleFunc("GET /srv/{key}/System/ActivityLog/Entries", f.authed(func(w http.ResponseWriter, r *http.Request, _ *fakeServer) {
+		start, _ := strconv.Atoi(r.URL.Query().Get("startIndex"))
+		limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		const total = 60
+		items := []any{}
+		for i := start; i < min(start+limit, total); i++ {
+			items = append(items, map[string]any{"Id": total - i, "Name": fmt.Sprintf("Log entry %d", total-i), "Type": "TaskCompleted",
+				"Date": "2026-12-01T03:00:00Z", "Severity": "Information"})
+		}
+		writeJSON(w, map[string]any{"Items": items, "TotalRecordCount": total, "StartIndex": start})
 	}))
 	return mux
 }

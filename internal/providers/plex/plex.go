@@ -58,6 +58,7 @@ var (
 	_ providers.LibraryLister       = (*Provider)(nil)
 	_ providers.RecentlyAddedLister = (*Provider)(nil)
 	_ providers.ImageFetcher        = (*Provider)(nil)
+	_ providers.ScheduledTaskLister = (*Provider)(nil)
 	_ providers.EventStreamer       = (*Provider)(nil)
 	_ providers.SessionCache        = (*Provider)(nil)
 	_ providers.HistoryImporter     = (*Provider)(nil)

@@ -66,23 +66,23 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		providers.CapRecentlyAdded: native(""),
 		providers.CapLibraryItems: native("Pages through each library's items (GET /Items). Whether file sizes are returned with an API key is unverified; " +
 			"items without a reported size are shown as unknown."),
-		providers.CapImages:      native(""),
-		providers.CapActivityLog: providers.CapabilityStatus{Support: providers.SupportUnknown, Note: "Emby has an activity log; this adapter does not read it yet."},
+		providers.CapImages: native(""),
 		providers.CapClientBuffering: unavailable("Emby does not report client buffer state. Position stalls while playing are " +
 			"recorded only as suspected stalls."),
 	}
 
-	// Administrator access gates users, devices and scheduled tasks. A
+	// Administrator access gates users, devices, scheduled tasks and the activity log. A
 	// dashboard API key passed these checks on Emby 4.10.3; the probe stays
 	// because other versions and key types are not checked.
 	adminErr := p.client.Do(ctx, http.MethodGet, "/Users/Query", url.Values{"Limit": {"1"}}, nil, &userQuery{})
-	adminCaps := []providers.Capability{providers.CapUsers, providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks}
+	adminCaps := []providers.Capability{providers.CapUsers, providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks, providers.CapActivityLog}
 	switch {
 	case adminErr == nil:
 		caps[providers.CapUsers] = native("")
 		caps[providers.CapUserManagement] = native("Enable/disable only. Administrators are never disabled.")
 		caps[providers.CapDevices] = native("")
 		caps[providers.CapScheduledTasks] = native("")
+		caps[providers.CapActivityLog] = native("")
 	case providers.KindOf(adminErr) == providers.ErrUnauthorized:
 		for _, c := range adminCaps {
 			caps[c] = unavailable("The API key does not have administrator access on this Emby server.")

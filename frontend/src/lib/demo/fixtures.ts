@@ -169,7 +169,9 @@ export function buildServers(now: number): Server[] {
 			library_items: { support: 'native' },
 			images: { support: 'native' },
 			stop_playback: { support: 'native' },
-			send_message: { support: 'native' }
+			send_message: { support: 'native' },
+			scheduled_tasks: { support: 'native' },
+			activity_log: s.provider === 'plex' ? { support: 'unavailable', note: 'Plex has no activity log endpoint in its API reference.' } : { support: 'native' }
 		},
 		status: 'online',
 		status_message: '',

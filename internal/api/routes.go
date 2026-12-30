@@ -52,6 +52,8 @@ func (s *Server) table() []route {
 		{"POST", "/api/v1/servers/{id}/refresh", "Servers", "Reconnect and re-detect capabilities", false, P(auth.PermServersManage), s.refreshServer},
 		{"POST", "/api/v1/servers/{id}/local-db/test", "Servers", "Test opening the server's local database (SQLite file or PostgreSQL URL) read-only", false, P(auth.PermServersManage), s.testLocalDB},
 		{"GET", "/api/v1/servers/{id}/checks", "Servers", "Reachability summary from Waywatch's polls (?hours=)", false, P(auth.PermServersView), s.serverChecks},
+		{"GET", "/api/v1/servers/{id}/tasks", "Servers", "The media server's scheduled tasks, read from the server for this request", false, P(auth.PermServersView), s.serverTasks},
+		{"GET", "/api/v1/servers/{id}/activity-log", "Servers", "The media server's own activity log, newest first, read from the server for this request (?limit=&cursor=)", false, P(auth.PermServersView, auth.PermUsersView, auth.PermDiagnosticsRun), s.serverActivityLog},
 
 		{"GET", "/api/v1/sessions", "Live", "Current sessions on every server", false, P(auth.PermActivityView), s.listSessions},
 		{"POST", "/api/v1/sessions/{server}/{session}/stop", "Live", "Stop a stream (body: confirm=true, optional message)", false, P(auth.PermStreamsTerminate), s.stopSession},

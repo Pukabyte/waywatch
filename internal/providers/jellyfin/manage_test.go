@@ -355,8 +355,8 @@ func TestImage(t *testing.T) {
 func TestScheduledTasks(t *testing.T) {
 	fs := newFakeServer(t)
 	fs.json("GET /ScheduledTasks", `[
-		{"Name":"Scan Media Library","State":"Running","CurrentProgressPercentage":42.5,"Id":"t1","Category":"Library","IsHidden":false,"Key":"RefreshLibrary","Triggers":[],
-		 "LastExecutionResult":{"StartTimeUtc":"2026-12-13T03:00:00.0000000Z","EndTimeUtc":"2026-12-13T03:04:10.0000000Z","Status":"Failed","Name":"Scan Media Library","Key":"RefreshLibrary","Id":"t1"}},
+		{"Name":"Scan Media Library","State":"Running","CurrentProgressPercentage":42.5,"Id":"t1","Category":"Library","IsHidden":false,"Key":"RefreshLibrary","Triggers":[{"Type":"IntervalTrigger","IntervalTicks":432000000000}],
+		 "LastExecutionResult":{"StartTimeUtc":"2026-12-13T03:00:00.0000000Z","EndTimeUtc":"2026-12-13T03:04:10.0000000Z","Status":"Failed","ErrorMessage":"no space","Name":"Scan Media Library","Key":"RefreshLibrary","Id":"t1"}},
 		{"Name":"Clean Cache","State":"Idle","Id":"t2","Category":"Maintenance","IsHidden":false,"Triggers":[]}
 	]`)
 	got, err := newTestProvider(t, fs, testKey).ScheduledTasks(context.Background())
@@ -364,14 +364,34 @@ func TestScheduledTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []providers.ScheduledTask{
-		{ID: "t1", Name: "Scan Media Library", Category: "Library", State: "running", Progress: ptr(42.5), LastStatus: "failed",
+		{ID: "t1", Name: "Scan Media Library", Category: "Library", State: "running", Progress: ptr(42.5), Schedule: "Every 12 hours", LastStatus: "failed", LastError: "no space",
 			LastStarted: time.Date(2026, 12, 13, 3, 0, 0, 0, time.UTC), LastEnded: time.Date(2026, 12, 13, 3, 4, 10, 0, time.UTC)},
-		{ID: "t2", Name: "Clean Cache", Category: "Maintenance", State: "idle"},
+		{ID: "t2", Name: "Clean Cache", Category: "Maintenance", State: "idle", Schedule: "Only when started by hand"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("tasks = %s", dump(got))
 	}
 	if r := fs.requests("GET", "/ScheduledTasks"); r[0].Query != "isHidden=false" {
+		t.Errorf("query = %s", r[0].Query)
+	}
+}
+
+func TestActivityLog(t *testing.T) {
+	fs := newFakeServer(t)
+	fs.json("GET /System/ActivityLog/Entries", readFixture(t, "activity_log_entries.json"))
+	page, err := newTestProvider(t, fs, testKey).ActivityLog(context.Background(), "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 4 || page.Next != "" {
+		t.Fatalf("page = %+v", page)
+	}
+	want := providers.ActivityEntry{ID: "4812", Time: time.Date(2026, 12, 14, 21, 2, 40, 118_000_000, time.UTC), Severity: "info",
+		Type: "VideoPlaybackStopped", Title: "alice has finished playing Example Movie on Firefox", UserID: "a11ce000000040008000000000000001"}
+	if page.Entries[0] != want {
+		t.Errorf("entry = %+v", page.Entries[0])
+	}
+	if r := fs.requests("GET", "/System/ActivityLog/Entries"); r[0].Query != "limit=50&startIndex=0" {
 		t.Errorf("query = %s", r[0].Query)
 	}
 }

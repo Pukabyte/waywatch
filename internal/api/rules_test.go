@@ -67,14 +67,14 @@ func newRulesEnv(t *testing.T) *env {
 	return &env{t: t, srv: srv, db: db, tracker: tr, hub: hub}
 }
 
-func (e *env) accountWithPerms(admin *client, name string, perms []string) *client {
+func (e *env) accountWithPerms(admin *client, name string, perms []string, servers ...int64) *client {
 	e.t.Helper()
 	var role struct{ ID int64 }
 	if _, err := e.db.W.Exec(`INSERT INTO roles(name,permissions) VALUES(?,?)`, name+"-role", `["`+strings.Join(perms, `","`)+`"]`); err != nil {
 		e.t.Fatal(err)
 	}
 	_ = e.db.R.QueryRow(`SELECT id FROM roles WHERE name=?`, name+"-role").Scan(&role.ID)
-	if code := admin.do("POST", "/api/v1/accounts", map[string]any{"username": name, "password": "a-long-password-9", "role_id": role.ID}, nil); code != 201 && code != 200 {
+	if code := admin.do("POST", "/api/v1/accounts", map[string]any{"username": name, "password": "a-long-password-9", "role_id": role.ID, "server_scope": servers}, nil); code != 201 && code != 200 {
 		e.t.Fatalf("create account %s: %d", name, code)
 	}
 	c := e.client()

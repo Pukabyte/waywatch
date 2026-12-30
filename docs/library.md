@@ -50,16 +50,24 @@ A background job reads each server's libraries page by page:
   [configuration.md](configuration.md); `0` turns the schedule off). A server that has never completed a sync is
   synced soon after start-up. Anyone with `servers.manage` can start a sync
   from the Libraries page (`POST /api/v1/library/sync/{id}/run`).
-- **Load.** One server at a time, 100 items per page (200 on servers with
-  quick syncs), a 0.5 s pause between pages, and one of the shared provider
-  request slots
-  (`WAYWATCH_MAX_CONCURRENT_POLLS`) per page. Live polling is never starved:
+- **Quiet hours.** `WAYWATCH_LIBRARY_SYNC_WINDOW` (for example
+  `02:00-06:00`) limits scheduled complete syncs to a daily span of local
+  time. A sync that is running when the span ends continues when it starts
+  again. Until that sync is finished, quick syncs and removal checks wait, so
+  choose a span long enough for one complete sync. Syncs started from the
+  Libraries page run at any time.
+- **Load.** One server at a time, 200 items per page, and one of the shared
+  provider request slots (`WAYWATCH_MAX_CONCURRENT_POLLS`) per page. The pause
+  between pages is twice the time the last page took, at least 0.5 s
+  (`WAYWATCH_LIBRARY_PAGE_DELAY`) and at most 30 s. A page that takes over
+  4 seconds halves the next one, down to 25 items; pages under 1 second grow
+  it back. Emby and Silo can keep the page size they started a listing with. Live polling is never starved:
   the sync never holds more than one slot. A server yields after 10 committed
   pages so other due servers can progress, then resumes from its saved cursor.
   Each page has a 60 s timeout.
 - **Memory.** Each page is written to the database in one transaction and
   then dropped. Memory use does not depend on the library size; a 100 000
-  item library is 1 000 pages. Removals are found with SQL, not in memory.
+  item library is 500 pages. Removals are found with SQL, not in memory.
 - **Resuming.** The position in each library is saved with every page. After
   an error or a restart, the sync continues where it stopped, after 15
   minutes for errors. The error is shown on the Libraries page and clears

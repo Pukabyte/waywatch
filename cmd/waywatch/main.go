@@ -135,8 +135,12 @@ func run() error {
 	rollupWorker := rollups.NewWorker(db, log, 0) // keeps the statistics rollups up to date
 	shortPlays := shortplays.New(db, log)
 	reporter := reports.New(db, an, srvStore, tracker, notifier, log, reports.Options{})
+	syncWindow, err := library.ParseWindow(cfg.LibrarySyncWindow)
+	if err != nil {
+		return fmt.Errorf("WAYWATCH_LIBRARY_SYNC_WINDOW: %w", err)
+	}
 	librarySvc := library.New(db, srvStore, tracker, hub, log, library.Options{Interval: libraryInterval(cfg), IncrementalInterval: cfg.LibraryIncrementalInterval,
-		RemovalInterval: cfg.LibraryRemovalInterval})
+		RemovalInterval: cfg.LibraryRemovalInterval, Window: syncWindow, PageDelay: cfg.LibraryPageDelay})
 	tracker.OnLibraryChanged(librarySvc.NotifyLibraryChanged)
 	reporter.UseLibrary(librarySvc)
 	intStore := integrations.NewStore(db, box)

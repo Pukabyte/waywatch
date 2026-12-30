@@ -542,6 +542,56 @@ const GET: [RegExp, Handler][] = [
 		}
 	],
 	[
+		/^\/api\/v1\/servers\/(\d+)\/tasks$/,
+		(d) => {
+			const at = (ago: number) => new Date(d.now - ago).toISOString();
+			const task = (id: string, name: string, category: string, description: string, schedule: string, ago: number, took: number) => ({
+				id, name, category, description, schedule, state: 'idle', last_status: 'completed', last_started: at(ago + took), last_ended: at(ago)
+			});
+			return ok({
+				read_at: at(0),
+				tasks: [
+					{ ...task('scan', 'Scan libraries', 'Library', 'Looks for new, changed and removed files.', 'Every 12 hours', 12 * HOUR, 4 * 60_000), state: 'running', progress: 62 },
+					task('chapters', 'Extract chapter images', 'Library', 'Creates thumbnails for videos with chapters.', 'Every day at 02:00', 9 * HOUR, 38 * 60_000),
+					{ ...task('subtitles', 'Download missing subtitles', 'Library', 'Searches for subtitles in the chosen languages.', 'Every day at 04:00', 7 * HOUR, 41_000), last_status: 'failed', last_error: 'The subtitle service did not answer in time.' },
+					task('backup', 'Back up the database', 'Maintenance', 'Keeps a copy of the server database.', 'Every 3 days', 2 * DAY, 95_000),
+					task('cache', 'Clean the cache', 'Maintenance', 'Deletes cached files nobody needs any more.', 'Every day at 03:00', 8 * HOUR, 12_000),
+					task('logs', 'Delete old log files', 'Maintenance', 'Removes logs older than 30 days.', 'Every Sunday at 03:30, at startup', 3 * DAY, 2_000)
+				]
+			});
+		}
+	],
+	[
+		/^\/api\/v1\/servers\/(\d+)\/activity-log$/,
+		(d, m) => {
+			const users = d.users.filter((u) => u.server_id === Number(m[1])).slice(0, 4);
+			const who = (i: number) => users[i % users.length];
+			const rows: [string, (name: string) => string, string, number | null][] = [
+				['info', (n) => `${n} is playing The Quiet Harbor on Living Room TV`, '', 0],
+				['info', () => 'Library scan finished', '14 items added, 2 removed', null],
+				['warning', (n) => `Failed sign-in attempt for ${n}`, 'Wrong password', 1],
+				['info', (n) => `${n} is online from Chrome`, '', 1],
+				['error', () => 'Download missing subtitles failed', 'The subtitle service did not answer in time.', null],
+				['info', (n) => `${n} has finished playing Night Shift Orchard - Cold Open on Apple TV`, '', 2],
+				['info', () => 'The server started', '', null]
+			];
+			return ok({
+				read_at: new Date(d.now).toISOString(),
+				next_cursor: '',
+				entries: rows.map(([severity, title, detail, u], i) => ({
+					id: String(rows.length - i),
+					time: new Date(d.now - (i * 47 + 6) * 60_000).toISOString(),
+					severity,
+					title: title(u === null ? '' : who(u).name),
+					detail,
+					media_user_id: u === null ? null : who(u).id,
+					user_name: u === null ? '' : who(u).name,
+					address: ''
+				}))
+			});
+		}
+	],
+	[
 		/^\/api\/v1\/sessions$/,
 		(d, _m, _q, now) => {
 			const sessions = liveSessions(d, now);

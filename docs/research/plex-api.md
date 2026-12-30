@@ -316,6 +316,7 @@ That these fields appear on live sessions of current PMS versions is
 | All users' history | `/status/sessions/history/all` | Owner sees all users; others only their own |
 | Libraries, counts, library items, artwork, recently added | `/library/…`, `/photo/:/transcode` | Any token with access to the libraries |
 | Server info, identity | `/`, `/identity` | Any token / none |
+| Scheduled tasks | `/butler` (name, title, description, interval in days, enabled; no last run or result) and `/activities` (what runs now, with progress) | Owner (**UNVERIFIED** live) |
 
 Not available from the reference, so marked unavailable on Plex:
 

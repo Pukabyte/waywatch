@@ -18,7 +18,7 @@ func TestDetectCapabilitiesUnscopedKey(t *testing.T) {
 		providers.CapSessions, providers.CapRealtimeEvents, providers.CapTranscodeDetails, providers.CapHWAccelInfo,
 		providers.CapRemoteAddress, providers.CapStopPlayback, providers.CapSendMessage, providers.CapUsers,
 		providers.CapDevices, providers.CapLibraries, providers.CapRecentlyAdded, providers.CapScheduledTasks,
-		providers.CapHistoryImport,
+		providers.CapHistoryImport, providers.CapActivityLog,
 	}
 	for _, c := range native {
 		if caps[c].Support != providers.SupportNative {
@@ -27,7 +27,7 @@ func TestDetectCapabilitiesUnscopedKey(t *testing.T) {
 	}
 	unavailable := []providers.Capability{
 		providers.CapTranscodeSpeed, providers.CapClientBuffering, providers.CapLibraryCounts,
-		providers.CapUserManagement, providers.CapActivityLog,
+		providers.CapUserManagement,
 	}
 	for _, c := range unavailable {
 		if caps[c].Support != providers.SupportUnavailable || caps[c].Note == "" {
@@ -53,6 +53,7 @@ func TestDetectCapabilitiesMonitorScopedKey(t *testing.T) {
 	// outside its scope and answer 403.
 	f.forbidden["/api/v2/libraries"] = true
 	f.forbidden["/api/v2/admin/tasks"] = true
+	f.forbidden["/api/v2/admin/logs/audit"] = true
 	f.forbidden["/api/v2/admin/sessions/command-capabilities"] = true
 	caps, err := newTestProvider(t, srv, testKey).DetectCapabilities(context.Background())
 	if err != nil {
@@ -67,6 +68,7 @@ func TestDetectCapabilitiesMonitorScopedKey(t *testing.T) {
 	}
 	check(providers.CapLibraries, "unscoped administrator API key")
 	check(providers.CapScheduledTasks, "unscoped administrator API key")
+	check(providers.CapActivityLog, "unscoped administrator API key")
 	check(providers.CapStopPlayback, "admin:sessions:control")
 	check(providers.CapSendMessage, "admin:sessions:control")
 	for _, c := range []providers.Capability{providers.CapSessions, providers.CapUsers, providers.CapDevices, providers.CapRecentlyAdded, providers.CapRealtimeEvents} {

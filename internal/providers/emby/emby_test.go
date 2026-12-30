@@ -769,7 +769,7 @@ func TestCapabilities(t *testing.T) {
 	}
 	for _, c := range []providers.Capability{providers.CapSessions, providers.CapRealtimeEvents, providers.CapTranscodeDetails,
 		providers.CapHWAccelInfo, providers.CapStopPlayback, providers.CapSendMessage, providers.CapUsers,
-		providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks, providers.CapLibraries, providers.CapImages} {
+		providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks, providers.CapActivityLog, providers.CapLibraries, providers.CapImages} {
 		if caps[c].Support != providers.SupportNative {
 			t.Errorf("%s = %s, want native", c, caps[c].Support)
 		}
@@ -801,7 +801,7 @@ func TestCapabilities(t *testing.T) {
 	if n := caps[providers.CapSessions].Note; !strings.Contains(n, "4.8.0.80") {
 		t.Errorf("sessions note on 4.7 = %q", n)
 	}
-	for _, c := range []providers.Capability{providers.CapUsers, providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks} {
+	for _, c := range []providers.Capability{providers.CapUsers, providers.CapUserManagement, providers.CapDevices, providers.CapScheduledTasks, providers.CapActivityLog} {
 		if caps[c].Support != providers.SupportUnavailable {
 			t.Errorf("%s without admin = %s", c, caps[c].Support)
 		}
@@ -920,14 +920,15 @@ func TestDevicesLibrariesRecentTasksImages(t *testing.T) {
 
 	f.json("GET", "/ScheduledTasks", []byte(`[
 		{"Id":"t1","Name":"Scan","Category":"Library","State":"Running","CurrentProgressPercentage":12.5,
-		 "LastExecutionResult":{"StartTimeUtc":"2026-12-13T01:00:00.0000000Z","EndTimeUtc":"2026-12-13T01:05:00.0000000Z","Status":"Failed"}},
+		 "LastExecutionResult":{"StartTimeUtc":"2026-12-13T01:00:00.0000000Z","EndTimeUtc":"2026-12-13T01:05:00.0000000Z","Status":"Failed","ErrorMessage":"disk full"},
+		 "Triggers":[{"Type":"DailyTrigger","TimeOfDayTicks":108000000000},{"Type":"StartupTrigger"}]},
 		{"Id":"t2","Name":"Idle","State":"Idle","CurrentProgressPercentage":50}]`))
 	tasks, err := p.ScheduledTasks(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(tasks) != 2 || tasks[0].State != "running" || tasks[0].Progress == nil || *tasks[0].Progress != 12.5 ||
-		tasks[0].LastStatus != "failed" || tasks[1].Progress != nil || tasks[1].State != "idle" {
+		tasks[0].LastStatus != "failed" || tasks[0].LastError != "disk full" || tasks[0].Schedule != "Every day at 03:00, at startup" || tasks[1].Progress != nil || tasks[1].State != "idle" {
 		t.Errorf("tasks = %+v", tasks)
 	}
 	if q := f.lastReq("GET", "/ScheduledTasks").URL.Query(); q.Get("IsHidden") != "false" {
@@ -1002,5 +1003,30 @@ func TestUserEmailsFromConnect(t *testing.T) {
 	got, err := f.provider(t, testKey).UserEmails(context.Background())
 	if err != nil || len(got) != 1 || got["a"] != "al@example.test" {
 		t.Fatalf("emails = %v %v", got, err)
+	}
+}
+
+func TestActivityLog(t *testing.T) {
+	f := newFake(t)
+	f.json("GET", "/System/ActivityLog/Entries", []byte(`{"TotalRecordCount":3,"Items":[
+		{"Id":9,"Name":"Failed login attempt from bob","ShortOverview":"203.0.113.7","Type":"user.authenticationfailed","Date":"2026-12-14T21:02:40.0000000Z","UserId":"u1","Severity":"Error"},
+		{"Id":8,"Name":"Library scan finished","Overview":"12 items","Type":"library.scan","Date":"2026-12-14T21:00:00.0000000Z","Severity":"Info"}]}`))
+	p := f.provider(t, testKey)
+	page, err := p.ActivityLog(context.Background(), "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Entries) != 2 || page.Next != "2" || page.Entries[0].Severity != "error" || page.Entries[0].Detail != "203.0.113.7" ||
+		page.Entries[0].UserID != "u1" || page.Entries[1].Detail != "12 items" || page.Entries[1].Severity != "info" {
+		t.Errorf("page = %+v", page)
+	}
+	if _, err := p.ActivityLog(context.Background(), "2", 2); err != nil {
+		t.Fatal(err)
+	}
+	if q := f.lastReq("GET", "/System/ActivityLog/Entries").URL.Query(); q.Get("StartIndex") != "2" || q.Get("Limit") != "2" {
+		t.Errorf("query = %v", q)
+	}
+	if _, err := p.ActivityLog(context.Background(), "x", 2); err == nil {
+		t.Error("a bad cursor was accepted")
 	}
 }
