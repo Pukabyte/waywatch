@@ -285,6 +285,13 @@ func (w *worker) run(ctx context.Context) {
 		log.Error("cannot create provider", "err", err)
 		return
 	}
+	if closer, ok := prov.(interface{ Close() error }); ok {
+		defer func() {
+			if err := closer.Close(); err != nil {
+				log.Warn("close retired provider", "err", err)
+			}
+		}()
+	}
 	w.provMu.Lock()
 	w.prov = prov
 	w.provMu.Unlock()
