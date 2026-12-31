@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { THEMES, themeFor } from './themes.ts';
+import { RETIRED, THEMES, themeFor } from './themes.ts';
 
 // Text in every theme, with every accent, must meet WCAG AA (4.5:1).
 
@@ -31,7 +31,7 @@ const contrast = (a: Rgb, b: Rgb) => {
 	return (hi + 0.05) / (lo + 0.05);
 };
 
-const ACCENTS = ['theme', 'cyan', 'blue', 'violet', 'amber', 'rose'];
+const ACCENTS = ['theme', 'cyan', 'blue', 'violet', 'amber', 'rose', 'green'];
 
 describe.each(THEMES)('$label theme', ({ id, scheme }) => {
 	const vars = block(themesCss, `[data-palette='${id}']`);
@@ -45,22 +45,19 @@ describe.each(THEMES)('$label theme', ({ id, scheme }) => {
 
 	it('keeps text readable', () => {
 		low.length = 0;
-		const share = parseFloat(state.glow) / 100;
-		const canvas = color('canvas');
 		const backgrounds: [string, Rgb][] = [
-			['canvas', canvas],
+			['canvas', color('canvas')],
 			['surface', color('surface')],
-			['raised', color('raised')],
-			// The glows sit in opposite corners; check each at its strongest.
-			['left glow', mix(color('glow-a'), canvas, share)],
-			['right glow', mix(color('glow-b'), canvas, share * 0.7)],
-			['sidebar', mix(color('glow-a'), color('surface'), share * 0.6)]
+			['raised', color('raised')]
 		];
 		for (const [name, under] of backgrounds) {
 			for (const text of ['fg', 'muted', 'subtle']) check(`${text} on ${name}`, color(text), under);
 		}
 		for (const text of ['fg', 'muted']) check(`${text} on hover`, color(text), color('hover'));
 		for (const text of ['ok', 'warn', 'bad', 'info']) check(`${text} on surface`, color(text), color('surface'));
+		// A badge is tinted with 7% of its own text colour.
+		for (const text of ['ok', 'warn', 'bad', 'info', 'm-dp-text', 'm-ds-text', 'm-tc-text'])
+			check(`${text} badge`, color(text), mix(color(text), color('surface'), 0.07));
 		expect(low).toEqual([]);
 	});
 
@@ -84,8 +81,17 @@ describe.each(THEMES)('$label theme', ({ id, scheme }) => {
 
 describe('themeFor', () => {
 	it('keeps a saved theme of the right scheme', () => {
-		expect(themeFor('dark', 'cinema')).toBe('cinema');
+		expect(themeFor('dark', 'graphite')).toBe('graphite');
 		expect(themeFor('light', 'paper')).toBe('paper');
+	});
+	it('replaces retired themes, in app.html as well', () => {
+		expect(themeFor('dark', 'cinema')).toBe('umber');
+		expect(themeFor('light', 'blossom')).toBe('paper');
+		const html = read('../app.html');
+		for (const [old, now] of Object.entries(RETIRED)) {
+			expect(THEMES.map((t) => t.id)).toContain(now);
+			expect(html).toContain(`${old}: '${now}'`);
+		}
 	});
 	it('falls back for unknown, missing or mismatched values', () => {
 		expect(themeFor('dark', 'paper')).toBe('midnight');

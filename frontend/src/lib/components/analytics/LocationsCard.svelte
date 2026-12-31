@@ -5,7 +5,6 @@
 	import { onMount, untrack } from 'svelte';
 	import { api, type Query } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
-	import { chartColors } from '../../charts.ts';
 	import { formatNumber, plural } from '../../format.ts';
 	import {
 		graticulePath,
@@ -17,7 +16,6 @@
 	} from '../../geo.ts';
 	import ChartCard from '../ChartCard.svelte';
 	import ErrorState from '../ErrorState.svelte';
-	import { hbarOption } from './options.ts';
 
 	interface Props {
 		from: number;
@@ -52,15 +50,6 @@
 	const bubbles = $derived(mapBubbles(cityRows));
 	const grid = graticulePath();
 
-	const countryOption = $derived.by(() => {
-		const list = countries.slice(0, 10);
-		if (list.length === 0) return null;
-		return hbarOption(
-			chartColors(),
-			list.map((c) => ({ label: c.label, value: c.plays })),
-			{ name: 'Plays' }
-		);
-	});
 	const countryTable = $derived({
 		columns: ['Country', 'Plays', 'Users'],
 		rows: countries.map((c) => [c.label, formatNumber(c.plays), formatNumber(c.users)])
@@ -73,20 +62,19 @@
 		note="Plays by the country of the viewer's address, looked up in your local geolocation database. Nothing is sent anywhere. {r && r.unlocated > 0
 			? `${formatNumber(r.unlocated)} plays could not be located (no address kept, or not in the database).`
 			: ''}"
-		option={countryOption}
-		label="Bar chart of plays by country"
+		bars={countries.slice(0, 10).map((c) => ({ label: c.label, value: c.plays }))}
+		label="Plays by country"
 		loading={report.loading}
 		error={report.error}
 		empty={!report.loading && countries.length === 0}
 		emptyText="No located plays in this period."
 		table={countryTable}
 		onretry={load}
-		height={280}
 	/>
 	{#if status.data?.cities}
 		<section class="card flex min-w-0 flex-col" aria-labelledby="loc-cities">
 			<header class="px-pad pt-pad">
-				<h2 id="loc-cities" class="text-sm font-semibold text-fg">Cities</h2>
+				<h2 id="loc-cities" class="text-[0.9375rem] font-semibold tracking-tight text-fg">Cities</h2>
 				<p class="mt-0.5 text-xs text-subtle">
 					Approximate positions from the database; the map has no borders and uses no map service.
 				</p>

@@ -85,18 +85,29 @@ export function bucketLabel(t: number, bucket: Bucket): string {
 	}
 }
 
-const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Weekdays in the order the server numbers them: Monday = 0. */
+export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
-/** Labels for hour_of_day ("0".."23") and day_of_week ("0"=Sunday) keys. */
-export function hourLabel(key: string): string {
-	const h = Number(key);
-	return Number.isInteger(h) ? `${String(h).padStart(2, '0')}:00` : key;
+/** "21:00" for 21. */
+export function hourLabel(hour: number): string {
+	return `${String(hour).padStart(2, '0')}:00`;
 }
 
-export function dowLabel(key: string, label?: string): string {
-	const n = Number(key);
-	if (Number.isInteger(n) && n >= 0 && n < 7) return DOW[n];
-	return label || key;
+/** Plays per weekday and hour (168 slots from Monday 00:00) from the day_hour breakdown; null without plays. */
+export function heatValues(items: { key: string; plays: number }[]): number[] | null {
+	const out = Array<number>(168).fill(0);
+	for (const it of items) if (Number(it.key) in out) out[Number(it.key)] = it.plays;
+	return out.some(Boolean) ? out : null;
+}
+
+/** The period of the same length just before a range. */
+export function previousRange(r: { from: number; to: number }): { from: number; to: number } {
+	return { from: r.from - (r.to - r.from), to: r.from };
+}
+
+/** How far a value moved, in percent of the value before; null when there was none to compare with. */
+export function percentChange(now: number, before: number): number | null {
+	return before > 0 ? Math.round(((now - before) / before) * 100) : null;
 }
 
 /**

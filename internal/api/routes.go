@@ -80,7 +80,7 @@ func (s *Server) table() []route {
 
 		{"GET", "/api/v1/stats/summary", "Statistics", "Totals for a range (from, to in Unix ms; server_id; tz)", false, P(auth.PermStatsView), s.statsSummary},
 		{"GET", "/api/v1/stats/timeseries", "Statistics", "Plays and watch time per bucket (bucket=hour|day|week|month; tz)", false, P(auth.PermStatsView), s.statsTimeseries},
-		{"GET", "/api/v1/stats/breakdown", "Statistics", "Plays grouped by dimension (user, server, provider, client, device, method, item_type, source_resolution, stream_resolution, video_codec, transcode_reason, hour_of_day, day_of_week, outcome)", false, P(auth.PermStatsView), s.statsBreakdown},
+		{"GET", "/api/v1/stats/breakdown", "Statistics", "Plays grouped by dimension (user, server, provider, client, device, method, item_type, source_resolution, stream_resolution, video_codec, transcode_reason, hour_of_day, day_of_week, day_hour, outcome)", false, P(auth.PermStatsView), s.statsBreakdown},
 		{"GET", "/api/v1/stats/top", "Statistics", "Top media (kind=movie|show|episode|track) by plays, or by sort=watch_time or sort=viewers", false, P(auth.PermStatsView), s.statsTop},
 		{"GET", "/api/v1/stats/concurrency", "Statistics", "Peak simultaneous plays per bucket (bucket=hour|day)", false, P(auth.PermStatsView), s.statsConcurrency},
 

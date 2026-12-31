@@ -244,7 +244,7 @@
 								<span class="num shrink-0 text-muted">{plural(d.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(d.plays / maxDevice) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(d.plays / maxDevice) * 100}%"></div>
 							</div>
 						</li>
 					{/each}
@@ -264,7 +264,7 @@
 								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxClient) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(c.plays / maxClient) * 100}%"></div>
 							</div>
 						</li>
 					{/each}

@@ -4,7 +4,6 @@
 	import { api } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { scope } from '../../directory.svelte.ts';
-	import { chartColors } from '../../charts.ts';
 	import { formatBytes, formatDate, formatHours, formatNumber, plural, formatPercent } from '../../format.ts';
 	import { presetRange } from '../../stats.ts';
 	import {
@@ -15,13 +14,11 @@
 		type WatchKind,
 		type WatchResult
 	} from '../../library.ts';
-	import type { ECOption } from '../../echarts.ts';
 	import ChartCard from '../ChartCard.svelte';
 	import { nextSort, sortString, type Sort, type SortDir } from '../../sort.ts';
 	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
 	import Notice from '../Notice.svelte';
-	import { hbarOption } from '../analytics/options.ts';
 
 	const RANGES = [30, 90, 365] as const;
 	let days = $state<(typeof RANGES)[number]>(90);
@@ -73,14 +70,6 @@
 
 	const w = $derived(watch.data);
 	const note = $derived(coverageNote(w?.coverage));
-	function tagOption(p: PopularResult | null): ECOption | null {
-		if (!p || p.tags.length === 0) return null;
-		return hbarOption(
-			chartColors(),
-			p.tags.map((t) => ({ label: t.name, value: t.plays })),
-			{ name: 'Plays' }
-		);
-	}
 	function tagTable(p: PopularResult | null) {
 		return {
 			columns: ['Name', 'Plays', 'Watch time', 'Items'],
@@ -207,9 +196,8 @@
 				p.coverage.plays > 0
 					? ` ${formatNumber(p.tagged)} of ${formatNumber(p.coverage.plays)} plays had a tracked item with ${g.what}s.`
 					: ''}"
-				option={tagOption(p)}
+				bars={p?.tags.map((t) => ({ label: t.name, value: t.plays }))}
 				label={g.title}
-				height={260}
 				loading={!p && !g.a.error}
 				error={g.a.error}
 				onretry={loadPopular}

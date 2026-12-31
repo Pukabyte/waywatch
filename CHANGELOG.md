@@ -5,6 +5,25 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- **When people watch** on the Analytics page: a heatmap of plays by weekday and hour. It replaces the two separate charts for time of day and day of week. The numbers for every hour are in its table view.
+- The numbers at the top of **Analytics** show how they changed against the period of the same length before.
+- **Active streams** on the Overview shows the peak and the course of the last 24 hours. **Unique viewers**, **Playback methods** and **Bandwidth** show who is watching, the split and the transcoded share at every size.
+- A green accent color.
+- `GET /api/v1/stats/breakdown` accepts the dimension `day_hour`: 168 values, from Monday 00:00.
+
+### Changed
+
+- **Themes** are calmer: surfaces are close to grey and the coloured glow behind the pages is gone, so posters and charts stand out. There are now four dark themes (Midnight, Graphite, Umber, True black) and two light ones (Daylight, Paper). Cinema and Ember become Umber, Forest becomes Graphite, Aurora becomes Midnight, Blossom becomes Paper and Sage becomes Daylight.
+- Rankings on the **Analytics** and **Libraries** pages are compact lists with a bar behind each name, three to a row on wide screens, instead of charts with axes. Long names are no longer cut off after 22 characters.
+- Colours of playback methods are only used for playback methods. Other charts use the accent color.
+
+### Fixed
+
+- The **Day of week** chart on the Analytics page showed every day one day off: Monday's plays appeared under Sunday.
+- Playback method badges are readable in the light themes; their text was too pale.
+
 ## [0.1.0-beta.43] - 2026-12-31
 
 ### Fixed

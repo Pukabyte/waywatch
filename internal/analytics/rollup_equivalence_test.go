@@ -74,7 +74,7 @@ func statistics(t *testing.T, s *Service, filters []Filter) []any {
 			add(s.Timeseries(ctx, f, "hour"))
 		}
 		for _, d := range []string{"user", "server", "provider", "client", "device", "method", "item_type", "video_codec", "outcome",
-			"hour_of_day", "day_of_week", "source_resolution", "stream_resolution", "transcode_reason"} {
+			"hour_of_day", "day_of_week", "day_hour", "source_resolution", "stream_resolution", "transcode_reason"} {
 			add(s.Breakdown(ctx, f, d, 8))
 		}
 		for _, k := range []string{"movie", "show", "episode", "track"} {

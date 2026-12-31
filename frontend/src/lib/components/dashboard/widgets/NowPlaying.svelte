@@ -54,7 +54,7 @@
 				<li class="@container relative isolate flex max-h-32 grow items-center gap-3.5 px-pad py-3 transition-colors hover:bg-raised/50">
 					{#if backdrop && !missing[backdrop]}
 						<!-- Faint until the badges, which have their own background, so the text stays readable. -->
-						<div class="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[max(20rem,45%)] opacity-20 [mask-image:linear-gradient(to_left,black_5rem,rgb(0_0_0/0.2)_10rem,transparent)] sm:opacity-90" aria-hidden="true">
+						<div class="pointer-events-none absolute inset-y-0 right-0 -z-10 w-[max(20rem,45%)] opacity-20 [mask-image:linear-gradient(to_left,black,rgb(0_0_0/0.3)_11rem,transparent)] sm:opacity-60 sm:dark:opacity-90 dark:[mask-image:linear-gradient(to_left,black_5rem,rgb(0_0_0/0.2)_10rem,transparent)]" aria-hidden="true">
 							<img src={backdrop} alt="" loading="lazy" decoding="async" class="size-full object-cover object-[50%_30%]" onerror={() => (missing[backdrop] = true)} />
 						</div>
 					{:else if art}

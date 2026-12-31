@@ -59,7 +59,7 @@
 		</form>
 		<p id="min-watch-help" class="mt-3 max-w-prose text-xs text-muted">
 			Anything watched for less is kept as a short attempt: it is left out of plays, statistics and reports, but you can still
-			<a class="text-accent hover:underline" href={resolve('history') + '?short=1'}>see it in History</a>. Finished plays always count. This also applies to
+			<a class="link" href={resolve('history') + '?short=1'}>see it in History</a>. Finished plays always count. This also applies to
 			plays already recorded, and nothing is deleted. 0 counts everything.
 			{#if scoped}Accounts restricted to specific servers cannot change this.{/if}
 		</p>

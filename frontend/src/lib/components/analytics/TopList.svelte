@@ -27,8 +27,8 @@
 </script>
 
 <section class="card flex min-w-0 flex-col" aria-labelledby="{id}-t">
-	<header class="px-pad pt-pad">
-		<h2 id="{id}-t" class="text-sm font-semibold text-fg">{title}</h2>
+	<header class="px-pad pt-4">
+		<h2 id="{id}-t" class="text-[0.9375rem] font-semibold tracking-tight text-fg">{title}</h2>
 		{#if note}<p class="mt-0.5 text-xs text-subtle">{note}</p>{/if}
 	</header>
 	<div class="p-pad pt-3">

@@ -43,7 +43,7 @@
 						data-sveltekit-noscroll
 						aria-current={isActive ? 'page' : undefined}
 						class="flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors {isActive
-							? 'bg-accent-soft text-fg'
+							? 'bg-hover text-fg'
 							: 'text-muted hover:bg-hover hover:text-fg'}"
 					>
 						<Icon name={t.icon} size={16} class={isActive ? 'text-accent' : 'text-subtle'} />

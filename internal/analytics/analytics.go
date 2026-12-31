@@ -342,7 +342,7 @@ func (m items) add(key, label string, plays, watched int64) {
 func (s *Service) Breakdown(ctx context.Context, f Filter, dim string, limit int) ([]Item, error) {
 	if _, ok := sqlDimensions[dim]; !ok {
 		switch dim {
-		case "hour_of_day", "day_of_week", "source_resolution", "stream_resolution", "transcode_reason":
+		case "hour_of_day", "day_of_week", "day_hour", "source_resolution", "stream_resolution", "transcode_reason":
 		default:
 			return nil, fmt.Errorf("%w: unknown dimension %q", ErrBadRequest, dim)
 		}
@@ -363,20 +363,16 @@ func (s *Service) Breakdown(ctx context.Context, f Filter, dim string, limit int
 		return nil, err
 	}
 	switch dim {
-	case "hour_of_day", "day_of_week":
+	case "hour_of_day", "day_of_week", "day_hour":
 		// Fill every slot so charts show real zeros, ordered naturally.
-		n := 24
-		if dim == "day_of_week" {
-			n = 7
-		}
+		n := map[string]int{"hour_of_day": 24, "day_of_week": 7, "day_hour": 7 * 24}[dim]
 		full := make([]Item, n)
 		for i := 0; i < n; i++ {
-			key := fmt.Sprintf("%02d", i)
-			label := fmt.Sprintf("%02d:00", i)
+			day, hour := i/24, i%24
 			if dim == "day_of_week" {
-				key = fmt.Sprint(i)
-				label = time.Weekday((i + 1) % 7).String()
+				day = i
 			}
+			key, label := timeSlot(dim, day, hour)
 			full[i] = Item{Key: key, Label: label}
 			if it, ok := agg[key]; ok {
 				full[i].Plays, full[i].WatchedMS = it.Plays, it.WatchedMS
@@ -477,13 +473,10 @@ func (s *Service) breakdownSQL(ctx context.Context, q *sql.Tx, f Filter, p rollu
 func (s *Service) breakdownGo(ctx context.Context, q *sql.Tx, f Filter, p rollups.Plan, dim string, agg items) error {
 	direct := p.Direct
 	switch dim {
-	case "hour_of_day", "day_of_week":
+	case "hour_of_day", "day_of_week", "day_hour":
 		slot := func(ms int64) (string, string) {
 			t := time.UnixMilli(ms).In(f.Loc)
-			if dim == "hour_of_day" {
-				return fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d:00", t.Hour())
-			}
-			return fmt.Sprint((int(t.Weekday()) + 6) % 7), t.Weekday().String() // Monday = 0
+			return timeSlot(dim, mondayFirst(t), t.Hour())
 		}
 		var err error
 		direct, err = s.hourRows(ctx, q, f, p, func(h int64) bool {
@@ -521,11 +514,9 @@ func (s *Service) breakdownGo(ctx context.Context, q *sql.Tx, f Filter, p rollup
 			}
 			t := time.UnixMilli(started).In(f.Loc)
 			switch dim {
-			case "hour_of_day":
-				agg.add(fmt.Sprintf("%02d", t.Hour()), fmt.Sprintf("%02d:00", t.Hour()), 1, watched)
-			case "day_of_week":
-				wd := (int(t.Weekday()) + 6) % 7 // Monday = 0
-				agg.add(fmt.Sprint(wd), t.Weekday().String(), 1, watched)
+			case "hour_of_day", "day_of_week", "day_hour":
+				key, label := timeSlot(dim, mondayFirst(t), t.Hour())
+				agg.add(key, label, 1, watched)
 			case "source_resolution", "stream_resolution":
 				r := ResolutionLabel(sw, sh)
 				if dim == "stream_resolution" {
@@ -554,6 +545,23 @@ func (s *Service) breakdownGo(ctx context.Context, q *sql.Tx, f Filter, p rollup
 		}
 	}
 	return nil
+}
+
+// mondayFirst numbers the weekday of t from Monday = 0.
+func mondayFirst(t time.Time) int { return (int(t.Weekday()) + 6) % 7 }
+
+// timeSlot is the key and label of a weekday (Monday = 0) and hour in the
+// dimensions hour_of_day, day_of_week and day_hour. A day_hour key counts the
+// hours since Monday 00:00.
+func timeSlot(dim string, day, hour int) (key, label string) {
+	name := time.Weekday((day + 1) % 7).String()
+	switch dim {
+	case "hour_of_day":
+		return fmt.Sprintf("%02d", hour), fmt.Sprintf("%02d:00", hour)
+	case "day_of_week":
+		return fmt.Sprint(day), name
+	}
+	return fmt.Sprint(day*24 + hour), fmt.Sprintf("%s %02d:00", name, hour)
 }
 
 // ResolutionLabel names a frame size by its common label.

@@ -3,9 +3,9 @@
 
 	let { method, class: cls = '' }: { method: string | null | undefined; class?: string } = $props();
 	const colors: Record<string, string> = {
-		direct_play: 'text-m-dp',
-		direct_stream: 'text-m-ds',
-		transcode: 'text-m-tc'
+		direct_play: 'text-m-dp-text',
+		direct_stream: 'text-m-ds-text',
+		transcode: 'text-m-tc-text'
 	};
 	// Shape glyphs so the method is never conveyed by color alone.
 	const glyph: Record<string, string> = {

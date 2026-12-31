@@ -5,12 +5,12 @@ device keeps its own.
 
 - **Mode**: dark, light, or match the system. When matching the system you pick
   one theme for dark and one for light.
-- **Theme**: a whole look, with its own surfaces, accent and background glow.
-  - Dark: Midnight (default), Cinema, Ember, Forest, Aurora, Graphite and True
-    black. Graphite is closest to the look before themes. True black suits OLED
-    screens.
-  - Light: Daylight (default), Paper, Blossom and Sage.
-- **Accent color**: keep the theme's own accent or replace it. Choosing another
+- **Theme**: how warm and how dark the surfaces are.
+  - Dark: Midnight (blue-grey, default), Graphite (neutral), Umber (warm) and
+    True black, which suits OLED screens.
+  - Light: Daylight (cool, default) and Paper (warm).
+- **Accent color**: keep the theme's own accent or use cyan, blue, violet, amber,
+  rose or green. Choosing another
   theme returns to that theme's accent.
 - **Density** and **Reduce motion**.
 

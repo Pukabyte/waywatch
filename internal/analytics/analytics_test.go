@@ -81,6 +81,14 @@ func TestBreakdownHourOfDayFilled(t *testing.T) {
 	if len(items) != 24 || items[21].Plays != 1 {
 		t.Fatalf("items=%v", items)
 	}
+	// 1 December 2026 is a Tuesday: day 1 counted from Monday.
+	items, err = s.Breakdown(context.Background(), Filter{From: base.Add(-time.Hour), To: base.Add(time.Hour), Loc: time.UTC}, "day_hour", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 168 || items[45].Plays != 1 || items[45].Key != "45" || items[45].Label != "Tuesday 21:00" {
+		t.Fatalf("%d items, slot 45 = %+v", len(items), items[45])
+	}
 	if _, err := s.Breakdown(context.Background(), Filter{From: base, To: base, Loc: time.UTC}, "nope", 5); err == nil {
 		t.Fatal("unknown dimension accepted")
 	}

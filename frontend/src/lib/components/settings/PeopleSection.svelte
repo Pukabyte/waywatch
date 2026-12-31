@@ -64,7 +64,7 @@
 		{/if}
 		<p class="mt-4 text-xs text-muted">
 			A matching name is not proof of the same person. Review and undo links on the
-			<a class="text-accent hover:underline" href={resolve('users/people')}>People page</a>; every automatic link is in the audit log.
+			<a class="link" href={resolve('users/people')}>People page</a>; every automatic link is in the audit log.
 		</p>
 	{/if}
 </Section>

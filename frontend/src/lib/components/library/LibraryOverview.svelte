@@ -14,7 +14,7 @@
 	import { TableSort } from '../../sort.svelte.ts';
 	import SortHeader from '../SortHeader.svelte';
 	import ErrorState from '../ErrorState.svelte';
-	import { hbarOption, lineOption } from '../analytics/options.ts';
+	import { lineOption } from '../analytics/options.ts';
 
 	const ov = new Async<Overview>();
 	function load() {
@@ -50,14 +50,6 @@
 		{ key: 'container', title: 'Container', kind: 'container', note: 'All items by file container.' },
 		{ key: 'audio_codec', title: 'Audio codec', kind: 'codec', note: 'Items count once for each audio codec they contain.' }
 	];
-	function distOption(b: Bucket[], kind: 'plain' | 'codec' | 'container'): ECOption | null {
-		if (b.length === 0) return null;
-		return hbarOption(
-			chartColors(),
-			b.slice(0, 10).map((x) => ({ label: bucketLabel(x.label, kind), value: x.items })),
-			{ name: 'Items' }
-		);
-	}
 	function distTable(b: Bucket[], kind: 'plain' | 'codec' | 'container') {
 		return {
 			columns: ['Value', 'Items', 'Size'],
@@ -130,15 +122,14 @@
 			table={o ? { columns: ['Month', 'Items', 'Added'], rows: o.growth.map((g) => [g.month, formatNumber(g.items), formatNumber(g.added)]) } : null}
 		/>
 
-		<div class="grid gap-gutter lg:grid-cols-2">
+		<div class="grid gap-gutter md:grid-cols-2 xl:grid-cols-3">
 			{#each DISTS as d (d.key)}
 				{@const b = o?.[d.key] ?? []}
 				<ChartCard
 					title={d.title}
 					note={d.note}
-					option={distOption(b, d.kind)}
-					label="{d.title} distribution"
-					height={200}
+					bars={b.slice(0, 10).map((x) => ({ label: bucketLabel(x.label, d.kind), value: x.items }))}
+					label="Items by {d.title.toLowerCase()}"
 					loading={!o}
 					empty={!!o && b.length === 0}
 					emptyText="No tracked items."

@@ -18,7 +18,8 @@
 		{ value: 'blue', label: 'Blue', color: '#5b9df5' },
 		{ value: 'violet', label: 'Violet', color: '#9d8cf6' },
 		{ value: 'amber', label: 'Amber', color: '#eaa93c' },
-		{ value: 'rose', label: 'Rose', color: '#ef7d9a' }
+		{ value: 'rose', label: 'Rose', color: '#ef7d9a' },
+		{ value: 'green', label: 'Green', color: '#6fcf8e' }
 	];
 	const DENSITIES: { value: Density; label: string; help: string }[] = [
 		{ value: 'comfortable', label: 'Comfortable', help: 'More breathing room.' },
@@ -70,7 +71,7 @@
 				<legend class="label">
 					{schemes.length > 1 ? (scheme === 'dark' ? 'Theme when dark' : 'Theme when light') : 'Theme'}
 				</legend>
-				<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 					{#each THEMES.filter((t) => t.scheme === scheme) as t (t.id)}
 						<label
 							class="group cursor-pointer overflow-hidden rounded-xl border transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent {chosen ===
@@ -90,8 +91,7 @@
 							<span
 								data-palette={t.id}
 								aria-hidden="true"
-								class="theme-preview flex h-24 gap-2 border-b border-line p-2.5"
-								style:--ww-glow={scheme === 'dark' ? '30%' : '22%'}
+								class="flex h-24 gap-2 border-b border-line bg-canvas p-2.5"
 							>
 								<span class="flex w-6 shrink-0 flex-col items-center gap-1.5 rounded-md border border-line bg-surface py-2">
 									<span class="size-2.5 rounded-full bg-accent"></span>
@@ -186,12 +186,3 @@
 		<InstallApp />
 	</div>
 </Section>
-
-<style>
-	.theme-preview {
-		background:
-			radial-gradient(9rem 6rem at 10% 0%, color-mix(in srgb, var(--ww-glow-a) var(--ww-glow), transparent), transparent 75%),
-			radial-gradient(9rem 6rem at 100% 10%, color-mix(in srgb, var(--ww-glow-b) var(--ww-glow), transparent), transparent 75%),
-			var(--ww-canvas);
-	}
-</style>

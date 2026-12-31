@@ -405,6 +405,7 @@ export type Dimension =
 	| 'transcode_reason'
 	| 'hour_of_day'
 	| 'day_of_week'
+	| 'day_hour'
 	| 'outcome';
 
 export interface BreakdownItem {

@@ -86,8 +86,8 @@ test('a chosen theme applies, survives a reload and stays accessible', async ({ 
 	await page.goto('/settings?tab=appearance');
 	await settled(page, 'Settings');
 	for (const [mode, name, id] of [
-		['Dark', 'Cinema', 'cinema'],
-		['Dark', 'Aurora', 'aurora'],
+		['Dark', 'Umber', 'umber'],
+		['Dark', 'Graphite', 'graphite'],
 		['Light', 'Paper', 'paper']
 	]) {
 		// The radios are visually hidden inside their labels, so click the text.

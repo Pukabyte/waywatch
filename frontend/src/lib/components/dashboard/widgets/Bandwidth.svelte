@@ -23,10 +23,10 @@
 	unavailable={sessions.length && !total ? 'Servers did not report bitrates' : null}
 	note={fixedServerNote(s.server)}
 >
-	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatBitrate(total)}</p>
+	<p class="num truncate text-3xl leading-9 font-semibold tracking-tight text-fg">{formatBitrate(total)}</p>
 	<p class="text-xs text-muted">
-		estimated from bitrates{#if item.size !== 's' && total}
-			{' '}· {formatBitrate(transcoded)} transcoded{/if}{#if unreported}
-			{' '}· {unreported} without a bitrate{/if}
+		estimated from bitrates{#if total}
+			{', '}{formatBitrate(transcoded)} transcoded{/if}{#if unreported}
+			{', '}{unreported} without a bitrate{/if}
 	</p>
 </TileCard>

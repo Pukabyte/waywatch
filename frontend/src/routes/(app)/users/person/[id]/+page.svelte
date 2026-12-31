@@ -138,7 +138,7 @@
 						<span class="num text-muted">{plural(s.plays, 'play')} · {formatHours(s.watched_ms)} · {relativeTime(s.last_activity_at, clock.now)}</span>
 					</div>
 					<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-						<div class="h-full rounded-full bg-m-dp" style="width: {(s.watched_ms / maxServer) * 100}%"></div>
+						<div class="h-full rounded-full bg-accent" style="width: {(s.watched_ms / maxServer) * 100}%"></div>
 					</div>
 					<p class="mt-1.5 text-xs text-muted">
 						{#each person.accounts.filter((a) => a.server_id === s.server_id) as a, i (a.id)}{#if i}{', '}{/if}<a class="text-fg hover:underline" href={resolve(`users/${a.id}`)}>{a.name}</a>{#if a.auto_linked}<span class="text-subtle">{' '}(linked automatically)</span>{/if}{/each}
@@ -162,7 +162,7 @@
 								<span class="num shrink-0 text-muted" title="Last used {formatDateTime(d.last_at)}">{plural(d.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(d.plays / maxDevice) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(d.plays / maxDevice) * 100}%"></div>
 							</div>
 						</li>
 					{/each}
@@ -182,7 +182,7 @@
 								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxClient) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(c.plays / maxClient) * 100}%"></div>
 							</div>
 						</li>
 					{/each}
@@ -202,7 +202,7 @@
 								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')} · {formatHours(c.watched_ms)}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxType) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(c.plays / maxType) * 100}%"></div>
 							</div>
 						</li>
 					{/each}
@@ -225,7 +225,7 @@
 								<span class="num shrink-0 text-muted">{plural(c.plays, 'play')}</span>
 							</div>
 							<div class="mt-1 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-								<div class="h-full rounded-full bg-m-dp" style="width: {(c.plays / maxGenre) * 100}%"></div>
+								<div class="h-full rounded-full bg-accent" style="width: {(c.plays / maxGenre) * 100}%"></div>
 							</div>
 						</li>
 					{/each}

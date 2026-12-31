@@ -164,12 +164,12 @@
 			<div>
 				{#if compact && i > 0}<div class="mx-auto my-2 h-px w-6 bg-line" aria-hidden="true"></div>{/if}
 				{#if !compact}<p class="mb-2 px-3 text-xs font-medium text-subtle">{group.label}</p>{/if}
-				<ul class="flex flex-col {compact ? 'items-center gap-0.5' : 'gap-1'}" aria-label={group.label}>
+				<ul class="flex flex-col {compact ? 'items-center gap-0.5' : 'gap-1 lg:gap-0.5'}" aria-label={group.label}>
 					{#each group.items as item (item.path)}
 						{@const active = isActive(item.path)}
 						<li>
 							<a href={resolve(item.path)} aria-current={active ? 'page' : undefined} data-tip={compact ? item.label : undefined}
-								class="group flex items-center rounded-lg text-sm font-medium transition-colors motion-reduce:transition-none {active ? 'bg-accent-soft text-fg ring-1 ring-inset ring-accent/25' : 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'h-9 w-10 justify-center' : 'min-h-10 gap-3 px-3 py-2'}">
+								class="group flex items-center rounded-lg text-sm font-medium transition-colors motion-reduce:transition-none {active ? 'bg-hover text-fg' : 'text-muted hover:bg-hover hover:text-fg'} {compact ? 'h-9 w-10 justify-center' : 'min-h-10 gap-3 px-3 py-1.5 lg:min-h-9'}">
 								<Icon name={item.icon} size={18} class={active ? 'text-accent' : 'text-subtle group-hover:text-muted'} />
 								<span class={compact ? 'sr-only' : ''}>{item.label}</span>
 							</a>
@@ -209,7 +209,7 @@
 	<!-- Desktop sidebar -->
 	<aside
 		bind:this={sidebar}
-		class="sticky top-0 hidden h-dvh shrink-0 flex-col sidebar-glow border-r border-line lg:flex {prefs.sidebarCollapsed
+		class="sticky top-0 hidden h-dvh shrink-0 flex-col bg-surface border-r border-line lg:flex {prefs.sidebarCollapsed
 			? 'w-16'
 			: 'w-64'}"
 		aria-label="Primary"
@@ -265,7 +265,7 @@
 	</dialog>
 
 	<div class="flex min-w-0 flex-1 flex-col">
-		<header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-canvas/65 px-4 backdrop-blur-lg sm:gap-3 lg:px-6">
+		<header class="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-line bg-canvas/85 px-4 backdrop-blur-lg sm:gap-3 lg:px-6">
 			<button
 				type="button"
 				class="btn btn-ghost btn-icon -ml-1 lg:hidden"

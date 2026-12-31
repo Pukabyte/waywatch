@@ -48,6 +48,8 @@ describe('demo router', () => {
 		expect(ts.points.reduce((n, p) => n + p.plays, 0)).toBe(s.plays);
 		const bd = body<{ items: { key: string; plays: number }[] }>('/api/v1/stats/breakdown', { ...q, dimension: 'hour_of_day', limit: 24 });
 		expect(bd.items.reduce((n, i) => n + i.plays, 0)).toBe(s.plays);
+		const heat = body<{ items: { plays: number }[] }>('/api/v1/stats/breakdown', { ...q, dimension: 'day_hour', limit: 10 });
+		expect(heat.items.reduce((n, i) => n + i.plays, 0)).toBe(s.plays);
 		expect(body<{ items: unknown[] }>('/api/v1/stats/top', { ...q, kind: 'movie', limit: 5 }).items.length).toBeGreaterThan(0);
 		expect(body<{ points: unknown[] }>('/api/v1/stats/concurrency', { ...q, bucket: 'day' }).points.length).toBeGreaterThan(0);
 	});

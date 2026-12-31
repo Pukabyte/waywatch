@@ -25,7 +25,7 @@
 		<div class="space-y-2 p-pad"><div class="skeleton h-7 w-20"></div><div class="skeleton h-4"></div></div>
 	{:else}
 		<div class="px-pad pt-3">
-			<p class="num text-2xl leading-8 font-semibold text-fg">{online} / {servers.length}</p>
+			<p class="num text-3xl leading-9 font-semibold tracking-tight text-fg">{online} / {servers.length}</p>
 			<p class="text-xs text-muted">
 				{#if servers.length === 0}
 					none monitored{#if can('servers.manage')}{' · '}<a class="link" href={resolve('servers') + '?add=1'}>add a server</a>{/if}

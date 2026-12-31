@@ -14,8 +14,8 @@
 </script>
 
 <TileCard id="w-{item.key}" {title} icon="users" loading={!live.loaded} note={fixedServerNote(s.server)}>
-	<p class="num truncate text-2xl leading-8 font-semibold text-fg">{formatNumber(viewerCount(sessions))}</p>
-	{#if item.size !== 's' && names.length}
+	<p class="num truncate text-3xl leading-9 font-semibold tracking-tight text-fg">{formatNumber(viewerCount(sessions))}</p>
+	{#if names.length}
 		<p class="line-clamp-2 text-xs text-muted">{names.join(', ')}</p>
 	{:else}
 		<p class="text-xs text-muted">{liveAsOf() || 'watching now'}</p>

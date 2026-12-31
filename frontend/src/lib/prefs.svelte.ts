@@ -5,7 +5,7 @@ import { DEFAULT_THEME, themeFor, type ThemeId } from './themes.ts';
 /** Dark, light, or whichever the system uses. */
 export type ThemePref = 'dark' | 'light' | 'system';
 /** 'theme' keeps the accent the chosen theme comes with. */
-export type Accent = 'theme' | 'cyan' | 'blue' | 'violet' | 'amber' | 'rose';
+export type Accent = 'theme' | 'cyan' | 'blue' | 'violet' | 'amber' | 'rose' | 'green';
 export type Density = 'comfortable' | 'compact';
 
 interface Prefs {

@@ -2,7 +2,6 @@
 	// The frame of a list or chart widget: a titled card with an optional link
 	// to the page that has the full picture.
 	import type { Snippet } from 'svelte';
-	import Icon from '../Icon.svelte';
 
 	interface Props {
 		id: string;
@@ -22,7 +21,7 @@
 			{#if note}<p class="mt-0.5 text-xs text-subtle">{note}</p>{/if}
 		</div>
 		{#if href && linkLabel}
-			<a class="link shrink-0 text-xs" {href}>{linkLabel} <Icon name="arrow-right" size={12} class="inline" /></a>
+			<a class="shrink-0 rounded text-xs leading-6 font-medium text-muted transition-colors hover:text-fg" {href}>{linkLabel}</a>
 		{/if}
 	</header>
 	<div class="min-w-0 flex-1">

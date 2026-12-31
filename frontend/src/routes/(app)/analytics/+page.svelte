@@ -22,9 +22,12 @@
 		bucketLabel,
 		customRange,
 		DAY_MS,
-		dowLabel,
+		DAYS,
+		heatValues,
 		hourLabel,
+		percentChange,
 		presetRange,
+		previousRange,
 		PRESETS,
 		toDateInput,
 		type Range
@@ -47,13 +50,8 @@
 	import UserRanking from '#lib/components/people/UserRanking.svelte';
 	import TopList from '#lib/components/analytics/TopList.svelte';
 	import LocationsCard from '#lib/components/analytics/LocationsCard.svelte';
-	import {
-		hbarOption,
-		lineOption,
-		stackedOption,
-		vbarOption,
-		type HBarDatum
-	} from '#lib/components/analytics/options.ts';
+	import type { BarDatum } from '#lib/components/analytics/BarList.svelte';
+	import { lineOption, stackedOption } from '#lib/components/analytics/options.ts';
 
 	const tz = browserTz();
 
@@ -117,14 +115,14 @@
 	// ------------------------------------------------------------ data
 
 	const summary = new Async<StatsSummary>();
+	const before = new Async<StatsSummary>();
 	const series = new Async<Timeseries>();
 	const conc = new Async<Concurrency>();
 	const topMovies = new Async<TopListT>();
 	const topShows = new Async<TopListT>();
 
 	const DIMS = [
-		'hour_of_day',
-		'day_of_week',
+		'day_hour',
 		'method',
 		'server',
 		'user',
@@ -145,6 +143,7 @@
 
 	function loadSummary() {
 		void summary.run((signal) => api.get<StatsSummary>('/api/v1/stats/summary', { query: base(), signal }), { keep: true });
+		void before.run((signal) => api.get<StatsSummary>('/api/v1/stats/summary', { query: { ...base(), ...previousRange(range) }, signal }));
 	}
 	function loadSeries() {
 		void series.run(
@@ -171,11 +170,10 @@
 		);
 	}
 	function loadDim(d: Dim) {
-		const limit = d === 'hour_of_day' ? 24 : d === 'day_of_week' ? 7 : 10;
 		void bd[d].run(
 			(signal) =>
 				api.get<Breakdown>('/api/v1/stats/breakdown', {
-					query: { ...base(), dimension: d, tz, limit },
+					query: { ...base(), dimension: d, tz, limit: 10 },
 					signal
 				}),
 			{ keep: true }
@@ -251,47 +249,16 @@
 		return it.label || it.key || 'Unknown';
 	}
 
-	// Hour of day: always 24 buckets, zero-filled.
-	const hourValues = $derived.by(() => {
-		const v = Array<number>(24).fill(0);
-		for (const it of items('hour_of_day')) {
-			const h = Number(it.key);
-			if (Number.isInteger(h) && h >= 0 && h < 24) v[h] = it.plays;
+	const heat = $derived(heatValues(items('day_hour')));
+	const heatTable = $derived(
+		heat && {
+			columns: ['Hour', ...DAYS],
+			rows: Array.from({ length: 24 }, (_, h) => [hourLabel(h), ...DAYS.map((_, d) => heat[d * 24 + h])])
 		}
-		return v;
-	});
-	const hourLabels = Array.from({ length: 24 }, (_, h) => hourLabel(String(h)));
-	const hourOption = $derived.by<ECOption | null>(() => {
-		if (items('hour_of_day').length === 0) return null;
-		const c = chartColors();
-		return vbarOption(c, hourLabels, hourValues, { name: 'Plays', color: c.dp });
-	});
-
-	// Day of week: Monday first; keys follow strftime %w (0 = Sunday).
-	const DOW_ORDER = [1, 2, 3, 4, 5, 6, 0];
-	const dowRows = $derived.by(() =>
-		DOW_ORDER.map((n) => {
-			const it = items('day_of_week').find((x) => Number(x.key) === n);
-			return { label: dowLabel(String(n)), plays: it?.plays ?? 0, watched_ms: it?.watched_ms ?? 0 };
-		})
 	);
-	const dowOption = $derived.by<ECOption | null>(() => {
-		if (items('day_of_week').length === 0) return null;
-		const c = chartColors();
-		return vbarOption(
-			c,
-			dowRows.map((r) => r.label.slice(0, 3)),
-			dowRows.map((r) => r.plays),
-			{ name: 'Plays', color: c.dp }
-		);
-	});
 
-	function hbar(d: Dim, mapLabel: (it: BreakdownItem) => string = label, color?: (it: BreakdownItem) => string | undefined) {
-		const list = items(d).slice(0, 10);
-		if (list.length === 0) return null;
-		const c = chartColors();
-		const data: HBarDatum[] = list.map((it) => ({ label: mapLabel(it), value: it.plays, color: color?.(it) }));
-		return hbarOption(c, data, { name: 'Plays' });
+	function bars(d: Dim, mapLabel: (it: BreakdownItem) => string = label, color?: (it: BreakdownItem) => string): BarDatum[] {
+		return items(d).map((it) => ({ label: mapLabel(it), value: it.plays, color: color?.(it) }));
 	}
 	function table(d: Dim, mapLabel: (it: BreakdownItem) => string = label, first = 'Value') {
 		return {
@@ -300,23 +267,13 @@
 		};
 	}
 
-	const methodColor = (it: BreakdownItem) => {
-		const c = chartColors();
-		return ({ direct_play: c.dp, direct_stream: c.ds, transcode: c.tc } as Record<string, string>)[it.key] ?? c.unknown;
-	};
+	const METHOD_COLORS: Record<string, string> = { direct_play: 'var(--ww-m-dp)', direct_stream: 'var(--ww-m-ds)', transcode: 'var(--ww-m-tc)' };
+	const methodColor = (it: BreakdownItem) => METHOD_COLORS[it.key] ?? 'var(--ww-m-unknown)';
 	const methodName = (it: BreakdownItem) => methodLabel(it.key) || label(it);
 	const reasonName = (it: BreakdownItem) => (it.label && it.label !== it.key ? it.label : humanize(it.key)) || 'Unknown';
 	const plainName = (it: BreakdownItem) => humanize(it.label || it.key) || 'Unknown';
 
-	const methodOption = $derived(hbar('method', methodName, methodColor));
-	const serverOption = $derived(hbar('server'));
-	const clientOption = $derived(hbar('client'));
-	const srcResOption = $derived(hbar('source_resolution'));
-	const outResOption = $derived(hbar('stream_resolution'));
-	const codecOption = $derived(hbar('video_codec', (it) => (it.label || it.key || 'Unknown').toUpperCase()));
-	const reasonOption = $derived(hbar('transcode_reason', reasonName));
-	const typeOption = $derived(hbar('item_type', plainName));
-	const outcomeOption = $derived(hbar('outcome', plainName));
+	const codecName = (it: BreakdownItem) => label(it).toUpperCase();
 
 	const concPoints = $derived(conc.data?.points ?? []);
 	const concBucket = $derived(rangeDays <= 7 ? 'hour' : 'day');
@@ -324,14 +281,22 @@
 	const concOption = $derived.by<ECOption | null>(() => {
 		if (concPoints.length === 0 || concPoints.every((p) => p.peak === 0)) return null;
 		const c = chartColors();
-		return lineOption(c, concLabels, concPoints.map((p) => p.peak), { name: 'Peak streams', color: c.dp, step: true });
+		return lineOption(c, concLabels, concPoints.map((p) => p.peak), { name: 'Peak streams', step: true });
 	});
 	const concMax = $derived(concPoints.reduce((m, p) => Math.max(m, p.peak), 0));
 
-	function summaryText(d: Dim, what: string): string {
-		const top = items(d)[0];
-		return top ? `${what} for ${range.label.toLowerCase()}. Highest: ${label(top)} with ${plural(top.plays, 'play')}.` : `${what}: no data.`;
+	// ------------------------------------------------------------ against the period before
+
+	const since = 'the period of the same length before it';
+	/** The change of a count, or in points of a share. */
+	function change(of: (x: StatsSummary) => number, unit: '%' | ' pts' = '%') {
+		const b = before.data;
+		if (!s || !b || !b.plays) return null;
+		const by = unit === '%' ? percentChange(of(s), of(b)) : Math.round(of(s) - of(b));
+		return by === null ? null : { by, unit, since };
 	}
+	const share = (n: number, of: number) => percentOf(n, of) ?? 0;
+	const completion = (x: StatsSummary) => share(x.completed, x.completed + x.abandoned);
 </script>
 
 <PageHeader title="Analytics" description="Plays, watch time and playback quality for {scopeName}.">
@@ -374,7 +339,7 @@
 {/if}
 
 <p class="mb-3 text-xs text-subtle" aria-live="polite">
-	Showing {range.label.toLowerCase()} · grouped by {bucket} · times in {tz}
+	Showing {range.label.toLowerCase()} by {bucket}, times in {tz}.{#if before.data?.plays}{' '}Changes compare it with {since}.{/if}
 </p>
 
 <!-- Summary tiles -->
@@ -382,15 +347,16 @@
 	<div class="mb-5"><ErrorState error={summary.error} what="summary statistics" onretry={loadSummary} /></div>
 {:else}
 	<div class="mb-5 grid grid-cols-2 gap-gutter sm:grid-cols-4 min-[1800px]:grid-cols-8">
-		<StatTile label="Plays" loading={!s} value={formatNumber(s?.plays)} sub="started in range" />
-		<StatTile label="Watch time" loading={!s} value={formatHours(s?.watched_ms)} sub="excludes pauses" />
-		<StatTile label="Unique users" loading={!s} value={formatNumber(s?.unique_users)} />
-		<StatTile label="Direct play" loading={!s} value={formatPercent(percentOf(s?.direct_play ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_play ?? 0, 'play')} />
-		<StatTile label="Direct stream" loading={!s} value={formatPercent(percentOf(s?.direct_stream ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_stream ?? 0, 'play')} />
-		<StatTile label="Transcode" loading={!s} value={formatPercent(percentOf(s?.transcode ?? 0, s?.plays ?? 0))} sub={plural(s?.transcode ?? 0, 'play')} />
+		<StatTile label="Plays" loading={!s} change={change((x) => x.plays)} value={formatNumber(s?.plays)} sub="started in range" />
+		<StatTile label="Watch time" loading={!s} change={change((x) => x.watched_ms)} value={formatHours(s?.watched_ms)} sub="excludes pauses" />
+		<StatTile label="Unique users" loading={!s} change={change((x) => x.unique_users)} value={formatNumber(s?.unique_users)} />
+		<StatTile label="Direct play" loading={!s} change={change((x) => share(x.direct_play, x.plays), ' pts')} value={formatPercent(percentOf(s?.direct_play ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_play ?? 0, 'play')} />
+		<StatTile label="Direct stream" loading={!s} change={change((x) => share(x.direct_stream, x.plays), ' pts')} value={formatPercent(percentOf(s?.direct_stream ?? 0, s?.plays ?? 0))} sub={plural(s?.direct_stream ?? 0, 'play')} />
+		<StatTile label="Transcode" loading={!s} change={change((x) => share(x.transcode, x.plays), ' pts')} value={formatPercent(percentOf(s?.transcode ?? 0, s?.plays ?? 0))} sub={plural(s?.transcode ?? 0, 'play')} />
 		<StatTile
 			label="Data delivered"
 			loading={!s}
+			change={change((x) => x.est_bytes)}
 			value={formatBytes(s?.est_bytes)}
 			sub="estimated from bitrate"
 			unavailable={s && !s.est_bytes && s.plays > 0 ? 'Bitrate not reported' : null}
@@ -398,8 +364,9 @@
 		<StatTile
 			label="Completion"
 			loading={!s}
+			change={s && s.completed + s.abandoned > 0 ? change(completion, ' pts') : null}
 			value={formatPercent(percentOf(s?.completed ?? 0, (s?.completed ?? 0) + (s?.abandoned ?? 0)))}
-			sub="{formatNumber(s?.completed)} completed · {formatNumber(s?.abandoned)} abandoned"
+			sub="{formatNumber(s?.completed)} completed, {formatNumber(s?.abandoned)} abandoned"
 			unavailable={s && s.completed + s.abandoned === 0 ? 'No finished plays with known length' : null}
 		/>
 	</div>
@@ -426,8 +393,7 @@
 		height={260}
 	/>
 	<ChartCard
-		class="lg:col-span-2"
-		title="Watch time over time"
+		title="Watch time"
 		note="Hours actually played. Watch time excludes pauses and skipped (seeked-over) segments."
 		option={watchOption}
 		label="Area chart of hours watched per {seriesBucket}, {range.label.toLowerCase()}. Total {formatHours(points.reduce((a, p) => a + p.watched_ms, 0))}."
@@ -436,62 +402,40 @@
 		empty={!series.loading && seriesEmpty}
 		table={watchTable}
 		onretry={loadSeries}
+		height={240}
+	/>
+	<ChartCard
+		title="Peak concurrent streams"
+		note="Highest number of simultaneous plays in each {concBucket}, from Waywatch's own session tracking."
+		option={concOption}
+		label="Step line chart of peak concurrent streams per {concBucket}, {range.label.toLowerCase()}. Maximum {formatNumber(concMax)}."
+		loading={conc.loading}
+		error={conc.error}
+		empty={!conc.loading && concOption === null}
+		table={{ columns: ['Period', 'Peak streams'], rows: concPoints.map((p, i) => [concLabels[i], formatNumber(p.peak)]) }}
+		onretry={loadConc}
+		height={240}
+	/>
+	<ChartCard
+		class="lg:col-span-2"
+		title="When people watch"
+		note="Plays by the weekday and hour they started, in your browser's time zone ({tz})."
+		{heat}
+		label="Plays by weekday and hour"
+		loading={bd.day_hour.loading}
+		error={bd.day_hour.error}
+		empty={!bd.day_hour.loading && !heat}
+		table={heatTable}
+		onretry={() => loadDim('day_hour')}
 		height={220}
 	/>
+</div>
 
-	<ChartCard
-		title="Time of day"
-		note="Plays by the hour they started, in your browser's time zone ({tz})."
-		option={hourOption}
-		label={summaryText('hour_of_day', 'Bar chart of plays by hour of day')}
-		loading={bd.hour_of_day.loading}
-		error={bd.hour_of_day.error}
-		empty={!bd.hour_of_day.loading && items('hour_of_day').length === 0}
-		table={{ columns: ['Hour', 'Plays'], rows: hourValues.map((v, h) => [hourLabels[h], formatNumber(v)]) }}
-		onretry={() => loadDim('hour_of_day')}
-	/>
-	<ChartCard
-		title="Day of week"
-		note="Plays by the weekday they started, in {tz}."
-		option={dowOption}
-		label={summaryText('day_of_week', 'Bar chart of plays by day of week')}
-		loading={bd.day_of_week.loading}
-		error={bd.day_of_week.error}
-		empty={!bd.day_of_week.loading && items('day_of_week').length === 0}
-		table={{ columns: ['Day', 'Plays', 'Watch time'], rows: dowRows.map((r) => [r.label, formatNumber(r.plays), formatHours(r.watched_ms)]) }}
-		onretry={() => loadDim('day_of_week')}
-	/>
-
-	<ChartCard
-		title="Playback method"
-		note="Direct play sends the file unchanged; direct stream repackages without re-encoding video; transcode re-encodes at least one stream. Method as first reported for each play."
-		option={methodOption}
-		label={summaryText('method', 'Bar chart of plays by playback method')}
-		loading={bd.method.loading}
-		error={bd.method.error}
-		empty={!bd.method.loading && items('method').length === 0}
-		table={table('method', methodName, 'Method')}
-		onretry={() => loadDim('method')}
-		height={180}
-	/>
-	{#if !scope.serverId}
-		<ChartCard
-			title="Servers"
-			note="Plays per media server. Watch time is in the table view."
-			option={serverOption}
-			label={summaryText('server', 'Bar chart of plays by media server')}
-			loading={bd.server.loading}
-			error={bd.server.error}
-			empty={!bd.server.loading && items('server').length === 0}
-			table={table('server', label, 'Server')}
-			onretry={() => loadDim('server')}
-			height={180}
-		/>
-	{/if}
+<div class="mt-gutter grid gap-gutter lg:grid-cols-2 xl:grid-cols-3">
 	<section class="card flex min-w-0 flex-col" aria-labelledby="top-users-t">
-		<header class="border-b border-line px-pad py-3">
-			<h2 id="top-users-t" class="text-sm font-semibold text-fg">Top users</h2>
-			<p class="mt-1 text-xs leading-5 text-subtle">Plays and watch time per media server user. Select a name to open the profile.</p>
+		<header class="px-pad pt-4">
+			<h2 id="top-users-t" class="text-[0.9375rem] font-semibold tracking-tight text-fg">Top users</h2>
+			<p class="mt-0.5 text-xs leading-5 text-subtle">Plays and watch time per media server user. Select a name to open the profile.</p>
 		</header>
 		<div class="p-pad">
 			{#if bd.user.error}
@@ -505,7 +449,6 @@
 			{/if}
 		</div>
 	</section>
-
 	<TopList
 		title="Top movies"
 		note="Ranked by watch time; posters come from the media server."
@@ -526,106 +469,116 @@
 		error={topShows.error}
 		onretry={() => loadTop('show')}
 	/>
-
+	<ChartCard
+		title="Playback method"
+		note="Direct play sends the file unchanged; direct stream repackages without re-encoding video; transcode re-encodes at least one stream. Method as first reported for each play."
+		bars={bars('method', methodName, methodColor)}
+		label="Plays by playback method"
+		loading={bd.method.loading}
+		error={bd.method.error}
+		empty={!bd.method.loading && items('method').length === 0}
+		table={table('method', methodName, 'Method')}
+		onretry={() => loadDim('method')}
+		height={160}
+	/>
+	{#if !scope.serverId}
+		<ChartCard
+			title="Servers"
+			note="Plays per media server. Watch time is in the table view."
+			bars={bars('server')}
+			label="Plays by servers"
+			loading={bd.server.loading}
+			error={bd.server.error}
+			empty={!bd.server.loading && items('server').length === 0}
+			table={table('server', label, 'Server')}
+			onretry={() => loadDim('server')}
+			height={160}
+		/>
+	{/if}
 	<ChartCard
 		title="Clients"
 		note="Plays by client application as reported by the media server."
-		option={clientOption}
-		label={summaryText('client', 'Bar chart of plays by client application')}
+		bars={bars('client')}
+		label="Plays by clients"
 		loading={bd.client.loading}
 		error={bd.client.error}
 		empty={!bd.client.loading && items('client').length === 0}
 		table={table('client', label, 'Client')}
 		onretry={() => loadDim('client')}
-		height={280}
+		height={160}
 	/>
-	<ChartCard
-		title="Video codecs"
-		note="Codec of the source file's video stream."
-		option={codecOption}
-		label={summaryText('video_codec', 'Bar chart of plays by source video codec')}
-		loading={bd.video_codec.loading}
-		error={bd.video_codec.error}
-		empty={!bd.video_codec.loading && items('video_codec').length === 0}
-		table={table('video_codec', label, 'Codec')}
-		onretry={() => loadDim('video_codec')}
-		height={280}
-	/>
-
 	<ChartCard
 		title="Source resolution"
 		note="Resolution of the file as stored, labelled by frame height (widened for cinema aspect ratios)."
-		option={srcResOption}
-		label={summaryText('source_resolution', 'Bar chart of plays by source resolution')}
+		bars={bars('source_resolution')}
+		label="Plays by source resolution"
 		loading={bd.source_resolution.loading}
 		error={bd.source_resolution.error}
 		empty={!bd.source_resolution.loading && items('source_resolution').length === 0}
 		table={table('source_resolution', label, 'Resolution')}
 		onretry={() => loadDim('source_resolution')}
-		height={220}
+		height={160}
 	/>
 	<ChartCard
 		title="Delivered resolution"
 		note="Resolution sent to the client. Lower than the source when the server transcodes down."
-		option={outResOption}
-		label={summaryText('stream_resolution', 'Bar chart of plays by delivered resolution')}
+		bars={bars('stream_resolution')}
+		label="Plays by delivered resolution"
 		loading={bd.stream_resolution.loading}
 		error={bd.stream_resolution.error}
 		empty={!bd.stream_resolution.loading && items('stream_resolution').length === 0}
 		table={table('stream_resolution', label, 'Resolution')}
 		onretry={() => loadDim('stream_resolution')}
-		height={220}
+		height={160}
 	/>
-
+	<ChartCard
+		title="Video codecs"
+		note="Codec of the source file's video stream."
+		bars={bars('video_codec', codecName)}
+		label="Plays by video codecs"
+		loading={bd.video_codec.loading}
+		error={bd.video_codec.error}
+		empty={!bd.video_codec.loading && items('video_codec').length === 0}
+		table={table('video_codec', codecName, 'Codec')}
+		onretry={() => loadDim('video_codec')}
+		height={160}
+	/>
 	<ChartCard
 		title="Transcode reasons"
 		note="Reason codes reported by the media server for transcoded plays. One play can have several reasons."
-		option={reasonOption}
-		label={summaryText('transcode_reason', 'Bar chart of transcode reasons')}
+		bars={bars('transcode_reason', reasonName)}
+		label="Plays by transcode reasons"
 		loading={bd.transcode_reason.loading}
 		error={bd.transcode_reason.error}
 		empty={!bd.transcode_reason.loading && items('transcode_reason').length === 0}
 		emptyText="No transcodes with a reported reason in this period."
 		table={table('transcode_reason', reasonName, 'Reason')}
 		onretry={() => loadDim('transcode_reason')}
-		height={280}
+		height={160}
 	/>
-	<ChartCard
-		title="Peak concurrent streams"
-		note="Highest number of simultaneous plays in each {concBucket}, from Waywatch's own session tracking."
-		option={concOption}
-		label="Step line chart of peak concurrent streams per {concBucket}, {range.label.toLowerCase()}. Maximum {formatNumber(concMax)}."
-		loading={conc.loading}
-		error={conc.error}
-		empty={!conc.loading && concOption === null}
-		table={{ columns: ['Period', 'Peak streams'], rows: concPoints.map((p, i) => [concLabels[i], formatNumber(p.peak)]) }}
-		onretry={loadConc}
-		height={280}
-	/>
-
 	<ChartCard
 		title="Media types"
 		note="Plays by item type (movie, episode, track, …)."
-		option={typeOption}
-		label={summaryText('item_type', 'Bar chart of plays by media type')}
+		bars={bars('item_type', plainName)}
+		label="Plays by media types"
 		loading={bd.item_type.loading}
 		error={bd.item_type.error}
 		empty={!bd.item_type.loading && items('item_type').length === 0}
 		table={table('item_type', plainName, 'Type')}
 		onretry={() => loadDim('item_type')}
-		height={200}
+		height={160}
 	/>
 	<ChartCard
 		title="Outcomes"
 		note="Completed: reached the watched threshold. Abandoned: stopped earlier. Interrupted: the server went offline. Estimated: observation had gaps."
-		option={outcomeOption}
-		label={summaryText('outcome', 'Bar chart of play outcomes')}
+		bars={bars('outcome', plainName)}
+		label="Plays by outcomes"
 		loading={bd.outcome.loading}
 		error={bd.outcome.error}
 		empty={!bd.outcome.loading && items('outcome').length === 0}
 		table={table('outcome', plainName, 'Outcome')}
 		onretry={() => loadDim('outcome')}
-		height={200}
+		height={160}
 	/>
 
 	<LocationsCard from={range.from} to={range.to} serverId={scope.serverId} />

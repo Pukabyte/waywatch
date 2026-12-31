@@ -18,7 +18,7 @@
 			</div>
 			<div class="ml-7 flex items-center gap-2">
 				<div class="h-1 flex-1 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-					<div class="h-full bg-m-dp" style="width: {max ? (r.plays / max) * 100 : 0}%"></div>
+					<div class="h-full bg-accent" style="width: {max ? (r.plays / max) * 100 : 0}%"></div>
 				</div>
 				<span class="num shrink-0 text-xs text-muted">{formatHours(r.watched_ms)}</span>
 			</div>

@@ -25,12 +25,12 @@
 				<dt class="order-2 flex items-start gap-1 text-xs leading-4 text-muted">
 					<span class="mt-1 size-2 shrink-0 rounded-full bg-current {cls}" aria-hidden="true"></span>{label}
 				</dt>
-				<dd class="num order-1 text-2xl leading-8 font-semibold text-fg">{counts[i]}</dd>
+				<dd class="num order-1 text-3xl leading-9 font-semibold tracking-tight text-fg">{counts[i]}</dd>
 			</div>
 		{/each}
 	</dl>
-	{#if item.size !== 's' && known > 0}
-		<div class="mt-2 flex h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
+	{#if known > 0}
+		<div class="mt-auto flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
 			{#each METHODS as [m, , , bg], i (m)}
 				{#if counts[i]}<div class={bg} style="width: {(counts[i] / known) * 100}%"></div>{/if}
 			{/each}

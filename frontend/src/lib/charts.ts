@@ -90,7 +90,7 @@ export function valueAxis(c: ChartColors, formatter?: (v: number) => string) {
 		axisLine: { show: false },
 		axisTick: { show: false },
 		axisLabel: { color: c.subtle, fontSize: 11, formatter },
-		splitLine: { lineStyle: { color: c.line, type: 'dashed' as const } }
+		splitLine: { lineStyle: { color: c.line } }
 	};
 }
 

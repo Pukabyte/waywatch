@@ -15,7 +15,7 @@
 :root,
 :root[data-theme='dark'] {
 	color-scheme: dark;
-	--ww-card-shadow: 0 10px 28px -16px rgb(0 0 0 / 0.55);
+	--ww-card-shadow: none;
 	--ww-ok: #3ccf6e;
 	--ww-ok-soft: rgb(60 207 110 / 0.13);
 	--ww-warn: #f2b33d;
@@ -32,17 +32,19 @@
 	--ww-m-dp: #338ced;
 	--ww-m-ds: #00a888;
 	--ww-m-tc: #e76624;
+	--ww-m-dp-text: #338ced;
+	--ww-m-ds-text: #00a888;
+	--ww-m-tc-text: #e76624;
 	--ww-m-unknown: #6b7584;
 	--ww-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.35);
 	--ww-backdrop: rgb(5 7 10 / 0.66);
-	--ww-glow: 20%;
 }
 
 :root[data-theme='light'] {
-	--ww-card-shadow: 0 1px 2px rgb(16 24 40 / 0.05), 0 8px 20px -14px rgb(16 24 40 / 0.16);
+	--ww-card-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
 	color-scheme: light;
-	--ww-ok: #12813a;
-	--ww-ok-soft: rgb(18 129 58 / 0.1);
+	--ww-ok: #107534;
+	--ww-ok-soft: rgb(16 117 52 / 0.1);
 	--ww-warn: #9a6200;
 	--ww-warn-soft: rgb(196 128 0 / 0.12);
 	--ww-bad: #c9302f;
@@ -56,10 +58,13 @@
 	--ww-m-dp: #257de0;
 	--ww-m-ds: #00a383;
 	--ww-m-tc: #e5631f;
+	/* The same hues, dark enough for small text. */
+	--ww-m-dp-text: #1a62b5;
+	--ww-m-ds-text: #00705a;
+	--ww-m-tc-text: #ad420c;
 	--ww-m-unknown: #8a93a0;
 	--ww-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 8px 24px rgb(16 24 40 / 0.1);
 	--ww-backdrop: rgb(15 20 28 / 0.4);
-	--ww-glow: 14%;
 }
 
 /* Accent presets (Settings > Appearance) replace the theme's own accent.
@@ -128,6 +133,19 @@
 	--ww-accent-soft: rgb(192 48 90 / 0.09);
 }
 
+:root[data-accent='green'] {
+	--ww-accent: #6fcf8e;
+	--ww-accent-strong: #97dfad;
+	--ww-accent-fg: #06200f;
+	--ww-accent-soft: rgb(111 207 142 / 0.14);
+}
+:root[data-theme='light'][data-accent='green'] {
+	--ww-accent: #1a6f42;
+	--ww-accent-strong: #125632;
+	--ww-accent-fg: #ffffff;
+	--ww-accent-soft: rgb(26 111 66 / 0.1);
+}
+
 /* Density: compact tightens paddings everywhere that uses these. */
 :root {
 	--ww-pad: 1rem;
@@ -171,6 +189,9 @@
 	--color-m-ds: var(--ww-m-ds);
 	--color-m-tc: var(--ww-m-tc);
 	--color-m-unknown: var(--ww-m-unknown);
+	--color-m-dp-text: var(--ww-m-dp-text);
+	--color-m-ds-text: var(--ww-m-ds-text);
+	--color-m-tc-text: var(--ww-m-tc-text);
 	--spacing-pad: var(--ww-pad);
 	--spacing-row: var(--ww-row);
 	--spacing-gutter: var(--ww-gap);
@@ -183,7 +204,7 @@
 	--font-mono:
 		ui-monospace, SFMono-Regular, 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas,
 		'Liberation Mono', monospace;
-	--radius-card: 0.875rem;
+	--radius-card: 0.75rem;
 	--animate-pulse-soft: pulse-soft 2s ease-in-out infinite;
 	@keyframes pulse-soft {
 		0%,
@@ -198,11 +219,7 @@
 
 @layer base {
 	html {
-		background:
-			radial-gradient(1100px 620px at 12% -8%, color-mix(in srgb, var(--ww-glow-a) var(--ww-glow), transparent), transparent 72%),
-			radial-gradient(900px 560px at 100% 4%, color-mix(in srgb, var(--ww-glow-b) calc(var(--ww-glow) * 0.7), transparent), transparent 70%),
-			var(--ww-canvas);
-		background-attachment: fixed;
+		background: var(--ww-canvas);
 		color: var(--ww-fg);
 		-webkit-text-size-adjust: 100%;
 		text-rendering: optimizeLegibility;
@@ -245,17 +262,8 @@
 
 @layer components {
 	.card {
-		@apply rounded-card border border-line;
-		background: linear-gradient(180deg, color-mix(in srgb, var(--ww-surface) 55%, var(--ww-raised)), var(--ww-surface) 9rem);
-		box-shadow:
-			inset 0 1px 0 color-mix(in srgb, white 4%, transparent),
-			var(--ww-card-shadow);
-	}
-	/* The sidebar picks up the light of the page behind it. */
-	.sidebar-glow {
-		background:
-			radial-gradient(28rem 22rem at 0 0, color-mix(in srgb, var(--ww-glow-a) calc(var(--ww-glow) * 0.6), transparent), transparent 75%),
-			var(--ww-surface);
+		@apply rounded-card border border-line bg-surface;
+		box-shadow: var(--ww-card-shadow);
 	}
 	/* Bars that rise and fall beside a stream that is playing. */
 	.eq {

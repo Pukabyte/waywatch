@@ -1,8 +1,10 @@
 <script lang="ts">
-	// A titled chart with a measurement note, loading/empty/error states and
+	// A titled chart, ranked bar list or weekday heatmap with a measurement note, loading/empty/error states and
 	// an accessible data-table alternative.
 	import type { Snippet } from 'svelte';
 	import type { ECOption } from '../echarts.ts';
+	import BarList, { type BarDatum } from './analytics/BarList.svelte';
+	import HeatGrid from './analytics/HeatGrid.svelte';
 	import Chart from './Chart.svelte';
 	import ErrorState from './ErrorState.svelte';
 	import Icon from './Icon.svelte';
@@ -11,7 +13,10 @@
 		title: string;
 		/** "How this is measured". */
 		note?: string;
-		option: ECOption | null;
+		/** What to draw: one of option, bars or heat; null while there is nothing. */
+		option?: ECOption | null;
+		bars?: BarDatum[] | null;
+		heat?: number[] | null;
 		label: string;
 		height?: number;
 		loading?: boolean;
@@ -26,7 +31,9 @@
 	let {
 		title,
 		note,
-		option,
+		option = null,
+		bars = null,
+		heat = null,
 		label,
 		height = 240,
 		loading = false,
@@ -39,16 +46,17 @@
 		actions
 	}: Props = $props();
 
+	const ready = $derived(!!(option || heat || bars?.length));
 	let showTable = $state(false);
 	const id = `cc-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 
 <section class="card flex min-w-0 flex-col overflow-hidden {cls}" aria-labelledby="{id}-t">
-	<header class="flex items-start gap-3 border-b border-line px-pad py-3">
+	<header class="flex items-start gap-3 px-pad pt-4">
 		<div class="min-w-0 flex-1">
-			<h2 id="{id}-t" class="text-sm font-semibold text-fg">{title}</h2>
-			{#if note}<p class="mt-1 text-xs leading-5 text-subtle">{note}</p>{/if}
+			<h2 id="{id}-t" class="text-[0.9375rem] font-semibold tracking-tight text-fg">{title}</h2>
+			{#if note}<p class="mt-0.5 text-xs leading-5 text-subtle">{note}</p>{/if}
 		</div>
 		<div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
 			{@render actions?.()}
@@ -68,9 +76,9 @@
 	<div class="min-w-0 flex-1 p-pad">
 		{#if error}
 			<ErrorState {error} what="this chart" {onretry} />
-		{:else if loading && !option}
+		{:else if loading && !ready}
 			<div class="skeleton w-full" style="height: {height}px"></div>
-		{:else if empty || !option}
+		{:else if empty || !ready}
 			<div class="grid place-items-center text-sm text-subtle" style="height: {Math.min(height, 160)}px">
 				{emptyText}
 			</div>
@@ -94,7 +102,13 @@
 			</div>
 		{:else}
 			<div class={loading ? 'opacity-60 transition-opacity' : ''}>
-				<Chart {option} {height} {label} />
+				{#if option}
+					<Chart {option} {height} {label} />
+				{:else if heat}
+					<HeatGrid values={heat} />
+				{:else if bars}
+					<BarList rows={bars} {label} />
+				{/if}
 			</div>
 		{/if}
 	</div>

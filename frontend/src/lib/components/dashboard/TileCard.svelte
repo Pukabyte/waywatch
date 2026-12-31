@@ -19,18 +19,14 @@
 
 <section class="card card-pad flex h-full min-w-0 flex-col gap-1.5" aria-labelledby="{id}-t">
 	<div class="flex items-center gap-2">
-		{#if icon}
-			<span class="grid size-7 shrink-0 place-items-center rounded-lg bg-accent-soft text-accent" aria-hidden="true">
-				<Icon name={icon} size={15} />
-			</span>
-		{/if}
-		<h2 id="{id}-t" class="truncate text-[0.8125rem] font-medium text-muted">{title}</h2>
+		<h2 id="{id}-t" class="min-w-0 flex-1 truncate text-[0.8125rem] font-medium text-muted">{title}</h2>
+		{#if icon}<Icon name={icon} size={16} class="shrink-0 text-subtle" />{/if}
 	</div>
 	{#if loading}
-		<div class="skeleton h-7 w-16"></div>
+		<div class="skeleton h-9 w-16"></div>
 		<div class="skeleton h-3.5 w-24"></div>
 	{:else if unavailable}
-		<p class="text-2xl font-semibold text-subtle">—</p>
+		<p class="text-3xl leading-9 font-semibold text-subtle">—</p>
 		<p class="text-xs text-subtle">{unavailable}</p>
 	{:else}
 		{@render children()}

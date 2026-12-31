@@ -6,6 +6,7 @@ import type { Query } from '../api.ts';
 import type { AddressUse, Neighbour, SeenAddress, SeenAddresses, SharedAddresses } from '../people.ts';
 import type { Item } from '../library.ts';
 import { parseSort, sortRows } from '../sort.ts';
+import { DAYS } from '../stats.ts';
 import type {
 	BreakdownItem,
 	Dimension,
@@ -144,7 +145,6 @@ function timeseries(rows: HistoryRow[], b: BucketName, from: number, to: number)
 	return { bucket: b, points: [...map.values()].sort((x, y) => x.t - y.t) };
 }
 
-const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 function dimensionKey(r: HistoryRow, dim: Dimension): [string, string] | null {
 	switch (dim) {
@@ -175,8 +175,13 @@ function dimensionKey(r: HistoryRow, dim: Dimension): [string, string] | null {
 			return [String(h), `${h}:00`];
 		}
 		case 'day_of_week': {
-			const w = new Date(r.started_at).getUTCDay();
-			return [String(w), DOW[w]!];
+			const d = (new Date(r.started_at).getUTCDay() + 6) % 7;
+			return [String(d), DAYS[d]!];
+		}
+		case 'day_hour': {
+			const at = new Date(r.started_at);
+			const d = (at.getUTCDay() + 6) % 7;
+			return [String(d * 24 + at.getUTCHours()), `${DAYS[d]} ${at.getUTCHours()}:00`];
 		}
 		default:
 			return null;
@@ -679,7 +684,7 @@ const GET: [RegExp, Handler][] = [
 		(d, _m, q, now) => {
 			const [from, to] = range(q, now);
 			const dim = (str(q.dimension) || 'user') as Dimension;
-			return ok({ dimension: dim, items: breakdown(filterHistory(d, { ...q, from, to }), dim, num(q.limit, 10)) });
+			return ok({ dimension: dim, items: breakdown(filterHistory(d, { ...q, from, to }), dim, dim === 'day_hour' ? 168 : num(q.limit, 10)) });
 		}
 	],
 	[
