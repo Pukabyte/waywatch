@@ -156,7 +156,7 @@ var operationPaths = []struct {
 	{"recently_added", []string{"/items/latest", "/users/*/items/latest"}},
 	{"library_items", []string{"/library/sections/*/all", "/library/all", "/items", "/users/*/items", "/api/v2/admin/catalog/items"}},
 	{"libraries", []string{"/library/sections/all", "/library/virtualfolders", "/library/virtualfolders/query", "/api/v2/libraries"}},
-	{"item_detail", []string{"/items/*", "/library/metadata/*", "/api/v2/admin/catalog/items/*"}},
+	{"item_detail", []string{"/items/*", "/library/metadata/*", "/api/v2/admin/catalog/items/*", "/api/v2/catalog/items/*"}},
 	{"users", []string{"/users", "/users/query", "/users/*", "/users/*/policy", "/api/v2/admin/users", "/api/v2/admin/users/*"}},
 	{"devices", []string{"/devices", "/devices/*", "/api/v2/admin/devices", "/api/v2/admin/devices/*"}},
 	{"tasks", []string{"/scheduledtasks", "/scheduledtasks/*", "/api/v2/admin/tasks", "/api/v2/admin/tasks/*"}},

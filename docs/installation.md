@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.42`); replace it with the version you want.
+pin the version (`0.1.0-beta.43`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.42
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.43
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -140,7 +140,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.42`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.43`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -155,7 +155,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.42
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.43
 ```
 
 To skip preparing a folder, use a named volume instead: `-v waywatch-data:/data`.
@@ -355,12 +355,15 @@ name (for example `http://jellyfin:8096`).
 
 Silo requires `admin:monitor:read` explicitly for its monitoring event socket,
 while its libraries, scheduled tasks and activity log endpoints require an
-unscoped administrator key. To use both, choose Silo in the server form, keep
+unscoped administrator key. Backdrops and title logos need that key too, or the
+`catalog:read` scope on the monitoring key. To use both, choose Silo in the server form, keep
 the scoped monitoring key in **API key**, and optionally enter a separate
 unscoped administrator key in **Administrator API key**. This second key has
 full administrator authority; Waywatch confines its use to GET requests for
-`/api/v2/libraries`, `/api/v2/admin/tasks` and `/api/v2/admin/logs/audit`, including
-capability probes. It is encrypted with the existing server credential and never
+`/api/v2/libraries`, `/api/v2/admin/tasks`, `/api/v2/admin/logs/audit`, and for
+artwork `/api/v2/profiles`, `/api/v2/catalog/items/{id}` and
+`/api/v2/images/capabilities`, including capability probes. Item details are read
+as the primary profile of the key's own account. It is encrypted with the existing server credential and never
 returned by the server API or shown again in the form. See the authorization
 contracts in [Silo API research](research/silo-api.md).
 

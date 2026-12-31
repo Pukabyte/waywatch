@@ -182,6 +182,20 @@ type catalogCollection struct {
 	Page  *pageInfo     `json:"page,omitempty"`
 }
 
+// itemArtwork is the part of a catalog item's detail that names its artwork.
+type itemArtwork struct {
+	BackdropURL       string `json:"backdrop_url"`
+	SeriesBackdropURL string `json:"series_backdrop_url"` // episodes
+	LogoURL           string `json:"logo_url"`
+}
+
+type profileCollection struct {
+	Items []struct {
+		ID        string `json:"id"`
+		IsPrimary bool   `json:"is_primary"`
+	} `json:"items"`
+}
+
 type taskExecution struct {
 	StartedAt   time.Time `json:"started_at"`
 	CompletedAt time.Time `json:"completed_at"`

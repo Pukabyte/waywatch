@@ -181,7 +181,27 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 		"Imports finished plays from /api/v2/admin/playback-history. The importer follows Silo's source and OpenAPI contract; it is unverified against a live server.",
 		needMonitor)
 
-	caps[providers.CapImages] = providers.CapabilityStatus{Support: providers.SupportNative, Note: "Primary artwork only, from the signed poster URLs in Silo's catalog. Unverified against a live server."}
+	// Artwork: posters always; the rest depends on the key and on how Silo
+	// delivers its images.
+	r, err = p.probe(ctx, apiPrefix+"/profiles", nil, nil)
+	if err != nil {
+		return nil, err
+	}
+	artNote := "Posters, backdrops and title logos."
+	if r != probeOK {
+		artNote = "Posters only. Backdrops and title logos need an unscoped administrator API key, or the catalog:read scope on this one."
+	} else {
+		var img struct {
+			Delivery string `json:"delivery"`
+		}
+		if _, err = p.probe(ctx, apiPrefix+"/images/capabilities", nil, &img); err != nil {
+			return nil, err
+		}
+		if img.Delivery == "direct" {
+			artNote = "Posters only. This Silo delivers backdrops and title logos straight from its object storage, which Waywatch does not contact."
+		}
+	}
+	caps[providers.CapImages] = providers.CapabilityStatus{Support: providers.SupportNative, Note: artNote}
 	caps[providers.CapUserManagement] = unavailable("Silo's published API documents reading accounts (/api/v2/admin/users) but no endpoint to enable or disable one, so Waywatch cannot do it.")
 
 	return caps.Normalize(), nil

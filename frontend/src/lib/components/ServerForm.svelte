@@ -323,7 +323,7 @@
 					<input id="admin-key-{uid}" class="input font-mono" type="password" autocomplete="new-password" spellcheck="false" bind:value={adminApiKey} aria-invalid={fieldErrors.adminApiKey ? 'true' : undefined} />
 					{#if fieldErrors.adminApiKey}<p class="help text-bad!">{fieldErrors.adminApiKey}</p>{/if}
 				{/if}
-				<p class="help">For libraries, scheduled tasks and activity logs, optionally supply a separate unscoped key from a Silo administrator. It has full administrator authority; Waywatch uses it only for these reads and stores it encrypted. Keep the scoped monitoring key above for push updates.</p>
+				<p class="help">For libraries, scheduled tasks, activity logs, backdrops and title logos, optionally supply a separate unscoped key from a Silo administrator. It has full administrator authority; Waywatch uses it only for these reads and stores it encrypted. Keep the scoped monitoring key above for push updates.</p>
 			</div>
 		{/if}
 

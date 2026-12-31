@@ -5,6 +5,12 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.43] - 2026-12-31
+
+### Fixed
+
+- **Backdrops and title logos** now also show for Silo servers, on the Overview and in Live Activity. Before, Waywatch only asked Silo for posters. They need the administrator API key in the server's settings, or a monitoring key that also has the `catalog:read` scope.
+
 ## [0.1.0-beta.42] - 2026-12-31
 
 ### Fixed

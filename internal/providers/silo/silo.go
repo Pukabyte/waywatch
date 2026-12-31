@@ -47,7 +47,11 @@ type Provider struct {
 	seqM    sync.Mutex
 	seq     map[string]int64 // last command sequence sent, per session
 	posters posterCache
-	live    liveSessions
+	// The profile item details are read as (see ownProfile).
+	profileM     sync.Mutex
+	profileID    string
+	profileUntil time.Time
+	live         liveSessions
 	// local reads Silo's own PostgreSQL database when Config.LocalDB is a
 	// postgres:// URL; nil otherwise (see local.go).
 	local *localState
@@ -111,7 +115,8 @@ func New(cfg providers.Config) (providers.Provider, error) {
 // readClient confines the optional administrator credential to these reads.
 func (p *Provider) readClient(path string) *httpx.Client {
 	switch path {
-	case apiPrefix + "/libraries", apiPrefix + "/admin/tasks", apiPrefix + "/admin/logs/audit":
+	case apiPrefix + "/libraries", apiPrefix + "/admin/tasks", apiPrefix + "/admin/logs/audit",
+		apiPrefix + "/profiles", apiPrefix + "/images/capabilities":
 		return p.admin
 	default:
 		return p.c
