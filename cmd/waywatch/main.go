@@ -128,6 +128,19 @@ func run() error {
 	retentionMgr := retention.NewManager(db, log)
 
 	backups := backup.New(db, cfg.BackupDir())
+	backups.Passphrase = cfg.BackupPassphrase
+	if n := len(cfg.BackupPassphrase); n > 0 && n < backup.MinPassphrase {
+		return fmt.Errorf("WAYWATCH_BACKUP_PASSPHRASE must have at least %d characters", backup.MinPassphrase)
+	}
+	if b := cfg.BackupS3; b.URL != "" {
+		if backups.Offsite, err = backup.NewS3(b.URL, b.Region, b.AccessKey, b.SecretKey); err != nil {
+			return fmt.Errorf("WAYWATCH_BACKUP_S3_*: %w", err)
+		}
+		backups.OnUploadError = func(err error) { log.Error("copying a backup to the S3 storage failed", "err", err) }
+		if cfg.BackupPassphrase == "" {
+			log.Warn("backups are copied to the S3 storage without encryption; set WAYWATCH_BACKUP_PASSPHRASE to encrypt them")
+		}
+	}
 	incidentSvc := incidents.NewService(db, hub, srvStore, log, incidents.Options{})
 	diagSvc := diagnostics.NewService(db, hub, srvStore, log, version, diagnostics.Options{})
 	notifier := notify.NewService(db, box, hub, srvStore, log, notify.Options{Maintenance: incidentSvc})
@@ -288,7 +301,7 @@ func restore(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	kept, err := backup.Restore(context.Background(), args[0], cfg.DatabasePath())
+	kept, err := backup.Restore(context.Background(), args[0], cfg.DatabasePath(), cfg.BackupPassphrase)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "restore failed:", err)
 		return 1

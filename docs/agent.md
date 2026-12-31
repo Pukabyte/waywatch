@@ -52,7 +52,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   -v waywatch-agent:/config \
   -e WAYWATCH_AGENT_SERVER=https://waywatch.example.com \
   -e WAYWATCH_AGENT_TOKEN=wwe_… \
-  ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.40 \
+  ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.41 \
   run --proc-path /host/proc --sys-path /host/sys --rootfs /host
 ```
 
@@ -74,7 +74,7 @@ docker run -d --name waywatch-agent --restart unless-stopped \
   NVIDIA (`nvidia-smi`) and AMD (sysfs) GPU metrics, but no GPU engine use;
   Intel Quick Sync and AMD video engine use are therefore not shown.
 - For a probe-only agent, none of the mounts or `--pid host` are needed:
-  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.40`.
+  `docker run -d -v waywatch-agent:/config -e WAYWATCH_AGENT_SERVER=… -e WAYWATCH_AGENT_TOKEN=… ghcr.io/taakoofficial/waywatch-agent:0.1.0-beta.41`.
 
 - To try it against a Waywatch without TLS (a local test only), add
   `-e WAYWATCH_AGENT_ALLOW_HTTP=true`; the agent refuses `http://` otherwise.
@@ -114,8 +114,9 @@ configuration file. Remove it with `Stop-Service WaywatchAgent; sc.exe delete Wa
 ### macOS
 
 Download `waywatch-agent-<version>-darwin-arm64` (Apple silicon) or
-`-darwin-amd64` (Intel) from the release page. The program is not signed or
-notarized, so remove the download quarantine first:
+`-darwin-amd64` (Intel) from the release page
+([check that it is genuine](verify-downloads.md)). The program is not signed with
+an Apple certificate or notarized, so remove the download quarantine first:
 
 ```sh
 xattr -d com.apple.quarantine waywatch-agent-*-darwin-*   # only if the browser set it

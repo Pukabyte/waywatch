@@ -43,6 +43,8 @@ test('enrolling an authenticator and signing in with a code', async ({ adminApi,
 	await expect(page.getByRole('heading', { name: 'Two-factor verification' })).toBeVisible();
 	const pending = await page.request.get('/api/v1/history');
 	expect(pending.status()).toBe(401);
+	await page.goto('/login?step=mfa'); // opened again, as after single sign-on
+	await expect(page.getByRole('heading', { name: 'Two-factor verification' })).toBeVisible();
 
 	// Codes are single use, so sign in with a step after the enrollment code's
 	// (Waywatch accepts one step of clock skew either way).

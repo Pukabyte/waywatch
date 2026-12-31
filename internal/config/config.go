@@ -59,6 +59,14 @@ type Config struct {
 	// DatabaseCacheMB is the memory, in MiB, that the database page caches of
 	// all connections may use together.
 	DatabaseCacheMB int
+	// BackupPassphrase encrypts new backups when it is set.
+	BackupPassphrase string
+	// BackupS3 is the S3 folder every backup is copied to; nothing is copied
+	// when URL is empty.
+	BackupS3 struct{ URL, Region, AccessKey, SecretKey string }
+	// OIDC turns on single sign-on when Issuer is set. CreateRole is the role
+	// of accounts made for people who have none; empty makes none.
+	OIDC struct{ Issuer, ClientID, ClientSecret, Name, CreateRole string }
 	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
 	DevFrontendURL string
 }
@@ -91,7 +99,17 @@ func Load(args []string) (*Config, error) {
 		PollInterval:       10 * time.Second,
 		MaxConcurrentPolls: 8,
 		DatabaseCacheMB:    defaultDatabaseCacheMB,
+		BackupPassphrase:   env("WAYWATCH_BACKUP_PASSPHRASE", ""),
 	}
+	c.OIDC.Issuer = env("WAYWATCH_OIDC_ISSUER", "")
+	c.OIDC.ClientID = env("WAYWATCH_OIDC_CLIENT_ID", "")
+	c.OIDC.ClientSecret = env("WAYWATCH_OIDC_CLIENT_SECRET", "")
+	c.OIDC.Name = env("WAYWATCH_OIDC_NAME", "single sign-on")
+	c.OIDC.CreateRole = env("WAYWATCH_OIDC_CREATE_ROLE", "")
+	c.BackupS3.URL = env("WAYWATCH_BACKUP_S3_URL", "")
+	c.BackupS3.Region = env("WAYWATCH_BACKUP_S3_REGION", "")
+	c.BackupS3.AccessKey = env("WAYWATCH_BACKUP_S3_ACCESS_KEY", "")
+	c.BackupS3.SecretKey = env("WAYWATCH_BACKUP_S3_SECRET_KEY", "")
 	level := env("WAYWATCH_LOG_LEVEL", "info")
 	proxies := env("WAYWATCH_TRUSTED_PROXIES", "")
 	secure := env("WAYWATCH_SECURE_COOKIES", "")
@@ -212,6 +230,9 @@ func Load(args []string) (*Config, error) {
 			return nil, fmt.Errorf("WAYWATCH_SECURE_COOKIES: %w", err)
 		}
 		c.SecureCookies = b
+	}
+	if c.OIDC.Issuer != "" && (c.OIDC.ClientID == "" || c.BaseURL == "") {
+		return nil, errors.New("WAYWATCH_OIDC_ISSUER also needs WAYWATCH_OIDC_CLIENT_ID and WAYWATCH_BASE_URL")
 	}
 	if c.PollInterval < 2*time.Second {
 		return nil, errors.New("poll interval must be at least 2s")

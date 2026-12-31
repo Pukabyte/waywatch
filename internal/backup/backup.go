@@ -7,6 +7,9 @@
 // The credential encryption key (secret.key) is deliberately NOT inside the
 // backup file: keep it separately. Without it, restored media server API keys
 // cannot be decrypted (everything else still works).
+//
+// With a passphrase the files are encrypted, and with an S3 folder every
+// backup is copied there too.
 package backup
 
 import (
@@ -20,6 +23,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/database"
@@ -38,12 +42,31 @@ type Manager struct {
 	dir string
 	// Keep is how many automatic backups to retain.
 	Keep int
+	// Passphrase encrypts new backups when it is not empty.
+	Passphrase string
+	// Offsite receives a copy of every new backup when it is not nil.
+	Offsite *S3
+	// OnUploadError is told when a copy could not be made.
+	OnUploadError func(error)
+
+	uploads sync.Mutex // one upload at a time
+	mu      sync.Mutex // guards status
+	status  OffsiteStatus
+}
+
+// OffsiteStatus says how the copies to the S3 folder are doing since the start.
+type OffsiteStatus struct {
+	Target    string `json:"target"`
+	Uploading bool   `json:"uploading"`
+	LastName  string `json:"last_name,omitempty"`
+	LastAt    int64  `json:"last_at,omitempty"`
+	Error     string `json:"error,omitempty"` // of the newest attempt; empty when it worked
 }
 
 // New creates a manager.
 func New(db *database.DB, dir string) *Manager { return &Manager{db: db, dir: dir, Keep: 7} }
 
-var validName = regexp.MustCompile(`^waywatch-\d{8}-\d{6}(-manual|-auto)\.db$`)
+var validName = regexp.MustCompile(`^waywatch-\d{8}-\d{6}(-manual|-auto)\.db(\.age)?$`)
 
 // ValidName reports whether name is a backup file name this package creates.
 // It prevents path traversal when names come from API requests.
@@ -71,6 +94,18 @@ func (m *Manager) Create(ctx context.Context, kind string) (*Info, error) {
 		_ = os.Remove(tmp)
 		return nil, err
 	}
+	if m.Passphrase != "" {
+		plain := tmp
+		name += encryptedSuffix
+		final += encryptedSuffix
+		tmp = final + ".partial"
+		err := encryptFile(plain, tmp, m.Passphrase)
+		_ = os.Remove(plain)
+		if err != nil {
+			_ = os.Remove(tmp)
+			return nil, fmt.Errorf("encrypt backup: %w", err)
+		}
+	}
 	if err := os.Rename(tmp, final); err != nil {
 		_ = os.Remove(tmp)
 		return nil, err
@@ -79,8 +114,12 @@ func (m *Manager) Create(ctx context.Context, kind string) (*Info, error) {
 	if err != nil {
 		return nil, err
 	}
+	var pruned []string
 	if kind == "auto" {
-		m.prune()
+		pruned = m.prune()
+	}
+	if m.Offsite != nil {
+		go m.copyOffsite(final, pruned)
 	}
 	return &Info{Name: name, SizeBytes: st.Size(), CreatedAt: now.UnixMilli()}, nil
 }
@@ -146,20 +185,75 @@ func (m *Manager) Delete(name string) error {
 	return os.Remove(filepath.Join(m.dir, name))
 }
 
-func (m *Manager) prune() {
+// prune deletes old automatic backups and returns their names.
+func (m *Manager) prune() (gone []string) {
 	list, err := m.List()
 	if err != nil {
-		return
+		return nil
 	}
 	kept := 0
 	for _, b := range list {
-		if !strings.HasSuffix(b.Name, "-auto.db") {
+		if !strings.Contains(b.Name, "-auto.db") {
 			continue
 		}
 		kept++
 		if kept > m.Keep {
 			_ = os.Remove(filepath.Join(m.dir, b.Name))
+			gone = append(gone, b.Name)
 		}
+	}
+	return gone
+}
+
+// OffsiteStatus returns nil when no S3 folder is set.
+func (m *Manager) OffsiteStatus() *OffsiteStatus {
+	if m.Offsite == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	st := m.status
+	st.Target = m.Offsite.Target()
+	return &st
+}
+
+func (m *Manager) setStatus(change func(*OffsiteStatus)) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	change(&m.status)
+}
+
+// uploadRetryWait is the pause before another attempt.
+var uploadRetryWait = time.Minute
+
+// copyOffsite uploads a backup and deletes the copies of the pruned ones, but
+// only after the new copy has arrived.
+func (m *Manager) copyOffsite(path string, pruned []string) {
+	m.uploads.Lock()
+	defer m.uploads.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Hour)
+	defer cancel()
+	m.setStatus(func(s *OffsiteStatus) { s.Uploading = true })
+	err := m.Offsite.put(ctx, path)
+	for try := 1; err != nil && try < 3 && !errors.Is(err, os.ErrNotExist); try++ {
+		time.Sleep(uploadRetryWait)
+		err = m.Offsite.put(ctx, path)
+	}
+	for _, name := range pruned {
+		if err == nil {
+			err = m.Offsite.delete(ctx, name)
+		}
+	}
+	m.setStatus(func(s *OffsiteStatus) {
+		s.Uploading, s.Error = false, ""
+		if err != nil {
+			s.Error = err.Error()
+			return
+		}
+		s.LastName, s.LastAt = filepath.Base(path), time.Now().UnixMilli()
+	})
+	if err != nil && m.OnUploadError != nil {
+		m.OnUploadError(err)
 	}
 }
 
@@ -181,7 +275,23 @@ func (m *Manager) Schedule(ctx context.Context, every time.Duration, onErr func(
 
 // Restore replaces the database at dbPath with the backup at src. Waywatch
 // must NOT be running. The current database is kept as <db>.pre-restore-<time>.
-func Restore(ctx context.Context, src, dbPath string) (string, error) {
+// passphrase is only needed for an encrypted backup.
+func Restore(ctx context.Context, src, dbPath, passphrase string) (string, error) {
+	if Encrypted(src) {
+		if passphrase == "" {
+			return "", errors.New("this backup is encrypted: set WAYWATCH_BACKUP_PASSPHRASE to the passphrase it was made with")
+		}
+		plain := dbPath + ".decrypting"
+		defer os.Remove(plain)
+		out, err := os.OpenFile(plain, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+		if err != nil {
+			return "", err
+		}
+		if err := errors.Join(decryptFile(src, out, passphrase), out.Close()); err != nil {
+			return "", err
+		}
+		src = plain
+	}
 	if err := Verify(ctx, src); err != nil {
 		return "", fmt.Errorf("refusing to restore: %w", err)
 	}

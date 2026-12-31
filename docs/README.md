@@ -35,6 +35,8 @@
   history and CDN degradation alerts
 - [Incidents, uptime and the public status page](incidents.md)
 - [Monitoring agent and remote probes](agent.md)
+- [Check that a download is genuine](verify-downloads.md)
+- [Single sign-on](single-sign-on.md)
 - [Prometheus metrics](prometheus.md) and the
   [example Grafana dashboard](grafana-dashboard.json)
 - [External integrations](integrations.md)

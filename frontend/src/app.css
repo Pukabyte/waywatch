@@ -363,8 +363,9 @@
 	.link {
 		@apply text-accent underline decoration-current/40 underline-offset-2 hover:decoration-current;
 	}
+	/* relative: keeps the hidden labels in wide tables inside their scroll box. */
 	.table {
-		@apply w-full border-collapse text-left text-sm;
+		@apply relative w-full border-collapse text-left text-sm;
 	}
 	.table th {
 		@apply border-b border-line px-3 text-xs font-medium whitespace-nowrap text-subtle;

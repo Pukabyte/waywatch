@@ -4,6 +4,7 @@
 
 import { fakeServerUrl, type Server } from '../support/api.ts';
 import { env, unique } from '../support/env.ts';
+import { setSessions } from '../support/fake.ts';
 import { expect, test } from '../support/fixtures.ts';
 
 test('add, inspect, edit and delete a server', async ({ page, adminApi }) => {
@@ -109,7 +110,9 @@ test('a wrong API key fails the connection test with a hint and saves nothing', 
 
 test('read the scheduled tasks and the activity log of a server', async ({ page, adminApi }) => {
 	const name = `Tasks ${unique('tasks')}`;
-	const server = await adminApi.addFakeServer(unique('tasks'), name);
+	const key = unique('tasks');
+	const server = await adminApi.addFakeServer(key, name);
+	await setSessions(key, [{ id: 'd', user: 'dora', title: 'Device Film', device: 'Kitchen Tablet' }]);
 	await page.goto('/servers');
 	await page.getByRole('link', { name: `Scheduled tasks of ${name}` }).click();
 	await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
@@ -119,6 +122,10 @@ test('read the scheduled tasks and the activity log of a server', async ({ page,
 	await expect(library.getByRole('progressbar', { name: 'Progress of Scan Media Library' })).toHaveAttribute('aria-valuenow', '40');
 	await expect(page.getByRole('region', { name: 'Maintenance' })).toContainText('Disk is full');
 
+	// Waywatch's own page is also called Devices.
+	await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Devices' }).click();
+	await expect(page.getByRole('table', { name: 'Devices known to the media server' }).getByRole('row', { name: /Kitchen Tablet/ })).toContainText('dora');
+
 	await page.getByRole('link', { name: 'Activity log' }).click();
 	await expect(page).toHaveURL(new RegExp(`/servers/${server.id}\\?tab=activity`));
 	const log = page.getByRole('list', { name: 'Activity log' });
@@ -127,4 +134,5 @@ test('read the scheduled tasks and the activity log of a server', async ({ page,
 	await page.getByRole('button', { name: 'Load more' }).click();
 	await expect(log.getByRole('listitem')).toHaveCount(60);
 	await expect(page.getByText('End of the activity log.')).toBeVisible();
+	await setSessions(key, []);
 });

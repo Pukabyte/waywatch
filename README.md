@@ -27,7 +27,7 @@ why).
   skipped content from watch time, survives restarts and outages, and labels
   plays whose observation had gaps as *estimated*. See [docs/metrics.md](docs/metrics.md).
 - **Quick search.** Ctrl+K (Cmd+K on a Mac) finds pages, settings, servers, users, movies and shows from anywhere.
-- **Scheduled tasks and activity log.** See what a server runs on a schedule, what failed, and what its own log recorded.
+- **Scheduled tasks, devices and activity log.** See what a server runs on a schedule, what failed, which devices it knows, and what its own log recorded.
 - **Honest capabilities.** Each server's features are detected at connect time;
   unsupported features are shown as unavailable, never faked.
 - **Secure by default.** Argon2id passwords, CSRF protection, scoped API tokens,
@@ -70,7 +70,7 @@ Images are published to `ghcr.io/taakoofficial/waywatch` for each tagged
 release (linux/amd64 and linux/arm64); Waywatch is distributed only as this
 image. The [releases page](https://github.com/TaakoOfficial/waywatch/releases)
 lists the changes and has the monitoring agent for Windows and macOS hosts. The
-current version is a beta, so `compose.yml` pins it (`0.1.0-beta.40`): the
+current version is a beta, so `compose.yml` pins it (`0.1.0-beta.41`): the
 `latest` tag only follows final releases.
 
 No folder to prepare, the quickest way to try it:
@@ -78,7 +78,7 @@ No folder to prepare, the quickest way to try it:
 ```sh
 docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v waywatch-data:/data --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.40
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.41
 ```
 
 Or with Docker Compose and the data in a folder of your own:
@@ -135,8 +135,8 @@ Builds from source are for development; to run Waywatch, use the image. See
 | Session state machine and history | Implemented, tested |
 | Statistics API | Implemented, tested |
 | Jellyfin and Emby adapters ([live verification](docs/research/live-verification.md)) | Verified against Jellyfin 12.4.0, Jellyfin 10.11.11 and Emby 4.10.3.0 on Windows with a local test library (sessions, transcodes, stop and message, realtime events, Playback Reporting import, library tracking, account enable/disable); Emby 4.8 and 4.9, other versions, hardware transcoding, reverse proxies and remote clients **untested** |
-| Silo adapter | Implemented against the published API and synthesized fixtures; **not yet tested against a live server** (Silo has no release that runs without Docker Compose) |
-| Plex adapter (sessions, stop with Plex Pass, libraries, artwork, realtime, view history; [docs/research/plex-api.md](docs/research/plex-api.md)) | Implemented from Plex's official API reference against synthesized fixtures; detection and token errors verified against Plex Media Server 1.43.6 (unclaimed); sessions, history and libraries **not yet verified** (they need a claimed server) |
+| Silo adapter | Implemented against the published API and synthesized fixtures; in use on a live server, but **no feature-by-feature check recorded** (Silo has no release that runs without Docker Compose) |
+| Plex adapter (sessions, stop with Plex Pass, libraries, artwork, realtime, view history; [docs/research/plex-api.md](docs/research/plex-api.md)) | Implemented from Plex's official API reference against synthesized fixtures; detection and token errors verified against Plex Media Server 1.43.6 (unclaimed); in use on a live server, but **no feature-by-feature check recorded** |
 | People, labels and groups; enabling and disabling accounts on Jellyfin and Emby ([docs/users.md](docs/users.md)) | Implemented, tested; account enable/disable verified against Jellyfin 12.4.0, Jellyfin 10.11.11 and Emby 4.10.3.0 |
 | Library item tracking and analytics, "new media added" notifications ([docs/library.md](docs/library.md)) | Implemented for Jellyfin, Emby, Plex and Silo; verified against Jellyfin 12.4.0, Jellyfin 10.11.11 and Emby 4.10.3.0; Plex and Silo **not verified live** |
 | CDN and origin comparison, `cdn_degraded` alerts ([docs/cdn.md](docs/cdn.md)) | Implemented, tested; cache detection verified against live Cloudflare, Fastly and CloudFront (cache hits only); Akamai, Azure Front Door, Bunny and `cdn_degraded` **not verified live** |
@@ -159,7 +159,7 @@ Builds from source are for development; to run Waywatch, use the image. See
 | End-to-end browser tests (Playwright, production build, fake Jellyfin test fixture) | Implemented; runs in CI |
 | API reference in the web interface (Settings → About), generated from the route table and handlers | Implemented, tested |
 | CI on Linux, Windows and macOS; release dry run; agent container smoke test | Workflows in place; see the latest CI run for their status |
-| Performance: benchmarks, synthetic datasets (100k and 1M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine, with the single-request benchmarks at 1M plays also run on a GitHub-hosted Linux runner; load and memory **not measured on Linux, and nothing measured in a container**. On Windows, play rollups and a trigram search index keep year-long and all-time statistics, filtered history and text search under 200 ms at 1M plays; year-long peak concurrency (231 ms) and the 30-day diagnostics overview (273 ms) are still above it |
+| Performance: benchmarks, synthetic datasets (100k, 1M and 5M plays) and a load test tool ([docs/performance.md](docs/performance.md)) | Measured on one Windows development machine, with the single-request benchmarks at 1M plays also run on a GitHub-hosted Linux runner; load and memory **not measured on Linux, and nothing measured in a container**. On Windows, play rollups and a trigram search index keep year-long and all-time statistics, filtered history and text search under 200 ms at 1M plays; at 5M plays the slowest single request took 0.74 s |
 | Internal security audit ([docs/security-audit.md](docs/security-audit.md)) | 13 findings addressed, with regression tests for the fixes; **no independent third-party audit** |
 
 ## Documentation

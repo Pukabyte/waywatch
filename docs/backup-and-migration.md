@@ -29,7 +29,8 @@ example a password manager.
 The `internal/backup` package writes a copy of the database with SQLite's
 `VACUUM INTO`, which is consistent while Waywatch is running, then opens the
 copy and runs `PRAGMA integrity_check` before reporting it as good. Files are
-named `waywatch-YYYYMMDD-HHMMSS-auto.db` or `-manual.db` (UTC) and live in
+named `waywatch-YYYYMMDD-HHMMSS-auto.db` or `-manual.db` (UTC), with `.age` at
+the end when encrypted, and live in
 `<data-dir>/backups/`.
 
 - Automatic: every 24 hours of uptime; the 7 newest automatic backups are
@@ -41,12 +42,62 @@ named `waywatch-YYYYMMDD-HHMMSS-auto.db` or `-manual.db` (UTC) and live in
 - All of these need the `settings.manage` permission.
 
 The automatic backups sit on the same disk as the database, so they do not
-protect against losing the disk. Copy them off the machine (download from
-**Settings → Backups**, or copy files out of `<data-dir>/backups/`) on a
-schedule you control.
+protect against losing the disk. Let Waywatch [copy them to S3
+storage](#a-copy-in-s3-storage), or copy them off the machine yourself
+(download from **Settings → Backups**, or copy files out of
+`<data-dir>/backups/`).
 
 Copying `waywatch.db` directly while Waywatch runs is not safe; use a backup
 file, or stop Waywatch first.
+
+### Encrypted backups
+
+A backup holds everything in the database, including names, addresses and
+watch history. Set `WAYWATCH_BACKUP_PASSPHRASE` and restart Waywatch to encrypt
+every new backup:
+
+```sh
+openssl rand -base64 32   # makes a good passphrase
+```
+
+- Encrypted files end in `.db.age` and use the open
+  [age](https://age-encryption.org) format. `waywatch restore` opens them when
+  the same variable is set; `age --decrypt -o waywatch.db <file>` does too.
+- **Without the passphrase nobody can open them, you included.** Keep it where
+  you keep the secret key, not next to the backups.
+- Existing backups are not changed. After a new passphrase, older files still
+  need the old one.
+- The database itself is not encrypted, and while a backup is being made there
+  is an unencrypted copy in `<data-dir>/backups/` for a moment.
+
+### A copy in S3 storage
+
+With these variables Waywatch copies every new backup, automatic and manual, to
+storage that speaks the S3 protocol (Amazon S3, Backblaze B2, Cloudflare R2,
+Wasabi, MinIO):
+
+```yaml
+environment:
+  WAYWATCH_BACKUP_S3_URL: https://s3.eu-central-1.amazonaws.com/my-bucket/waywatch
+  WAYWATCH_BACKUP_S3_REGION: eu-central-1
+  WAYWATCH_BACKUP_S3_ACCESS_KEY: ...
+  WAYWATCH_BACKUP_S3_SECRET_KEY: ...
+  WAYWATCH_BACKUP_PASSPHRASE: ...   # recommended: encrypts the copies
+```
+
+- The address is the endpoint, the bucket and, if you like, a folder. The bucket
+  must exist. Names may have letters, digits and `. _ ~ -`.
+- The key needs permission to write and delete objects in that folder
+  (`s3:PutObject`, `s3:DeleteObject`). It never reads or lists anything.
+- When Waywatch deletes an old automatic backup, it deletes its copy as well,
+  after the new copy has arrived. Backups you delete by hand keep their copy.
+- A failed copy is tried three times, then logged and shown under **Settings →
+  Backups**. The backup on the server is kept either way.
+- One backup can be at most 5 GB.
+- To restore, download the file from the storage and use it as below.
+
+The signing was checked against Amazon's published example and a local test
+server, not yet against a real storage provider.
 
 ## Restore
 
@@ -61,7 +112,8 @@ Flags come after the file name. `--data-dir` can be left out when
 `WAYWATCH_DATA_DIR` is set (or the default directory is right).
 
 1. Stop Waywatch. The command does not check whether it is running.
-2. Run the restore. The backup is verified first (integrity check and a
+2. Run the restore. An encrypted backup (`.db.age`) also needs
+   `WAYWATCH_BACKUP_PASSPHRASE`. The backup is verified first (integrity check and a
    schema check); a file that fails is refused and nothing is changed.
 3. The current database is moved aside as
    `waywatch.db.pre-restore-<UTC time>` (with its `-wal` and `-shm` files),

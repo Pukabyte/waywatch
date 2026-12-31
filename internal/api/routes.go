@@ -35,11 +35,20 @@ func (s *Server) table() []route {
 		{"POST", "/api/v1/auth/totp/confirm", "Auth", "Confirm enrollment with a code; returns recovery codes once", false, nil, s.totpConfirm},
 		{"POST", "/api/v1/auth/totp/disable", "Auth", "Disable two-factor (password + code or recovery code)", false, nil, s.totpDisable},
 		{"POST", "/api/v1/auth/totp/verify", "Auth", "Complete sign-in with a code when login returned mfa_pending", true, nil, s.totpVerify},
+		{"GET", "/api/v1/auth/totp/pending", "Auth", "CSRF token of a sign-in that waits for its code", true, nil, s.totpPending},
+		{"GET", "/api/v1/auth/oidc/start", "Auth", "Open the single sign-on provider (?next=); for browsers", true, nil, s.oidcStart},
+		{"GET", "/api/v1/auth/oidc/callback", "Auth", "Where the single sign-on provider sends the browser back to", true, nil, s.oidcCallback},
+		{"GET", "/api/v1/auth/oidc", "Auth", "Name of the single sign-on provider (empty when off) and whether the own account is connected", false, nil, s.oidcStatus},
+		{"POST", "/api/v1/auth/oidc/link", "Auth", "Start connecting the own account to single sign-on; returns the address to open", false, nil, s.oidcLink},
 		{"GET", "/api/v1/auth/permissions", "Auth", "List grantable permissions", false, nil, s.listPermissions},
 
 		{"GET", "/api/v1/accounts", "Accounts", "List Waywatch accounts", false, P(auth.PermAccountsManage), s.listAccounts},
 		{"POST", "/api/v1/accounts", "Accounts", "Create a Waywatch account", false, P(auth.PermAccountsManage), s.createAccount},
+		{"PATCH", "/api/v1/accounts/{id}", "Accounts", "Change another account's role (role_id), servers (server_scope, null for all) or status (disabled; also signs it out)", false, P(auth.PermAccountsManage), s.updateAccount},
 		{"GET", "/api/v1/roles", "Accounts", "List roles", false, P(auth.PermAccountsManage), s.listRoles},
+		{"POST", "/api/v1/roles", "Accounts", "Create a custom role with permissions you have yourself", false, P(auth.PermAccountsManage), s.createRole},
+		{"PUT", "/api/v1/roles/{id}", "Accounts", "Replace a custom role; its accounts change at once", false, P(auth.PermAccountsManage), s.updateRole},
+		{"DELETE", "/api/v1/roles/{id}", "Accounts", "Delete a custom role no account has", false, P(auth.PermAccountsManage), s.deleteRole},
 		{"GET", "/api/v1/audit", "Accounts", "Administrative audit log (newest first; ?before=id&limit=)", false, P(auth.PermAuditView), s.listAudit},
 
 		{"GET", "/api/v1/providers", "Servers", "Supported media server platforms", false, nil, s.listProviders},
@@ -53,6 +62,7 @@ func (s *Server) table() []route {
 		{"POST", "/api/v1/servers/{id}/local-db/test", "Servers", "Test opening the server's local database (SQLite file or PostgreSQL URL) read-only", false, P(auth.PermServersManage), s.testLocalDB},
 		{"GET", "/api/v1/servers/{id}/checks", "Servers", "Reachability summary from Waywatch's polls (?hours=)", false, P(auth.PermServersView), s.serverChecks},
 		{"GET", "/api/v1/servers/{id}/tasks", "Servers", "The media server's scheduled tasks, read from the server for this request", false, P(auth.PermServersView), s.serverTasks},
+		{"GET", "/api/v1/servers/{id}/devices", "Servers", "The media server's own device list, last used first, read from the server for this request (at most 5,000; total counts all)", false, P(auth.PermServersView, auth.PermUsersView), s.serverDevices},
 		{"GET", "/api/v1/servers/{id}/activity-log", "Servers", "The media server's own activity log, newest first, read from the server for this request (?limit=&cursor=)", false, P(auth.PermServersView, auth.PermUsersView, auth.PermDiagnosticsRun), s.serverActivityLog},
 
 		{"GET", "/api/v1/sessions", "Live", "Current sessions on every server", false, P(auth.PermActivityView), s.listSessions},

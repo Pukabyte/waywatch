@@ -25,6 +25,7 @@
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import ImportOptions from '#lib/components/imports/ImportOptions.svelte';
 	import ImportReview from '#lib/components/imports/ImportReview.svelte';
+	import ImportSchedules from '#lib/components/imports/ImportSchedules.svelte';
 	import ImportStart from '#lib/components/imports/ImportStart.svelte';
 
 	const allowed = $derived(can('history.import'));
@@ -285,6 +286,7 @@
 			</div>
 		{/if}
 	</section>
+	{#if sources.data}<ImportSchedules servers={sources.data.servers} />{/if}
 {/if}
 
 <Dialog bind:open={confirmOpen} title={confirm?.kind === 'rollback' ? 'Roll back this import?' : 'Remove this import?'} size="sm" initialFocus="[data-autofocus]">

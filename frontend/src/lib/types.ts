@@ -69,6 +69,8 @@ export interface MeResponse {
 export interface SetupStatus {
 	setup_required: boolean;
 	version: string;
+	/** Name of the single sign-on provider; empty when there is none. */
+	sso_name?: string;
 }
 
 export interface Health {
@@ -540,6 +542,8 @@ export interface Role {
 	description: string;
 	builtin: boolean;
 	permissions: Permission[];
+	/** How many accounts have the role. */
+	accounts: number;
 }
 
 export interface AuditEntry {
@@ -563,6 +567,10 @@ export interface Backup {
 export interface BackupList {
 	items: Backup[];
 	note?: string;
+	/** New backups are encrypted with a passphrase. */
+	encrypted?: boolean;
+	/** The S3 folder backups are copied to; null when none is set. */
+	offsite?: { target: string; uploading: boolean; last_name?: string; last_at?: Timestamp; error?: string } | null;
 }
 
 // ---------------------------------------------------------------- two-factor

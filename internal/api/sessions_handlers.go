@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -235,9 +236,10 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 		case <-r.Context().Done():
 			return nil
 		case <-recheck.C:
-			// Permission changes take effect on the next reconnect; a
-			// revoked login or a lost stream permission ends it here.
-			if np, err := s.authenticate(r); err != nil || !canStream(np) {
+			// A revoked login ends the stream here. So does a changed role or
+			// server scope: the browser reconnects with the new one.
+			if np, err := s.authenticate(r); err != nil || !canStream(np) ||
+				!slices.Equal(np.Permissions, p.Permissions) || (np.ServerScope == nil) != (p.ServerScope == nil) || !slices.Equal(np.ServerScope, p.ServerScope) {
 				return nil
 			}
 		case <-keepalive.C:

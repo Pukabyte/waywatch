@@ -22,7 +22,7 @@ import (
 
 // TestHistoryQueriesMatchReference checks the indexed history count and the
 // watched-time sort (docs/performance.md) against plain reference queries on
-// a synthetic dataset that includes active plays.
+// a synthetic dataset that includes active and short plays.
 func TestHistoryQueriesMatchReference(t *testing.T) {
 	ctx := context.Background()
 	db, err := database.Open(ctx, filepath.Join(t.TempDir(), "w.db"))
@@ -35,6 +35,10 @@ func TestHistoryQueriesMatchReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Attempts too short to count, which the default and active lists leave out.
+	if _, err := db.W.Exec(`UPDATE plays SET state='short' WHERE state='ended' AND id%50=0`); err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	s := New(Deps{Config: &config.Config{}, DB: db, Analytics: analytics.New(db), Log: log, Version: "test"})
 	admin := &auth.Principal{AccountID: 1, Permissions: []auth.Permission{auth.PermAll}}
@@ -45,7 +49,7 @@ func TestHistoryQueriesMatchReference(t *testing.T) {
 		"user_id=3", "user_id=3&include_active=1", fmt.Sprintf("from=%d", from), fmt.Sprintf("from=%d&to=%d&include_active=1", from, now.UnixMilli()),
 		"provider=emby", "provider=silo&include_active=1", "method=transcode", "type=episode&outcome=completed", "q=Film+00", "q=bench-user-000&include_active=1",
 		"method=direct_stream&server_id=2", "outcome=abandoned", "outcome=interrupted&include_active=1", fmt.Sprintf("type=track&from=%d", from),
-		"user_id=3&method=transcode", "type=movie&offset=40", "method=nothing",
+		"user_id=3&method=transcode", "type=movie&offset=40", "method=nothing", "short=1", "short=1&server_id=2",
 		"sort=watched_desc", "sort=watched_desc&offset=100", "sort=watched_desc&server_id=2", "sort=watched_desc&include_active=1", "sort=started_asc&limit=500"}
 
 	list := func(p *auth.Principal, q string) (total int64, ids []int64) {

@@ -1,4 +1,4 @@
-// Scheduled tasks and activity log of a media server.
+// Scheduled tasks, devices and activity log of a media server.
 
 import type { IconName } from './components/Icon.svelte';
 import type { Capability, Permission } from './types.ts';
@@ -20,6 +20,22 @@ export interface ServerTask {
 }
 export interface ServerTasks {
 	tasks: ServerTask[];
+	read_at: string;
+}
+
+export interface ServerDevice {
+	id: string;
+	name: string;
+	client: string;
+	app_version?: string;
+	last_user_name?: string;
+	last_activity?: string;
+	media_user_id: number | null;
+}
+export interface ServerDevices {
+	devices: ServerDevice[];
+	/** All devices of the server; the list holds at most 5,000. */
+	total: number;
 	read_at: string;
 }
 
@@ -65,7 +81,7 @@ export function mergeEntries(have: ServerLogEntry[], more: ServerLogEntry[]): Se
 }
 
 export interface ServerTab {
-	id: 'tasks' | 'activity';
+	id: 'tasks' | 'devices' | 'activity';
 	label: string;
 	icon: IconName;
 	cap: Capability;
@@ -75,6 +91,7 @@ export interface ServerTab {
 /** The sections of a server's page. */
 export const SERVER_TABS: ServerTab[] = [
 	{ id: 'tasks', label: 'Scheduled tasks', icon: 'calendar', cap: 'scheduled_tasks', perms: ['servers.view'] },
+	{ id: 'devices', label: 'Devices', icon: 'devices', cap: 'devices', perms: ['servers.view', 'users.view'] },
 	{ id: 'activity', label: 'Activity log', icon: 'report', cap: 'activity_log', perms: ['servers.view', 'users.view', 'diagnostics.run'] }
 ];
 

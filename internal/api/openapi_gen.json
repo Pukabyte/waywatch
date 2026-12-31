@@ -383,6 +383,25 @@
         }
       }
     },
+    "DELETE /api/v1/roles/{id}": {
+      "handler": "deleteRole",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "DELETE /api/v1/rules/{id}": {
       "handler": "deleteRule",
       "path_params": {
@@ -740,6 +759,37 @@
         }
       }
     },
+    "GET /api/v1/auth/oidc": {
+      "handler": "oidcStatus",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "linked": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "GET /api/v1/auth/oidc/callback": {
+      "handler": "oidcCallback"
+    },
+    "GET /api/v1/auth/oidc/start": {
+      "handler": "oidcStart",
+      "query": [
+        {
+          "name": "next",
+          "type": "string"
+        }
+      ]
+    },
     "GET /api/v1/auth/permissions": {
       "handler": "listPermissions",
       "responses": {
@@ -818,6 +868,22 @@
         }
       }
     },
+    "GET /api/v1/auth/totp/pending": {
+      "handler": "totpPending",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "csrf_token": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/backups": {
       "handler": "listBackups",
       "responses": {
@@ -825,6 +891,9 @@
           "content_type": "application/json",
           "schema": {
             "properties": {
+              "encrypted": {
+                "type": "boolean"
+              },
               "items": {
                 "items": {
                   "$ref": "#/components/schemas/backup.Info"
@@ -833,6 +902,9 @@
               },
               "note": {
                 "type": "string"
+              },
+              "offsite": {
+                "$ref": "#/components/schemas/backup.OffsiteStatus"
               }
             },
             "type": "object"
@@ -847,7 +919,7 @@
       },
       "responses": {
         "200": {
-          "content_type": "application/vnd.sqlite3"
+          "content_type": "*/*"
         }
       }
     },
@@ -3598,59 +3670,7 @@
             "properties": {
               "roles": {
                 "items": {
-                  "properties": {
-                    "builtin": {
-                      "type": "boolean"
-                    },
-                    "description": {
-                      "type": "string"
-                    },
-                    "id": {
-                      "type": "integer"
-                    },
-                    "name": {
-                      "type": "string"
-                    },
-                    "permissions": {
-                      "items": {
-                        "enum": [
-                          "*",
-                          "accounts.manage",
-                          "activity.view",
-                          "audit.view",
-                          "diagnostics.run",
-                          "history.delete",
-                          "history.import",
-                          "history.view",
-                          "incidents.manage",
-                          "incidents.view",
-                          "infrastructure.manage",
-                          "integrations.manage",
-                          "integrations.view",
-                          "libraries.view",
-                          "metrics.view",
-                          "notifications.manage",
-                          "notifications.view",
-                          "reports.manage",
-                          "reports.view",
-                          "rules.manage",
-                          "rules.view",
-                          "servers.manage",
-                          "servers.view",
-                          "settings.manage",
-                          "stats.view",
-                          "streams.message",
-                          "streams.terminate",
-                          "users.manage",
-                          "users.view",
-                          "users.view_ip"
-                        ],
-                        "type": "string"
-                      },
-                      "type": "array"
-                    }
-                  },
-                  "type": "object"
+                  "$ref": "#/components/schemas/auth.Role"
                 },
                 "type": "array"
               }
@@ -3905,6 +3925,35 @@
         }
       }
     },
+    "GET /api/v1/servers/{id}/devices": {
+      "handler": "serverDevices",
+      "path_params": {
+        "id": "integer"
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "devices": {
+                "items": {
+                  "$ref": "#/components/schemas/api.serverDevice"
+                },
+                "type": "array"
+              },
+              "read_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "total": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "GET /api/v1/servers/{id}/tasks": {
       "handler": "serverTasks",
       "path_params": {
@@ -3974,6 +4023,9 @@
             "properties": {
               "setup_required": {
                 "type": "boolean"
+              },
+              "sso_name": {
+                "type": "string"
               },
               "version": {
                 "type": "string"
@@ -4611,6 +4663,48 @@
             "properties": {
               "admin_url": {
                 "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PATCH /api/v1/accounts/{id}": {
+      "handler": "updateAccount",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "properties": {
+            "disabled": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "role_id": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "server_scope": {
+              "description": "Custom JSON encoding (jsontext.Value)."
+            }
+          },
+          "type": "object"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
               }
             },
             "type": "object"
@@ -5341,6 +5435,28 @@
             "properties": {
               "ok": {
                 "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "POST /api/v1/auth/oidc/link": {
+      "handler": "oidcLink",
+      "query": [
+        {
+          "name": "next",
+          "type": "string"
+        }
+      ],
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "url": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -6397,6 +6513,28 @@
         }
       }
     },
+    "POST /api/v1/roles": {
+      "handler": "createRole",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/auth.RoleInput"
+        }
+      },
+      "responses": {
+        "201": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "id": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
     "POST /api/v1/rules": {
       "handler": "createRule",
       "request_body": {
@@ -6860,6 +6998,31 @@
                 "type": "integer"
               },
               "server_emails": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        }
+      }
+    },
+    "PUT /api/v1/roles/{id}": {
+      "handler": "updateRole",
+      "path_params": {
+        "id": "integer"
+      },
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/auth.RoleInput"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "properties": {
+              "ok": {
                 "type": "boolean"
               }
             },
@@ -8240,6 +8403,39 @@
       },
       "type": "object"
     },
+    "api.serverDevice": {
+      "properties": {
+        "app_version": {
+          "type": "string"
+        },
+        "client": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_activity": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "last_user_id": {
+          "type": "string"
+        },
+        "last_user_name": {
+          "type": "string"
+        },
+        "media_user_id": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "api.serverLogEntry": {
       "properties": {
         "address": {
@@ -8486,6 +8682,113 @@
       },
       "type": "object"
     },
+    "auth.Role": {
+      "properties": {
+        "accounts": {
+          "type": "integer"
+        },
+        "builtin": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "enum": [
+              "*",
+              "accounts.manage",
+              "activity.view",
+              "audit.view",
+              "diagnostics.run",
+              "history.delete",
+              "history.import",
+              "history.view",
+              "incidents.manage",
+              "incidents.view",
+              "infrastructure.manage",
+              "integrations.manage",
+              "integrations.view",
+              "libraries.view",
+              "metrics.view",
+              "notifications.manage",
+              "notifications.view",
+              "reports.manage",
+              "reports.view",
+              "rules.manage",
+              "rules.view",
+              "servers.manage",
+              "servers.view",
+              "settings.manage",
+              "stats.view",
+              "streams.message",
+              "streams.terminate",
+              "users.manage",
+              "users.view",
+              "users.view_ip"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "auth.RoleInput": {
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "items": {
+            "enum": [
+              "*",
+              "accounts.manage",
+              "activity.view",
+              "audit.view",
+              "diagnostics.run",
+              "history.delete",
+              "history.import",
+              "history.view",
+              "incidents.manage",
+              "incidents.view",
+              "infrastructure.manage",
+              "integrations.manage",
+              "integrations.view",
+              "libraries.view",
+              "metrics.view",
+              "notifications.manage",
+              "notifications.view",
+              "reports.manage",
+              "reports.view",
+              "rules.manage",
+              "rules.view",
+              "servers.manage",
+              "servers.view",
+              "settings.manage",
+              "stats.view",
+              "streams.message",
+              "streams.terminate",
+              "users.manage",
+              "users.view",
+              "users.view_ip"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "backup.Info": {
       "properties": {
         "created_at": {
@@ -8496,6 +8799,26 @@
         },
         "size_bytes": {
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "backup.OffsiteStatus": {
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "last_at": {
+          "type": "integer"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "uploading": {
+          "type": "boolean"
         }
       },
       "type": "object"

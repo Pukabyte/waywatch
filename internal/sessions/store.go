@@ -393,12 +393,14 @@ func updatePlay(q *txStmts, p *Play, userID, deviceID any) error {
 
 // LoadActive returns plays of serverID that were active when Waywatch stopped.
 func (s *Store) LoadActive(ctx context.Context, serverID int64) ([]*Play, error) {
+	// The index is named because SQLite would otherwise read every play of the
+	// server to find the few that were active.
 	rows, err := s.db.R.QueryContext(ctx, `SELECT p.id, COALESCE(p.media_user_id,0), p.remote_session_id, COALESCE(u.remote_id,''), p.user_name, p.profile_name, COALESCE(d.remote_id,''),
 		p.device_name, p.client, p.app_version, p.ip_address, p.item_remote_id, p.item_type, p.title, p.series_title,
 		p.season_number, p.episode_number, p.year, p.library_remote_id, COALESCE(p.media_duration_ms,0),
 		p.started_at, p.last_seen_at, p.start_position_ms, p.last_position_ms, p.max_position_ms, p.watched_ms, p.paused_ms,
 		p.pause_count, p.seek_count, p.state, p.play_method
-		FROM plays p LEFT JOIN media_users u ON u.id=p.media_user_id LEFT JOIN devices d ON d.id=p.device_id
+		FROM plays p INDEXED BY plays_active LEFT JOIN media_users u ON u.id=p.media_user_id LEFT JOIN devices d ON d.id=p.device_id
 		WHERE p.server_id=? AND p.state<>'ended' AND p.state<>'short'`, serverID)
 	if err != nil {
 		return nil, err

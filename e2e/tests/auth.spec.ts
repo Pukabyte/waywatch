@@ -36,3 +36,25 @@ test.describe('signing in and out', () => {
 		await expect(page).toHaveURL(/\/login\?next=%2Fsettings$/);
 	});
 });
+
+// The provider's side is covered by TestSingleSignOn; this is what people see.
+test('single sign-on is offered when it is set up, and explains a failure', async ({ anonContext }) => {
+	const page = await anonContext.newPage();
+	await page.goto('/login');
+	await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('link', { name: /^Sign in with/ })).toHaveCount(0);
+
+	await page.route('**/api/v1/setup/status', (route) => route.fulfill({ json: { setup_required: false, version: 'test', sso_name: 'Example ID' } }));
+	await page.goto('/login?sso=unknown&next=%2Fhistory');
+	await expect(page.getByRole('alert')).toContainText('No Waywatch account belongs to this sign-in.');
+	await expect(page.getByRole('link', { name: 'Sign in with Example ID' })).toHaveAttribute('href', '/api/v1/auth/oidc/start?next=%2Fhistory');
+});
+
+test('an account can be connected to single sign-on', async ({ page }) => {
+	await page.route('**/api/v1/auth/oidc', (route) => route.fulfill({ json: { name: 'Example ID', linked: false } }));
+	await page.route('**/api/v1/auth/oidc/link', (route) => route.fulfill({ json: { url: '/settings?tab=account&sso=taken' } }));
+	await page.goto('/settings?tab=account');
+	const section = page.getByRole('region', { name: 'Single sign-on' });
+	await section.getByRole('button', { name: 'Connect Example ID' }).click();
+	await expect(section.getByRole('alert')).toContainText('already connected to another account');
+});

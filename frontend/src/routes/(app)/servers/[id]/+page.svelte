@@ -14,6 +14,7 @@
 	import Empty from '#lib/components/Empty.svelte';
 	import Icon from '#lib/components/Icon.svelte';
 	import TasksTable from '#lib/components/servers/TasksTable.svelte';
+	import ServerDevices from '#lib/components/servers/ServerDevices.svelte';
 	import ActivityLog from '#lib/components/servers/ActivityLog.svelte';
 
 	onMount(() => void directory.load());
@@ -68,6 +69,8 @@
 			<div class="card"><Empty icon={active.icon} title="Not available on this server">{cap?.note ?? ''}</Empty></div>
 		{:else if active.id === 'tasks'}
 			<TasksTable serverId={server.id} note={cap?.note} />
+		{:else if active.id === 'devices'}
+			<ServerDevices serverId={server.id} note={cap?.note} />
 		{:else}
 			<ActivityLog serverId={server.id} note={cap?.note} />
 		{/if}

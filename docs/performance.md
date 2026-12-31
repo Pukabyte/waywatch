@@ -52,8 +52,7 @@ repeatable. Defaults (`benchdata.DefaultSpec`):
 |---:|---:|---:|---:|---:|---:|
 | 100,000 | 399,915 | 1,000 | 1,771 | 77.9 MiB before migration 0014, 86.4 MiB with its first three indexes | 6 to 56 s (machine noise) |
 | 1,000,000 | 4,000,402 | 1,000 | 1,771 | 717.7 MiB before migration 0014, 818.8 MiB with it, 1,069.2 MiB with migration 0020 | about 1 minute (about 7 minutes with migration 0020, most of it building the rollups and search index) |
-
-A 5 million play dataset was **not measured**; the generator supports it.
+| 5,000,000 | 20,001,087 | 1,000 | 1,771 | 5,481.4 MiB | 25 minutes, with other work running |
 
 Datasets are cached between runs in `WAYWATCH_BENCH_CACHE` (default
 `waywatch-bench` under the system temp directory). The cache file name
@@ -360,6 +359,92 @@ the same instant are ordered newest id first (the order the unscoped query
 already returned; with a server scope SQLite used to pick it), and the
 overview's findings of equal severity are in a fixed order (they followed
 Go map order before, so they could change between two requests).
+
+### 5 million plays
+
+Measured on 2026-12-30 on the Windows machine above, with a `benchgen`
+database of 5,000,000 plays (`-plays 5000000`), with no other heavy work running.
+Median of 5 runs of 3 iterations each.
+
+Most statistics stay under 250 ms. Above that are the ones that read plays
+instead of rollups: top lists and the user and device breakdowns (0.23 to
+0.73 s), year-long peak concurrency (0.74 s), the user list (0.73 s), text
+search (0.53 s) and the weekly report (0.71 s, with a wide spread).
+
+This run found a mistake. To count the finished plays, the history list
+subtracts the unfinished ones, but since 0.1.0-beta.30 SQLite read an index
+of every play to find those few. The queries now name the small index:
+
+| Benchmark | Before | After |
+|---|---:|---:|
+| `HistoryList/server` | 1.04 s | 128 ms |
+| `HistoryList/last-30d` | 901 ms | 12.4 ms |
+| `HistoryList/include-active` | 762 ms | 207 ms |
+
+All results, with that fix:
+
+| Benchmark | Median | Spread |
+|---|---:|---:|
+| `Summary/30d` | 130 ms | 12% |
+| `Summary/365d` | 171 ms | 11% |
+| `Summary/all` | 224 ms | 7% |
+| `Timeseries/30d-day` | 6.70 ms | 75% |
+| `Timeseries/365d-day` | 39.6 ms | 26% |
+| `Timeseries/365d-week` | 42.6 ms | 24% |
+| `Timeseries/7d-hour` | 5.05 ms | 43% |
+| `Breakdown/user/30d` | 473 ms | 11% |
+| `Breakdown/user/365d` | 492 ms | 15% |
+| `Breakdown/server/30d` | 7.19 ms | 26% |
+| `Breakdown/server/365d` | 44.0 ms | 27% |
+| `Breakdown/client/30d` | 12.3 ms | 19% |
+| `Breakdown/client/365d` | 12.6 ms | 11% |
+| `Breakdown/device/30d` | 462 ms | 9% |
+| `Breakdown/device/365d` | 523 ms | 16% |
+| `Breakdown/method/30d` | 5.96 ms | 22% |
+| `Breakdown/method/365d` | 5.04 ms | 23% |
+| `Breakdown/video_codec/30d` | 12.3 ms | 25% |
+| `Breakdown/video_codec/365d` | 11.0 ms | 15% |
+| `Breakdown/hour_of_day/30d` | 20.2 ms | 11% |
+| `Breakdown/hour_of_day/365d` | 56.0 ms | 12% |
+| `Breakdown/transcode_reason/30d` | 19.2 ms | 29% |
+| `Breakdown/transcode_reason/365d` | 16.8 ms | 15% |
+| `Breakdown/stream_resolution/30d` | 14.5 ms | 20% |
+| `Breakdown/stream_resolution/365d` | 13.3 ms | 33% |
+| `Top/movie/30d` | 229 ms | 9% |
+| `Top/movie/365d` | 369 ms | 8% |
+| `Top/show/30d` | 373 ms | 16% |
+| `Top/show/365d` | 498 ms | 12% |
+| `Top/episode/30d` | 430 ms | 10% |
+| `Top/episode/365d` | 731 ms | 5% |
+| `Top/track/30d` | 331 ms | 7% |
+| `Top/track/365d` | 526 ms | 5% |
+| `Concurrency/7d-hour` | 18.1 ms | 28% |
+| `Concurrency/30d-day` | 77.4 ms | 5% |
+| `Concurrency/365d-day` | 739 ms | 3% |
+| `Availability` | 22.6 ms | 10% |
+| `Overview/1d` | 62.1 ms | 22% |
+| `Overview/7d` | 227 ms | 34% |
+| `Overview/30d` | 196 ms | 29% |
+| `HistoryList/default` | 207 ms | 11% |
+| `HistoryList/page-100` | 213 ms | 16% |
+| `HistoryList/server` | 128 ms | 19% |
+| `HistoryList/user` | 7.47 ms | 29% |
+| `HistoryList/last-30d` | 12.4 ms | 16% |
+| `HistoryList/provider` | 129 ms | 17% |
+| `HistoryList/method` | 139 ms | 14% |
+| `HistoryList/search` | 528 ms | 10% |
+| `HistoryList/sort-watched` | 203 ms | 18% |
+| `HistoryList/include-active` | 207 ms | 12% |
+| `StatsEndpoints/summary` | 128 ms | 25% |
+| `StatsEndpoints/timeseries` | 6.45 ms | 39% |
+| `StatsEndpoints/breakdown-user` | 435 ms | 12% |
+| `StatsEndpoints/top-movie` | 233 ms | 9% |
+| `StatsEndpoints/concurrency` | 73.8 ms | 46% |
+| `UserList/default` | 733 ms | 6% |
+| `UserList/page-5` | 45.7 ms | 24% |
+| `UserList/search` | 18.4 ms | 17% |
+| `Build/weekly` | 705 ms | 115% |
+| `Build/monthly` | 205 ms | 15% |
 
 ### Linux (GitHub-hosted runner)
 
@@ -1037,6 +1122,8 @@ millions of plays) were exercised by the large load test above: 50 servers,
 - **`/metrics` cold scrape** reads every play (0.6 s at 1M); results are
   cached between scrapes.
 - The load tests were not run again after migration 0020.
+- At 5M plays only the single-request benchmarks were measured
+  ([5 million plays](#5-million-plays)), not load, memory or imports.
 - Linux was measured only for the single-request benchmarks at 1M plays, on a
   4-CPU GitHub-hosted runner ([Linux](#linux-github-hosted-runner)). Load
   tests, memory and the container image were measured on Windows only or not

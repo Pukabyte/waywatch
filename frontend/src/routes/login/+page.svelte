@@ -1,9 +1,10 @@
 <script lang="ts">
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api, ApiError } from '#lib/api.ts';
-	import { applyMe, hasCsrf, safeNext, session } from '#lib/session.svelte.ts';
+	import { applyMe, hasCsrf, resumeMfa, safeNext, session } from '#lib/session.svelte.ts';
+	import { ssoError } from '#lib/sso.ts';
 	import type { MeResponse } from '#lib/types.ts';
 	import Logo from '#lib/components/Logo.svelte';
 	import Notice from '#lib/components/Notice.svelte';
@@ -13,13 +14,19 @@
 	const wantMfa = page.url.searchParams.get('step') === 'mfa';
 
 	let step = $state<'password' | 'mfa'>(wantMfa && hasCsrf() ? 'mfa' : 'password');
-	const mfaExpired = wantMfa && !hasCsrf();
+	let mfaExpired = $state(false);
+	onMount(async () => {
+		if (!wantMfa || hasCsrf()) return;
+		if (await resumeMfa().catch(() => false)) step = 'mfa';
+		else mfaExpired = true;
+	});
 
 	let username = $state('');
 	let password = $state('');
 	let code = $state('');
 	let busy = $state(false);
-	let error = $state<{ kind: 'bad' | 'warn'; title: string; hint?: string } | null>(null);
+	const sso = ssoError(page.url.searchParams.get('sso'));
+	let error = $state<{ kind: 'bad' | 'warn'; title: string; hint?: string } | null>(sso && { kind: 'bad', ...sso });
 	let retryUntil = $state(0);
 	let now = $state(Date.now());
 	const timer = setInterval(() => (now = Date.now()), 1000);
@@ -141,6 +148,9 @@
 						{busy ? 'Signing in…' : 'Sign in'}
 					</button>
 				</form>
+				{#if session.ssoName}
+					<a class="btn mt-3 w-full" href="/api/v1/auth/oidc/start?next={encodeURIComponent(next)}" data-sveltekit-reload>Sign in with {session.ssoName}</a>
+				{/if}
 			{:else}
 				<form class="space-y-4" onsubmit={submitCode} novalidate>
 					<p class="text-sm text-muted">Enter the 6-digit code from your authenticator app, or one of your recovery codes.</p>

@@ -36,7 +36,7 @@ func (s *Server) setupStatus(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return ok(w, map[string]any{"setup_required": req, "version": s.Version})
+	return ok(w, map[string]any{"setup_required": req, "version": s.Version, "sso_name": s.ssoName()})
 }
 
 type credentials struct {
@@ -87,12 +87,16 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, c credenti
 	case err != nil:
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: tok, Path: "/", HttpOnly: true, Secure: s.secureRequest(r),
-		SameSite: http.SameSiteLaxMode, Expires: time.Now().Add(s.Auth.SessionTTL),
-	})
+	s.setSessionCookie(w, r, tok)
 	auth.Audit(r.Context(), s.DB, p, s.clientIP(r), "auth.login", p.Username, nil)
 	return ok(w, meResponse(p))
+}
+
+func (s *Server) setSessionCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: s.secureRequest(r),
+		SameSite: http.SameSiteLaxMode, Expires: time.Now().Add(s.Auth.SessionTTL),
+	})
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) error {
@@ -213,6 +217,9 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) error {
 	if err := decode(r, &body); err != nil {
 		return err
 	}
+	if err := s.Auth.CheckGrant(r.Context(), principal(r), body.RoleID); err != nil {
+		return roleErr(err)
+	}
 	id, err := s.Auth.CreateAccount(r.Context(), body.Username, body.Password, body.RoleID, body.ServerScope)
 	if err != nil {
 		return badRequest(err.Error())
@@ -220,32 +227,6 @@ func (s *Server) createAccount(w http.ResponseWriter, r *http.Request) error {
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "account.created", body.Username, map[string]any{"role_id": body.RoleID})
 	writeJSON(w, http.StatusCreated, map[string]int64{"id": id})
 	return nil
-}
-
-func (s *Server) listRoles(w http.ResponseWriter, r *http.Request) error {
-	rows, err := s.DB.R.QueryContext(r.Context(), `SELECT id,name,description,builtin,permissions FROM roles ORDER BY id`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	type role struct {
-		ID          int64             `json:"id"`
-		Name        string            `json:"name"`
-		Description string            `json:"description"`
-		Builtin     bool              `json:"builtin"`
-		Permissions []auth.Permission `json:"permissions"`
-	}
-	out := []role{}
-	for rows.Next() {
-		var x role
-		var perms string
-		if err := rows.Scan(&x.ID, &x.Name, &x.Description, &x.Builtin, &perms); err != nil {
-			return err
-		}
-		_ = json.Unmarshal([]byte(perms), &x.Permissions)
-		out = append(out, x)
-	}
-	return ok(w, map[string]any{"roles": out})
 }
 
 func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) error {

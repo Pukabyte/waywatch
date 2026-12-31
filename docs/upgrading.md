@@ -79,7 +79,8 @@ and start the older version. Anything recorded since that backup is lost.
 | Download / delete | **Settings → Backups**, or `GET` / `DELETE /api/v1/backups/{name}` (permission `settings.manage`). |
 | Not included | `secret.key`, uploaded import files. |
 
-Backups are not encrypted, and they contain everything in the database:
+Unless you set a [backup passphrase](backup-and-migration.md#encrypted-backups),
+backups are not encrypted, and they contain everything in the database:
 history, user names, IP addresses if stored, accounts (password hashes) and
 the encrypted credentials. Store copies as carefully as the data directory.
 A backup made before a deletion still contains the deleted data

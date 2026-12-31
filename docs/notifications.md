@@ -731,8 +731,10 @@ cannot change them.
 ## Unverified
 
 The payload formats follow the official documentation listed below. They are
-covered by tests against local HTTP and SMTP test servers, **not** against the
-live services. The following were not confirmed:
+covered by tests against local HTTP and SMTP test servers. **Discord**
+messages are also in use on a live installation; the other channels have
+**not** been tried against the live services. The following were not
+confirmed:
 
 - **Teams Workflows.** The exact payload expected by the "Post to a channel
   when a webhook request is received" template is not formally documented.

@@ -7,6 +7,7 @@
 	import Notice from '../Notice.svelte';
 	import CopyButton from './CopyButton.svelte';
 	import Section from './Section.svelte';
+	import SsoSection from './SsoSection.svelte';
 
 	const p = $derived(session.principal);
 
@@ -155,6 +156,8 @@
 			{/if}
 		</dl>
 	</Section>
+
+	<SsoSection />
 
 	<Section title="Change password" description="Changing your password signs out your other sessions.">
 		<form class="grid max-w-md gap-3" onsubmit={changePassword} novalidate>

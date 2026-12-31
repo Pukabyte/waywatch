@@ -32,6 +32,14 @@ Flags override environment variables. Flags take one or two dashes
 | `WAYWATCH_LOG_LEVEL` | `--log-level` | `info` | `debug`, `info`, `warn` (or `warning`) or `error`. `debug` also logs every HTTP request (method, path, status, duration). |
 | `WAYWATCH_LOG_FORMAT` | `--log-format` | `text` | `text` or `json`. Logs go to standard output. |
 | `WAYWATCH_SECRET_KEY` | — | read from (or generated into) `<data-dir>/secret.key` | Base64 encoding (standard alphabet) of a 32-byte key used to encrypt media server API keys and notification and integration secrets. When set, it is used instead of the file and no file is created. An invalid value stops start-up with `WAYWATCH_SECRET_KEY must be 32 bytes, base64 encoded`. See [Secret key](#secret-key). |
+| `WAYWATCH_OIDC_ISSUER` | — | empty (off) | Turns on [single sign-on](single-sign-on.md): the issuer address of an OpenID Connect provider. Needs `WAYWATCH_BASE_URL` and the client ID. |
+| `WAYWATCH_OIDC_CLIENT_ID`, `WAYWATCH_OIDC_CLIENT_SECRET` | — | empty | The client the provider made for Waywatch. The secret may stay empty for a public client. |
+| `WAYWATCH_OIDC_NAME` | — | `single sign-on` | Name on the sign-in button: *Sign in with …*. |
+| `WAYWATCH_OIDC_CREATE_ROLE` | — | empty (nobody) | Role of the account that is made when somebody without one signs in, e.g. `viewer`. |
+| `WAYWATCH_BACKUP_PASSPHRASE` | — | empty | Encrypts every new backup with this passphrase (at least 16 characters). `waywatch restore` needs it to open them. See [encrypted backups](backup-and-migration.md#encrypted-backups). |
+| `WAYWATCH_BACKUP_S3_URL` | — | empty | Copies every new backup to this folder in S3-compatible storage, e.g. `https://s3.eu-central-1.amazonaws.com/my-bucket/waywatch`. See [a copy in S3 storage](backup-and-migration.md#a-copy-in-s3-storage). |
+| `WAYWATCH_BACKUP_S3_REGION` | — | `us-east-1` | Region of the storage, as its provider names it. |
+| `WAYWATCH_BACKUP_S3_ACCESS_KEY`, `WAYWATCH_BACKUP_S3_SECRET_KEY` | — | empty | Credentials of the storage; required with `WAYWATCH_BACKUP_S3_URL`. |
 | `WAYWATCH_DEV_FRONTEND_URL` | `--dev-frontend-url` | empty | Development only: proxy UI requests to a Vite dev server ([development.md](development.md)). |
 
 Invalid values stop start-up with a message, for example

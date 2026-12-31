@@ -166,9 +166,10 @@ public status page and metrics endpoint.
 - **A scoped account sees incidents that touch any of its servers**,
   including the other servers' ids in that incident. Incidents spanning
   servers are rare and only ids and titles are shared.
-- **`accounts.manage` can create administrators.** There is no finer role
-  administration; the permission is effectively administrative and now
-  requires an unscoped account.
+- **`accounts.manage` is limited to the holder's own permissions.** Since
+  custom roles exist, an account manager cannot create, promote, change or
+  disable an account, or change a role, with more permissions than they have.
+  It still requires an unscoped account.
 - **The session token is not rotated when the second factor is verified.**
   The cookie is `HttpOnly` and set only by the server, so fixing a victim's
   session would need a separate cookie-injection flaw.

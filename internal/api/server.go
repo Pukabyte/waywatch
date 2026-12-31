@@ -87,6 +87,7 @@ type Server struct {
 	Deps
 	mux          *http.ServeMux
 	loginLimiter *rateLimiter
+	oidc         *auth.OIDC // nil when single sign-on is off
 	// notifyTestLimiter bounds test messages per channel.
 	notifyTestLimiter *rateLimiter
 	cop               *http.CrossOriginProtection
@@ -113,7 +114,7 @@ func New(d Deps) *Server {
 	if d.Badges == nil {
 		d.Badges = badges.New(d.DB, nil)
 	}
-	s := &Server{Deps: d, badges: d.Badges, mux: http.NewServeMux(), loginLimiter: newRateLimiter(10, time.Minute),
+	s := &Server{Deps: d, badges: d.Badges, mux: http.NewServeMux(), oidc: newOIDC(d), loginLimiter: newRateLimiter(10, time.Minute),
 		notifyTestLimiter: newRateLimiter(6, time.Minute), cop: http.NewCrossOriginProtection(),
 		integrationLimiter: newRateLimiter(30, time.Minute), metricsLimiter: newRateLimiter(120, time.Minute)}
 	if d.Config.BaseURL != "" {

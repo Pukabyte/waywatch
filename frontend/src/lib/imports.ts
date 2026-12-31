@@ -50,6 +50,17 @@ export interface PullServer {
 	status: { support: string; note?: string };
 }
 
+/** An automatic import of one server's recent history. */
+export interface ImportSchedule {
+	server_id: number;
+	enabled: boolean;
+	interval_seconds: number;
+	time_zone: string;
+	last_started_at?: number;
+	last_success_at?: number;
+	last_error?: string;
+}
+
 export interface GenericField {
 	name: string;
 	label: string;

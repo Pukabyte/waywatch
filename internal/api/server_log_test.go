@@ -21,6 +21,13 @@ func (f *fakeProvider) ActivityLog(_ context.Context, cursor string, _ int) (pro
 		Title: "alice failed to sign in from 203.0.113.7.", UserID: "r-alice", Address: "203.0.113.7"}}}, nil
 }
 
+func (f *fakeProvider) Devices(context.Context) ([]providers.Device, error) {
+	return []providers.Device{
+		{ID: "d1", Name: "Old TV", LastUserID: "r-gone", LastUserName: "gone", LastActivity: time.Unix(1, 0)},
+		{ID: "d2", Name: "Phone", LastUserID: "r-alice", LastActivity: time.Unix(2, 0)},
+	}, nil
+}
+
 func TestServerTasksAndActivityLog(t *testing.T) {
 	e := newEnv(t)
 	a := e.admin()
@@ -40,6 +47,17 @@ func TestServerTasksAndActivityLog(t *testing.T) {
 	var tasks struct{ Tasks []providers.ScheduledTask }
 	if code := a.do("GET", path(id, "/tasks"), nil, &tasks); code != 200 || len(tasks.Tasks) != 1 || tasks.Tasks[0].Schedule != "Every day" {
 		t.Fatalf("tasks: %d %+v", code, tasks)
+	}
+	var devs struct {
+		Total   int
+		Devices []serverDevice
+	}
+	if code := a.do("GET", path(id, "/devices"), nil, &devs); code != 200 || devs.Total != 2 || len(devs.Devices) != 2 {
+		t.Fatalf("devices: %d %+v", code, devs)
+	}
+	if d := devs.Devices; d[0].ID != "d2" || d[0].MediaUserID == nil || *d[0].MediaUserID != alice || d[0].LastUserName != "alice" ||
+		d[1].MediaUserID != nil || d[1].LastUserName != "gone" {
+		t.Errorf("devices = %+v", d)
 	}
 	type logOut struct {
 		Entries []struct {
@@ -68,6 +86,9 @@ func TestServerTasksAndActivityLog(t *testing.T) {
 	}
 	if got := log.Entries[0]; got.Address != "" || got.Title != "alice failed to sign in from (address hidden)." {
 		t.Errorf("masked entry = %+v", got)
+	}
+	if code := c.do("GET", path(other, "/devices"), nil, nil); code != 404 {
+		t.Errorf("devices of a server outside the scope: %d, want 404", code)
 	}
 	if code := c.do("GET", path(other, "/activity-log"), nil, nil); code != 404 {
 		t.Errorf("server outside the scope: %d, want 404", code)

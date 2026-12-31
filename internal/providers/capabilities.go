@@ -97,12 +97,8 @@ var capabilityInterfaces = map[Capability]func(Provider) bool{
 	CapLibraryItems:   func(p Provider) bool { _, ok := p.(LibraryItemLister); return ok }, // library tracking
 	CapScheduledTasks: func(p Provider) bool { _, ok := p.(ScheduledTaskLister); return ok },
 	CapActivityLog:    func(p Provider) bool { _, ok := p.(ActivityLogReader); return ok },
-
-	// Implemented by adapters but not used by any Waywatch feature yet.
-	CapDevices: notUsedYet, // the Devices page lists devices seen in playback
+	CapDevices:        func(p Provider) bool { _, ok := p.(DeviceLister); return ok },
 }
-
-func notUsedYet(Provider) bool { return false }
 
 // Effective downgrades capabilities that the server supports but Waywatch
 // cannot use with this adapter yet, so the UI never offers them as working.

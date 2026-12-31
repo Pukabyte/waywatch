@@ -15,7 +15,7 @@ func (s *Server) listBackups(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return ok(w, map[string]any{"items": list,
+	return ok(w, map[string]any{"items": list, "encrypted": s.Backups.Passphrase != "", "offsite": s.Backups.OffsiteStatus(),
 		"note": "Backups contain the database only. Keep data/secret.key (or WAYWATCH_SECRET_KEY) separately; it is needed to decrypt stored media server API keys."})
 }
 
@@ -40,7 +40,11 @@ func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request) error {
 	}
 	defer f.Close()
 	auth.Audit(r.Context(), s.DB, principal(r), s.clientIP(r), "backup.downloaded", name, nil)
-	w.Header().Set("Content-Type", "application/vnd.sqlite3")
+	kind := "application/vnd.sqlite3"
+	if backup.Encrypted(name) {
+		kind = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = io.Copy(w, f)

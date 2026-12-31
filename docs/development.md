@@ -239,11 +239,14 @@ The workflow:
 2. builds the native agent binaries for windows/amd64, darwin/amd64 and
    darwin/arm64 with `make release`, plus `LICENSE.md`,
    `THIRD_PARTY_NOTICES.md` and `SHA256SUMS`, and attaches them to a GitHub
-   release with that version's CHANGELOG section as notes. Waywatch itself
-   and the Linux agent are published only as images;
+   release with that version's CHANGELOG section as notes, together with an
+   SBOM (`waywatch-agent-vX.Y.Z.spdx.json`). Waywatch itself and the Linux
+   agent are published only as images;
 3. builds the linux/amd64 and linux/arm64 images and pushes them to
    `ghcr.io/taakoofficial/waywatch` and `ghcr.io/taakoofficial/waywatch-agent`
-   with the tags `X.Y.Z`, `X.Y` and `latest`.
+   with the tags `X.Y.Z`, `X.Y` and `latest`, each with an SBOM;
+4. signs the release files and both images with a GitHub artifact attestation
+   (no key to manage; see [Check that a download is genuine](verify-downloads.md)).
 
 Tags with a pre-release suffix (`v0.2.0-beta.1`) are published as GitHub
 pre-releases and only get the `X.Y.Z-suffix` image tag; `latest` is not moved.
@@ -261,11 +264,11 @@ tagging; it also runs on pull requests that change the Makefile, the
 Dockerfiles, `go.mod` or the release workflows. It runs the tests, `make
 release` (native agent binaries, `SHA256SUMS`, license and notices) with the version
 `v0.0.0-dryrun.<run number>`, verifies the checksums and that every archive
-exists, builds both multi-arch images as OCI archives, and writes the file
+exists and the SBOM lists the agent's modules, builds both multi-arch images as OCI archives, and writes the file
 sizes, the image sizes per platform (`scripts/imagesize`) and whether
 `THIRD_PARTY_NOTICES.md` is current into the job summary. The archives are
 kept as a workflow artifact for 3 days. Its token is read-only: it cannot
-push images, create tags or create releases.
+push images, create tags, sign anything or create releases.
 
 Locally, `make release VERSION=v0.1.0` produces the same archives in `dist/`,
 and `make docker` / `make docker-agent` build single-platform images. `make notices` regenerates

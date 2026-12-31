@@ -171,6 +171,7 @@ export function buildServers(now: number): Server[] {
 			stop_playback: { support: 'native' },
 			send_message: { support: 'native' },
 			scheduled_tasks: { support: 'native' },
+			devices: s.provider === 'plex' ? { support: 'unavailable', note: 'The Plex Media Server API reference documents no device list.' } : { support: 'native' },
 			activity_log: s.provider === 'plex' ? { support: 'unavailable', note: 'Plex has no activity log endpoint in its API reference.' } : { support: 'native' }
 		},
 		status: 'online',

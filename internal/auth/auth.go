@@ -318,6 +318,13 @@ func (s *Service) Login(ctx context.Context, username, password, ip, userAgent s
 	if disabled {
 		return "", nil, ErrDisabled
 	}
+	return s.newSession(ctx, id, totp, ip, userAgent)
+}
+
+// newSession signs an account in. With totp the session only counts after
+// the second factor.
+func (s *Service) newSession(ctx context.Context, id int64, totp bool, ip, userAgent string) (string, *Principal, error) {
+	now := database.NowMS()
 	_, _ = s.db.W.ExecContext(ctx, `UPDATE accounts SET failed_logins=0, locked_until=NULL, last_login_at=? WHERE id=?`, now, id)
 
 	token := security.RandomToken(32)
@@ -329,7 +336,7 @@ func (s *Service) Login(ctx context.Context, username, password, ip, userAgent s
 	if len(userAgent) > 300 {
 		userAgent = userAgent[:300]
 	}
-	_, err = s.db.W.ExecContext(ctx, `INSERT INTO auth_sessions(id,account_id,csrf_token,created_at,expires_at,last_seen_at,ip,user_agent,mfa_passed)
+	_, err := s.db.W.ExecContext(ctx, `INSERT INTO auth_sessions(id,account_id,csrf_token,created_at,expires_at,last_seen_at,ip,user_agent,mfa_passed)
 		VALUES(?,?,?,?,?,?,?,?,?)`, security.HashToken(token), id, csrf, now, now+s.SessionTTL.Milliseconds(), now, ip, userAgent, mfaPassed)
 	if err != nil {
 		return "", nil, err

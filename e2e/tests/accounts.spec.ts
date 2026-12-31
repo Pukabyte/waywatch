@@ -88,3 +88,49 @@ test('a read-only account cannot manage anything', async ({ page, adminApi, anon
 
 	await setSessions(key, []);
 });
+
+test('a custom role decides what an account sees, and an account can be changed', async ({ page, adminApi, anonContext }) => {
+	const role = unique('role');
+	const username = unique('member');
+	const password = 'member-passphrase';
+	await page.goto('/settings?tab=accounts');
+	const roles = page.getByRole('region', { name: 'Roles' });
+	await roles.getByRole('button', { name: 'New role' }).click();
+	let dialog = page.getByRole('dialog', { name: 'New role' });
+	await dialog.getByLabel('Name').fill(role);
+	await dialog.getByLabel('View servers and their status').check();
+	await dialog.getByRole('button', { name: 'Save role' }).click();
+	await expect(dialog).toBeHidden();
+	const entry = roles.getByRole('listitem').filter({ hasText: role });
+	await expect(entry).toContainText('1 permission, 0 accounts');
+
+	const list = await adminApi.get<{ roles: { id: number; name: string }[] }>('/api/v1/roles');
+	const viewerRole = list.roles.find((r) => r.name === 'viewer')!;
+	await adminApi.raw('POST', '/api/v1/accounts', { username, password, role_id: viewerRole.id, server_scope: null });
+	await page.reload();
+	await page.getByRole('button', { name: `Edit ${username}` }).click();
+	dialog = page.getByRole('dialog', { name: `Edit ${username}` });
+	await dialog.getByLabel('Role').selectOption({ label: role });
+	await dialog.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByRole('row').filter({ hasText: username })).toContainText(role);
+	await expect(entry).toContainText('1 permission, 1 account');
+
+	const member = await anonContext.newPage();
+	await signIn(member, username, password);
+	const api = await Api.forSession(member.request);
+	expect((await api.raw('GET', '/api/v1/servers')).status()).toBe(200);
+	expect((await api.raw('GET', '/api/v1/history')).status()).toBe(403);
+
+	// A role in use stays; the account can be shut out.
+	await entry.getByRole('button', { name: `Delete ${role}` }).click();
+	dialog = page.getByRole('dialog', { name: /Delete the role/ });
+	await dialog.getByRole('button', { name: 'Delete' }).click();
+	await expect(dialog.getByText('this role is still used by 1 account(s)')).toBeVisible();
+	await dialog.getByRole('button', { name: 'Cancel' }).click();
+	await page.getByRole('button', { name: `Edit ${username}` }).click();
+	dialog = page.getByRole('dialog', { name: `Edit ${username}` });
+	await dialog.getByLabel('Disabled').check();
+	await dialog.getByRole('button', { name: 'Save changes' }).click();
+	await expect(page.getByRole('row').filter({ hasText: username })).toContainText('Disabled');
+	expect((await api.raw('GET', '/api/v1/servers')).status()).toBe(401);
+});

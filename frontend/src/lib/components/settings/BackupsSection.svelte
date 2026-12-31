@@ -79,6 +79,9 @@
 				{list.data?.note || DEFAULT_NOTE}
 			</Notice>
 
+			{#if list.data?.offsite?.error}
+				<Notice kind="bad" title="The last backup was not copied to the S3 storage" hint={list.data.offsite.error} />
+			{/if}
 			{#if createError}<Notice kind="bad" title={createError.message} hint={createError.hint} />{/if}
 
 			{#if list.loading && !list.data}
@@ -131,6 +134,21 @@
 
 		<div class="space-y-1 text-sm text-muted">
 			<p>Automatic backups run daily; the newest 7 are kept.</p>
+			{#if list.data}
+				<p>
+					{list.data.encrypted ? 'New backups are encrypted with your backup passphrase.' : 'New backups are not encrypted.'}
+					{#if list.data.offsite}
+						{@const o = list.data.offsite}
+						Every backup is copied to <span class="font-mono text-xs break-all text-fg">{o.target}</span>{o.uploading
+							? ', and one is being copied now.'
+							: o.last_at
+								? `, the last one ${relativeTime(o.last_at)}.`
+								: '.'}
+					{:else}
+						They are only stored on this server.
+					{/if}
+				</p>
+			{/if}
 			<p>
 				Restoring is done offline: stop Waywatch, then run
 				<code class="rounded bg-sunken px-1.5 py-0.5 font-mono text-xs text-fg">waywatch restore &lt;file&gt; --data-dir &lt;dir&gt;</code>

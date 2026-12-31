@@ -239,15 +239,19 @@ func filteredOnEnum(where []string) bool {
 var noIndex = strings.NewReplacer("p.server_id", "+p.server_id", "p.media_user_id", "+p.media_user_id", "p.started_at", "+p.started_at")
 
 // historyCount counts the plays matching the list filters. Finished plays
-// are counted as all matching plays minus the active and short ones: both counts can
-// then come from an index (the active ones from plays_active, the rest from
-// the started_at, server or user index when those are the only filters)
-// instead of reading every row to check its state. state is NOT NULL, so
-// the result is the same. Servers are joined only for the provider filter;
+// are counted as all matching plays minus the active and short ones, and with
+// include_active as all minus the short ones: both counts can then come from
+// an index (the ones to leave out from plays_active, the rest from the
+// started_at, server or user index when those are the only filters) instead
+// of reading every row to check its state. state is NOT NULL, so the result
+// is the same. Servers are joined only for the provider filter;
 // every play has a server (foreign key).
 func historyCount(r *http.Request, p *auth.Principal, db interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }) (int64, error) {
+	if p.ServerScope != nil && len(p.ServerScope) == 0 {
+		return 0, nil // may see no server; a named index has no plan for a filter that is never true
+	}
 	where, args, state, err := historyConditions(r, p)
 	if err != nil {
 		return 0, err
@@ -265,7 +269,7 @@ func historyCount(r *http.Request, p *auth.Principal, db interface {
 		all += ` WHERE ` + cond
 	}
 	var n int64
-	if state != statesFinished || filteredOnEnum(where) {
+	if state == statesShort || filteredOnEnum(where) {
 		glue := ` WHERE `
 		if cond != "" {
 			glue = ` AND `
@@ -273,14 +277,16 @@ func historyCount(r *http.Request, p *auth.Principal, db interface {
 		err := db.QueryRowContext(r.Context(), all+glue+state, args...).Scan(&n)
 		return n, err
 	}
-	// The unary + keeps SQLite on plays_active for the active plays: with a
-	// server, user or date filter it would otherwise use that column's index
-	// and read every matching play to check its state.
-	active := `SELECT COUNT(*) FROM plays p` + join + ` WHERE p.state<>'ended'`
-	if cond != "" {
-		active += ` AND ` + noIndex.Replace(cond)
+	// Only plays_active holds just these few plays. Left to choose, SQLite
+	// reads a larger index of every play, so the index is named.
+	except := `SELECT COUNT(*) FROM plays p INDEXED BY plays_active` + join + ` WHERE p.state<>'ended'`
+	if state == statesActive {
+		except += ` AND ` + statesShort
 	}
-	err = db.QueryRowContext(r.Context(), `SELECT (`+all+`) - (`+active+`)`, append(append([]any{}, args...), args...)...).Scan(&n)
+	if cond != "" {
+		except += ` AND ` + noIndex.Replace(cond)
+	}
+	err = db.QueryRowContext(r.Context(), `SELECT (`+all+`) - (`+except+`)`, append(append([]any{}, args...), args...)...).Scan(&n)
 	return n, err
 }
 

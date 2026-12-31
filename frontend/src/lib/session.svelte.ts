@@ -11,6 +11,7 @@ import type { MeResponse, Permission, Principal, SetupStatus } from './types.ts'
 export const session = $state({
 	principal: null as Principal | null,
 	version: '',
+	ssoName: '',
 	ready: false,
 	/** Password accepted; a second factor is still required. */
 	mfaPending: false
@@ -57,6 +58,7 @@ export async function bootstrap(): Promise<BootResult> {
 	try {
 		const st = await status;
 		session.version = st.version;
+		session.ssoName = st.sso_name ?? '';
 		if (st.setup_required) return 'setup';
 	} catch {
 		// Fall through: /auth/me decides.
@@ -114,6 +116,13 @@ setUnauthorizedHandler((_path, code) => void handleUnauthorized(code));
 /** Whether a CSRF token from a login response is held (needed for MFA verify). */
 export function hasCsrf(): boolean {
 	return haveCsrf;
+}
+
+/** Gets the CSRF token of a sign-in that waits for its code, after a reload or single sign-on. */
+export async function resumeMfa(): Promise<boolean> {
+	const { csrf_token } = await api.get<{ csrf_token: string }>('/api/v1/auth/totp/pending', { skipAuthRedirect: true });
+	setCsrfToken(csrf_token);
+	return (haveCsrf = Boolean(csrf_token));
 }
 
 export async function logout(): Promise<void> {

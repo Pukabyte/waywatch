@@ -4,8 +4,8 @@
 # with `make release` (native agent binaries, SHA256SUMS, license and notices) and
 # both multi-arch images (linux/amd64, linux/arm64), checks the checksums,
 # and reports file and image sizes in the job summary. It never logs in to a
-# registry, pushes an image, creates a tag or creates a release: the token is
-# read-only. Keep the build steps in step with release.yml.
+# registry, pushes an image, creates a tag, signs anything or creates a
+# release: the token is read-only. Keep the build steps in step with release.yml.
 name: release-dry-run
 on:
   workflow_dispatch:
@@ -50,6 +50,14 @@ jobs:
           cd frontend && pnpm install --frozen-lockfile && pnpm test --run
       - name: build release archives
         run: make release VERSION="$VERSION"
+      - name: list what the agent binaries contain (SBOM)
+        uses: anchore/sbom-action@v0
+        with:
+          path: dist
+          format: spdx-json
+          output-file: dist/waywatch-agent-${{ env.VERSION }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
       - name: release notes for the newest CHANGELOG version
         run: |
           v=$(grep -m1 -oE '^## \[[0-9][^]]*\]' CHANGELOG.md | tr -d '#[] ')
@@ -62,6 +70,8 @@ jobs:
           for p in windows-amd64.exe darwin-amd64 darwin-arm64; do
             test -s "waywatch-agent-$VERSION-$p" || { echo "missing waywatch-agent-$VERSION-$p" >&2; exit 1; }
           done
+          jq -e 'any(.packages[]; .name == "golang.org/x/crypto")' "waywatch-agent-$VERSION.spdx.json" >/dev/null ||
+            { echo "the SBOM does not list the modules in the agent" >&2; exit 1; }
           if ls waywatch-"$VERSION"-* >/dev/null 2>&1; then echo "server binaries must not be published" >&2; exit 1; fi
       - name: summary
         run: |

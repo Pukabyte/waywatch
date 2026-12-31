@@ -60,8 +60,10 @@ You can limit the read to plays since a date.
 
 ## Automatic imports
 
-Emby, Plex and Silo can automatically import recently finished history. Enable
-the schedule for each server through the automatic import schedules API. Each
+Emby, Plex and Silo can automatically import recently finished history. Turn it
+on for each server under **History → Import → Automatic imports**, which also
+shows when it ran last and why it failed. Emby's Playback Reporting stores local
+times, so its row asks for the time zone of the server. Each
 run reads the previous seven days, uses source keys and probable-duplicate
 checks to avoid adding a play twice, and only links users with an exact server
 account-id match. A newly seen server account is added with its source id;
@@ -77,8 +79,8 @@ history, or import a Tautulli `get_history` export for detailed Plex sessions.
 After more than seven days offline, or for a play that started outside the
 window and finished later, run another manual import to fill the gap.
 
-Schedules are opt-in, default to 900 seconds, and accept 300–86,400 seconds.
-For example, enable a server with:
+Schedules are off by default and run every 15 minutes unless you choose another
+interval. The API accepts 300–86,400 seconds, for example:
 
 ```http
 PATCH /api/v1/imports/schedules/1

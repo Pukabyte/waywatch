@@ -37,6 +37,9 @@ var publicRoutes = map[string]bool{
 	"POST /api/v1/auth/login":          true,
 	"POST /api/v1/auth/logout":         true, // checks the CSRF token itself
 	"POST /api/v1/auth/totp/verify":    true, // needs the MFA-pending session and its CSRF token
+	"GET /api/v1/auth/totp/pending":    true, // only the CSRF token of the caller's own pending sign-in
+	"GET /api/v1/auth/oidc/start":      true, // only redirects to the configured provider
+	"GET /api/v1/auth/oidc/callback":   true, // checks the attempt cookie, state, nonce and ID token
 	"GET /api/v1/public/status":        true, // 404 unless an administrator enabled the status page
 	"POST /api/v1/agent/enroll":        true, // single-use enrollment token
 	"POST /api/v1/agent/report":        true, // agent credential
@@ -56,6 +59,8 @@ var anyAccountRoutes = map[string]string{
 	"POST /api/v1/auth/totp/setup":        "own account",
 	"POST /api/v1/auth/totp/confirm":      "own account",
 	"POST /api/v1/auth/totp/disable":      "own account",
+	"GET /api/v1/auth/oidc":               "own account",
+	"POST /api/v1/auth/oidc/link":         "own account",
 	"GET /api/v1/auth/permissions":        "static catalog",
 	"GET /api/v1/providers":               "static catalog",
 	"GET /api/v1/openapi.json":            "API description",

@@ -6,13 +6,14 @@ import (
 	"net/http"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/TaakoOfficial/waywatch/internal/providers"
 )
 
-// The scheduled tasks and the activity log of a media server are read when
+// The scheduled tasks, devices and activity log of a media server are read when
 // someone opens them and are not stored, so they cost the server nothing
 // otherwise.
 const serverReadTimeout = 20 * time.Second
@@ -82,6 +83,47 @@ type serverLogEntry struct {
 	UserName    string `json:"user_name"`
 }
 
+type serverDevice struct {
+	providers.Device
+	MediaUserID *int64 `json:"media_user_id"`
+}
+
+func (s *Server) serverDevices(w http.ResponseWriter, r *http.Request) error {
+	serverID, prov, err := s.serverFeature(r, providers.CapDevices)
+	if err != nil {
+		return err
+	}
+	lister, okc := prov.(providers.DeviceLister)
+	if !okc {
+		return &apiError{Status: 409, Code: "unsupported", Message: "This server does not offer this."}
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), serverReadTimeout)
+	defer cancel()
+	list, err := lister.Devices(ctx)
+	if err != nil {
+		return readFailure(err)
+	}
+	slices.SortStableFunc(list, func(a, b providers.Device) int { return b.LastActivity.Compare(a.LastActivity) })
+	total := len(list)
+	list = list[:min(total, 5000)]
+	ids := make([]string, len(list))
+	for i, d := range list {
+		ids[i] = d.LastUserID
+	}
+	users, err := s.usersByRemoteID(r.Context(), serverID, ids)
+	if err != nil {
+		return err
+	}
+	devices := make([]serverDevice, len(list))
+	for i, d := range list {
+		devices[i] = serverDevice{Device: d}
+		if u, found := users[d.LastUserID]; found {
+			devices[i].MediaUserID, devices[i].LastUserName = &u.id, u.name
+		}
+	}
+	return ok(w, map[string]any{"devices": devices, "total": total, "read_at": time.Now().UTC()})
+}
+
 func (s *Server) serverActivityLog(w http.ResponseWriter, r *http.Request) error {
 	serverID, prov, err := s.serverFeature(r, providers.CapActivityLog)
 	if err != nil {
@@ -101,7 +143,11 @@ func (s *Server) serverActivityLog(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return readFailure(err)
 	}
-	users, err := s.usersByRemoteID(r.Context(), serverID, page.Entries)
+	ids := make([]string, len(page.Entries))
+	for i, e := range page.Entries {
+		ids[i] = e.UserID
+	}
+	users, err := s.usersByRemoteID(r.Context(), serverID, ids)
 	if err != nil {
 		return err
 	}
@@ -122,15 +168,15 @@ type remoteUser struct {
 	name string
 }
 
-// usersByRemoteID finds the known users the entries are about.
-func (s *Server) usersByRemoteID(ctx context.Context, serverID int64, entries []providers.ActivityEntry) (map[string]remoteUser, error) {
+// usersByRemoteID finds the known users of a server by the ids the server uses.
+func (s *Server) usersByRemoteID(ctx context.Context, serverID int64, ids []string) (map[string]remoteUser, error) {
 	args := []any{serverID}
 	out := map[string]remoteUser{}
 	seen := map[string]bool{"": true}
-	for _, e := range entries {
-		if !seen[e.UserID] {
-			seen[e.UserID] = true
-			args = append(args, e.UserID)
+	for _, id := range ids {
+		if !seen[id] {
+			seen[id] = true
+			args = append(args, id)
 		}
 	}
 	if len(args) == 1 {

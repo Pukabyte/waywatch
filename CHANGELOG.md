@@ -5,6 +5,29 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.41] - 2026-12-31
+
+### Added
+
+- **Automatic imports** can be turned on and followed under **History → Import**: per server, how often, when it ran last and why it failed. Before, this was only possible through the API.
+- **Devices** on a server's page: the media server's own device list, with the app, the last user and when it was last used. It also has devices that signed in but never played anything. Emby, Jellyfin and Silo, and Plex when Waywatch reads its database.
+- **Custom roles** under **Settings → Accounts**: choose exactly what an account may see and do. An existing account can now get another role or other servers, or be disabled, which signs it out. Before, accounts could not be changed after they were created.
+- **Single sign-on** with any OpenID Connect provider, such as Authentik, Authelia, Keycloak or Google. People connect their account under **Settings → My account**, or get an account on first sign-in when you choose a role for that. Passwords keep working. See `docs/single-sign-on.md`.
+- **Encrypted backups**: set `WAYWATCH_BACKUP_PASSPHRASE` and every new backup is encrypted. `waywatch restore` opens them with the same passphrase.
+- **Backups in S3 storage**: Waywatch can copy every backup to Amazon S3 or compatible storage, and removes old automatic copies. Set it up with the `WAYWATCH_BACKUP_S3_*` variables (`docs/backup-and-migration.md`).
+- Releases are **signed**: the container images and the agent programs carry a GitHub attestation that shows they were built from this repository, and a list of every component they contain (SBOM). How to check one: `docs/verify-downloads.md`.
+
+### Fixed
+
+- Reloading the page while it asks for the two-factor code no longer means entering the password again.
+- On a phone, a page with a wide table (such as Settings → Accounts) no longer scrolls sideways as a whole; only the table does.
+- **History** filtered by server or date, or with active plays included, no longer reads every play to count the results. With 5 million plays, the last 30 days went from 0.9 s to 0.01 s. This was slow since 0.1.0-beta.30.
+- Waywatch starts watching a server sooner after a restart when that server has a long history: it no longer reads all of its plays to find the ones that were running.
+
+### Security
+
+- Somebody who may manage accounts can no longer give out more than they have themselves. This also applies to API tokens: a token needs every permission of the role it assigns, so it cannot create administrators.
+
 ## [0.1.0-beta.40] - 2026-12-31
 
 ### Added

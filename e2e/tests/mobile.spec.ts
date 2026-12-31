@@ -21,7 +21,8 @@ test.afterAll(async () => {
 
 /** How far the document is wider than the screen, in CSS pixels. */
 function overflow(page: Page): Promise<number> {
-	return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+	// Not innerWidth: a phone zooms out to fit a page that is too wide, so that grows with it.
+	return page.evaluate((width) => document.documentElement.scrollWidth - width, page.viewportSize()!.width);
 }
 
 test('the overview and Live Activity fit a phone screen', async ({ page }) => {
@@ -46,4 +47,10 @@ test('the overview and Live Activity fit a phone screen', async ({ page }) => {
 	expect(box!.x).toBeGreaterThanOrEqual(0);
 	expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 	await expect.poll(() => overflow(page), { message: 'Live Activity overflows horizontally' }).toBeLessThanOrEqual(0);
+});
+
+test('a wide table scrolls in its card, not the whole page', async ({ page }) => {
+	await page.goto('/settings?tab=accounts');
+	await expect(page.getByRole('table').first()).toBeVisible();
+	await expect.poll(() => overflow(page), { message: 'accounts overflow horizontally' }).toBeLessThanOrEqual(0);
 });

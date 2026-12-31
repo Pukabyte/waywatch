@@ -3,6 +3,7 @@
 	import { api, errorText } from '../../api.ts';
 	import { Async } from '../../async.svelte.ts';
 	import { directory } from '../../directory.svelte.ts';
+	import { session } from '../../session.svelte.ts';
 	import { toast } from '../../toast.svelte.ts';
 	import { formatDate, providerLabel, relativeTime } from '../../format.ts';
 	import type { Account, Role } from '../../types.ts';
@@ -13,6 +14,7 @@
 	import ErrorState from '../ErrorState.svelte';
 	import Icon from '../Icon.svelte';
 	import Notice from '../Notice.svelte';
+	import RolesSection from './RolesSection.svelte';
 	import Section from './Section.svelte';
 
 	const accounts = new Async<Account[]>();
@@ -22,11 +24,11 @@
 		void accounts.run((signal) =>
 			api.get<{ accounts: Account[] }>('/api/v1/accounts', { signal }).then((r) => r.accounts ?? [])
 		);
+		void roles.run((signal) => api.get<{ roles: Role[] }>('/api/v1/roles', { signal }).then((r) => r.roles ?? []));
 	}
 
 	onMount(() => {
 		load();
-		void roles.run((signal) => api.get<{ roles: Role[] }>('/api/v1/roles', { signal }).then((r) => r.roles ?? []));
 		if (!directory.list) void directory.load();
 	});
 
@@ -36,8 +38,10 @@
 		return scope.map((id) => directory.name(id)).join(', ');
 	}
 
-	// ------------------------------------------------ create
+	// ------------------------------------------------ create and edit
 	let open = $state(false);
+	let editing = $state<Account | null>(null);
+	let disabled = $state(false);
 	let username = $state('');
 	let password = $state('');
 	let confirm = $state('');
@@ -57,17 +61,40 @@
 	const passwordError = $derived(password.length < 10 ? 'At least 10 characters.' : '');
 	const confirmError = $derived(confirm !== password ? 'The passwords do not match.' : '');
 
-	function openCreate() {
+	function openDialog(a: Account | null) {
+		editing = a;
 		username = password = confirm = '';
-		roleId = roles.data?.find((r) => r.name === 'viewer')?.id ?? '';
-		scope = [];
+		roleId = a?.role_id ?? roles.data?.find((r) => r.name === 'viewer')?.id ?? '';
+		scope = [...(a?.server_scope ?? [])];
+		disabled = a?.disabled ?? false;
 		touched = false;
 		error = null;
 		open = true;
 	}
 
+	async function saveEdit(a: Account) {
+		busy = true;
+		try {
+			// The servers are only sent when they were changed: an empty choice means all of them.
+			const same = JSON.stringify([...scope].sort()) === JSON.stringify([...(a.server_scope ?? [])].sort());
+			await api.patch(`/api/v1/accounts/${a.id}`, {
+				role_id: roleId,
+				disabled,
+				...(same ? {} : { server_scope: scope.length ? scope : null })
+			});
+			toast(`Account “${a.username}” saved.`);
+			open = false;
+			load();
+		} catch (err) {
+			error = errorText(err);
+		} finally {
+			busy = false;
+		}
+	}
+
 	async function create(e: SubmitEvent) {
 		e.preventDefault();
+		if (editing) return saveEdit(editing);
 		touched = true;
 		error = null;
 		if (usernameError || passwordError || confirmError || roleId === '') return;
@@ -100,102 +127,111 @@
 	});
 </script>
 
-<Section title="Accounts" description="People who can sign in to Waywatch, and what their role allows.">
-	{#snippet actions()}
-		<button type="button" class="btn btn-primary btn-sm" onclick={openCreate} disabled={!roles.data}>
-			<Icon name="plus" size={14} /> Create account
-		</button>
-	{/snippet}
+<div class="space-y-5">
+	<Section title="Accounts" description="People who can sign in to Waywatch, and what their role allows.">
+		{#snippet actions()}
+			<button type="button" class="btn btn-primary btn-sm" onclick={() => openDialog(null)} disabled={!roles.data}>
+				<Icon name="plus" size={14} /> Create account
+			</button>
+		{/snippet}
 
-	{#if accounts.error}
-		<ErrorState error={accounts.error} what="accounts" onretry={load} />
-	{:else if accounts.loading && !accounts.data}
-		<div class="space-y-2"><div class="skeleton h-8"></div><div class="skeleton h-8"></div></div>
-	{:else if (accounts.data ?? []).length === 0}
-		<Empty icon="users" title="No accounts" />
-	{:else}
-		<div class="-mx-pad overflow-x-auto">
-			<table class="table">
-				<thead>
-					<tr>
-						<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Username</SortHeader>
-						<SortHeader key="role" sort={sort.current} onsort={sort.toggle}>Role</SortHeader>
-						<th scope="col">Servers</th>
-						<SortHeader key="totp" sort={sort.current} onsort={sort.toggle}>Two-factor</SortHeader>
-						<SortHeader key="status" sort={sort.current} onsort={sort.toggle}>Status</SortHeader>
-						<SortHeader key="created" sort={sort.current} onsort={sort.toggle} first="desc">Created</SortHeader>
-						<SortHeader key="login" sort={sort.current} onsort={sort.toggle} first="desc">Last sign-in</SortHeader>
-					</tr>
-				</thead>
-				<tbody>
-					{#each sort.apply(accounts.data ?? []) as a (a.id)}
+		{#if accounts.error}
+			<ErrorState error={accounts.error} what="accounts" onretry={load} />
+		{:else if accounts.loading && !accounts.data}
+			<div class="space-y-2"><div class="skeleton h-8"></div><div class="skeleton h-8"></div></div>
+		{:else if (accounts.data ?? []).length === 0}
+			<Empty icon="users" title="No accounts" />
+		{:else}
+			<div class="-mx-pad overflow-x-auto">
+				<table class="table">
+					<thead>
 						<tr>
-							<td class="font-medium">{a.username}</td>
-							<td class="capitalize">{a.role}</td>
-							<td class="max-w-xs truncate text-muted" title={serverNames(a.server_scope)}>{serverNames(a.server_scope)}</td>
-							<td>
-								{#if a.totp_enabled}<span class="badge text-ok">On</span>{:else}<span class="badge text-subtle">Off</span>{/if}
-							</td>
-							<td>
-								{#if a.disabled}<span class="badge text-bad">Disabled</span>{:else}<span class="badge text-ok">Active</span>{/if}
-							</td>
-							<td class="num whitespace-nowrap text-muted">{formatDate(a.created_at)}</td>
-							<td class="whitespace-nowrap text-muted">{a.last_login_at ? relativeTime(a.last_login_at) : 'Never'}</td>
+							<SortHeader key="name" sort={sort.current} onsort={sort.toggle}>Username</SortHeader>
+							<SortHeader key="role" sort={sort.current} onsort={sort.toggle}>Role</SortHeader>
+							<th scope="col">Servers</th>
+							<SortHeader key="totp" sort={sort.current} onsort={sort.toggle}>Two-factor</SortHeader>
+							<SortHeader key="status" sort={sort.current} onsort={sort.toggle}>Status</SortHeader>
+							<SortHeader key="created" sort={sort.current} onsort={sort.toggle} first="desc">Created</SortHeader>
+							<SortHeader key="login" sort={sort.current} onsort={sort.toggle} first="desc">Last sign-in</SortHeader>
+							<th scope="col"><span class="sr-only">Actions</span></th>
 						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
-	{#if roles.error}
-		<div class="mt-3"><ErrorState error={roles.error} what="roles" compact /></div>
-	{/if}
-</Section>
+					</thead>
+					<tbody>
+						{#each sort.apply(accounts.data ?? []) as a (a.id)}
+							<tr>
+								<td class="font-medium">{a.username}</td>
+								<td class="first-letter:uppercase">{a.role}</td>
+								<td class="max-w-xs truncate text-muted" title={serverNames(a.server_scope)}>{serverNames(a.server_scope)}</td>
+								<td>
+									{#if a.totp_enabled}<span class="badge text-ok">On</span>{:else}<span class="badge text-subtle">Off</span>{/if}
+								</td>
+								<td>
+									{#if a.disabled}<span class="badge text-bad">Disabled</span>{:else}<span class="badge text-ok">Active</span>{/if}
+								</td>
+								<td class="num whitespace-nowrap text-muted">{formatDate(a.created_at)}</td>
+								<td class="whitespace-nowrap text-muted">{a.last_login_at ? relativeTime(a.last_login_at) : 'Never'}</td>
+								<td class="text-right">
+									{#if a.id !== session.principal?.id}
+										<button type="button" class="btn btn-sm" aria-label="Edit {a.username}" onclick={() => openDialog(a)} disabled={!roles.data}>Edit</button>
+									{/if}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</Section>
 
-<Dialog bind:open title="Create account" size="md">
+	<RolesSection {roles} onchange={load} />
+</div>
+
+<Dialog bind:open title={editing ? `Edit ${editing.username}` : 'Create account'} size="md">
 	<form id="acct-form" class="space-y-4" onsubmit={create} novalidate>
-		<div>
-			<label class="label" for="acct-user">Username</label>
-			<input
-				id="acct-user"
-				class="input"
-				autocomplete="off"
-				maxlength="64"
-				bind:value={username}
-				aria-invalid={touched && usernameError ? 'true' : undefined}
-				aria-describedby="acct-user-help"
-			/>
-			<p id="acct-user-help" class="help {touched && usernameError ? 'text-bad!' : ''}">
-				{touched && usernameError ? usernameError : 'Letters, digits and . _ - @'}
-			</p>
-		</div>
-		<div class="grid gap-4 sm:grid-cols-2">
+		{#if !editing}
 			<div>
-				<label class="label" for="acct-pw">Password</label>
+				<label class="label" for="acct-user">Username</label>
 				<input
-					id="acct-pw"
+					id="acct-user"
 					class="input"
-					type="password"
-					autocomplete="new-password"
-					bind:value={password}
-					aria-invalid={touched && passwordError ? 'true' : undefined}
-					aria-describedby="acct-pw-help"
+					autocomplete="off"
+					maxlength="64"
+					bind:value={username}
+					aria-invalid={touched && usernameError ? 'true' : undefined}
+					aria-describedby="acct-user-help"
 				/>
-				<p id="acct-pw-help" class="help {touched && passwordError ? 'text-bad!' : ''}">At least 10 characters.</p>
+				<p id="acct-user-help" class="help {touched && usernameError ? 'text-bad!' : ''}">
+					{touched && usernameError ? usernameError : 'Letters, digits and . _ - @'}
+				</p>
 			</div>
-			<div>
-				<label class="label" for="acct-pw2">Confirm password</label>
-				<input
-					id="acct-pw2"
-					class="input"
-					type="password"
-					autocomplete="new-password"
-					bind:value={confirm}
-					aria-invalid={touched && confirmError ? 'true' : undefined}
-				/>
-				{#if touched && confirmError}<p class="help text-bad!">{confirmError}</p>{/if}
+			<div class="grid gap-4 sm:grid-cols-2">
+				<div>
+					<label class="label" for="acct-pw">Password</label>
+					<input
+						id="acct-pw"
+						class="input"
+						type="password"
+						autocomplete="new-password"
+						bind:value={password}
+						aria-invalid={touched && passwordError ? 'true' : undefined}
+						aria-describedby="acct-pw-help"
+					/>
+					<p id="acct-pw-help" class="help {touched && passwordError ? 'text-bad!' : ''}">At least 10 characters.</p>
+				</div>
+				<div>
+					<label class="label" for="acct-pw2">Confirm password</label>
+					<input
+						id="acct-pw2"
+						class="input"
+						type="password"
+						autocomplete="new-password"
+						bind:value={confirm}
+						aria-invalid={touched && confirmError ? 'true' : undefined}
+					/>
+					{#if touched && confirmError}<p class="help text-bad!">{confirmError}</p>{/if}
+				</div>
 			</div>
-		</div>
+		{/if}
 		<div>
 			<label class="label" for="acct-role">Role</label>
 			<select id="acct-role" class="select" bind:value={roleId} aria-invalid={touched && roleId === '' ? 'true' : undefined}>
@@ -226,12 +262,18 @@
 				<p class="help">Leave all unchecked to allow every server, including ones added later.</p>
 			{/if}
 		</fieldset>
+		{#if editing}
+			<label class="flex items-start gap-2 text-sm">
+				<input type="checkbox" class="checkbox mt-0.5" bind:checked={disabled} />
+				<span>Disabled<span class="block text-xs text-muted">Signs the account out and stops its API tokens. Nothing is deleted.</span></span>
+			</label>
+		{/if}
 		{#if error}<Notice kind="bad" title={error.message} hint={error.hint} />{/if}
 	</form>
 	{#snippet footer()}
 		<button type="button" class="btn btn-ghost" onclick={() => (open = false)}>Cancel</button>
 		<button type="submit" form="acct-form" class="btn btn-primary" disabled={busy}>
-			{busy ? 'Creating…' : 'Create account'}
+			{editing ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Creating…' : 'Create account'}
 		</button>
 	{/snippet}
 </Dialog>

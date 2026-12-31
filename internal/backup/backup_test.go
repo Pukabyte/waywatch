@@ -29,7 +29,7 @@ func TestBackupVerifyRestoreRoundTrip(t *testing.T) {
 	db.W.Exec(`UPDATE settings SET value='"after"' WHERE key='marker'`)
 	db.Close()
 
-	keep, err := Restore(ctx, filepath.Join(dir, "backups", info.Name), dbPath)
+	keep, err := Restore(ctx, filepath.Join(dir, "backups", info.Name), dbPath, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestRestoreRejectsGarbage(t *testing.T) {
 	dir := t.TempDir()
 	bad := filepath.Join(dir, "bad.db")
 	os.WriteFile(bad, []byte("not a database"), 0o600)
-	if _, err := Restore(context.Background(), bad, filepath.Join(dir, "w.db")); err == nil {
+	if _, err := Restore(context.Background(), bad, filepath.Join(dir, "w.db"), ""); err == nil {
 		t.Fatal("garbage restored")
 	}
 }

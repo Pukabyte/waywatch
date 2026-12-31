@@ -56,6 +56,7 @@ func (f *fakeProvider) DetectCapabilities(ctx context.Context) (providers.Capabi
 		// Kept only because the fake implements UserManager (people_api_test.go).
 		providers.CapUserManagement: {Support: providers.SupportNative},
 		providers.CapScheduledTasks: {Support: providers.SupportNative},
+		providers.CapDevices:        {Support: providers.SupportNative},
 		providers.CapActivityLog:    {Support: providers.SupportNative},
 	}, nil
 }
@@ -92,6 +93,7 @@ type env struct {
 	db      *database.DB
 	tracker *sessions.Tracker
 	hub     *events.Hub
+	api     *Server
 }
 
 func newEnv(t *testing.T) *env {
@@ -130,7 +132,7 @@ func newEnv(t *testing.T) *env {
 	fake.mu.Lock()
 	fake.sessions, fake.stopped = nil, nil
 	fake.mu.Unlock()
-	return &env{t: t, srv: srv, db: db, tracker: tr, hub: hub}
+	return &env{t: t, srv: srv, db: db, tracker: tr, hub: hub, api: h}
 }
 
 type client struct {

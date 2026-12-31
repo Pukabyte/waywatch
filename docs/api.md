@@ -117,6 +117,7 @@ a `csrf_token`. If two-factor sign-in is on, `account.mfa_pending` is `true`
 and every other endpoint answers `401 mfa_required` until
 `POST /api/v1/auth/totp/verify` (`{"code": "123456"}`) succeeds. Sessions last
 30 days, or 7 days without use. `POST /api/v1/auth/logout` ends the session.
+[Single sign-on](single-sign-on.md) sets the same cookie.
 
 Requests authenticated by the cookie that use a method other than `GET`,
 `HEAD` or `OPTIONS` must send the session's token in an `X-CSRF-Token`
@@ -169,6 +170,21 @@ roles: **admin** (everything), **operator** (viewing, IP addresses,
 diagnostics, stream control and incident management, plus read access to
 notifications, reports, integrations, metrics and rules) and **viewer**
 (read-only, without IP addresses). `GET /api/v1/roles` shows the exact permissions of each.
+
+**Custom roles** are any other set of these permissions. Create them under
+**Settings → Accounts → Roles** or with `POST /api/v1/roles`
+(`{"name", "description", "permissions"}`), replace them with
+`PUT /api/v1/roles/{id}` and delete them with `DELETE /api/v1/roles/{id}`. A
+changed role applies to its accounts at once (open live streams within a
+minute). Built-in roles cannot be changed, and a role that accounts still use
+cannot be deleted.
+
+`PATCH /api/v1/accounts/{id}` gives an account another `role_id`,
+`server_scope` (`null` for every server) or `disabled` state. Somebody with
+`accounts.manage` can only give out, change or take away permissions they have
+themselves, and nobody can change their own account this way. An API token only
+counts with its own scopes here: it needs `accounts.manage` and every
+permission of the role it assigns, and cannot create administrators.
 
 Accounts can be limited to some servers. Lists and statistics then only
 include those servers, single items from other servers answer `404`, and
