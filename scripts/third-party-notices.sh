@@ -8,7 +8,8 @@ cd "$(dirname "$0")/.."
 
 out=THIRD_PARTY_NOTICES.md
 tmpbin=$(mktemp -d)/waywatch
-go build -o "$tmpbin" ./cmd/waywatch
+# Always the Linux build: it is the one published, and modules differ per system.
+GOOS=linux go build -o "$tmpbin" ./cmd/waywatch
 modcache=$(go env GOMODCACHE)
 goroot=$(go env GOROOT)
 
