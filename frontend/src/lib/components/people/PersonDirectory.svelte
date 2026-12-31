@@ -122,7 +122,7 @@
 	{/snippet}
 	{#snippet platforms(e: DirectoryEntry)}
 		<span class="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted">
-			{#each entryPlatforms(e) as pl (pl.server_name)}
+			{#each entryPlatforms(e) as pl, i (i)}
 				<span class="inline-flex items-center gap-2"><span class="truncate">{pl.server_name}</span><ProviderBadge provider={pl.provider} /></span>
 			{/each}
 		</span>

@@ -14,26 +14,25 @@
 	let { serverId, itemId, kind = 'primary', width = 160, type = '', class: cls = '', alt = '' }: Props =
 		$props();
 
-	let failed = $state(false);
-	const src = $derived(imageUrl(serverId, itemId, kind, width));
-	$effect(() => {
-		void src;
-		failed = false;
-	});
+	let missing = $state<Record<string, true>>({});
+	// An item without a backdrop shows its poster.
+	const src = $derived(
+		(kind === 'backdrop' ? [kind, 'primary' as const] : [kind]).map((k) => imageUrl(serverId, itemId, k, width)).find((u) => u && !missing[u])
+	);
 	const icon: IconName = $derived(
 		type === 'track' || type === 'audiobook' ? 'music' : type === 'episode' || type === 'livetv' ? 'tv' : 'film'
 	);
 </script>
 
 <div class="relative overflow-hidden bg-raised {cls}">
-	{#if src && !failed}
+	{#if src}
 		<img
 			{src}
 			{alt}
 			loading="lazy"
 			decoding="async"
 			class="absolute inset-0 size-full object-cover"
-			onerror={() => (failed = true)}
+			onerror={() => (missing[src] = true)}
 		/>
 	{:else}
 		<div class="absolute inset-0 grid place-items-center text-subtle" aria-hidden="true">

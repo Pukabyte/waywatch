@@ -16,6 +16,8 @@ interface Prefs {
 	density: Density;
 	reducedMotion: boolean;
 	sidebarCollapsed: boolean;
+	/** How Live Activity shows the streams. */
+	liveView: 'cards' | 'list';
 }
 
 const KEY = 'waywatch.prefs';
@@ -26,7 +28,8 @@ const DEFAULTS: Prefs = {
 	accent: 'theme',
 	density: 'comfortable',
 	reducedMotion: false,
-	sidebarCollapsed: false
+	sidebarCollapsed: false,
+	liveView: 'cards'
 };
 
 function load(): Prefs {

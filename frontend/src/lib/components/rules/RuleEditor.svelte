@@ -246,7 +246,7 @@
 	</label>
 	{#if a.allowed && a.unsupported.length && (kind === 'message' || kind === 'stop')}
 		<ul class="mt-1 ml-6 space-y-0.5 text-xs text-warn">
-			{#each a.unsupported as u (u.name)}<li>Not on {u.name}: {u.reason}.</li>{/each}
+			{#each a.unsupported as u, i (i)}<li>Not on {u.name}: {u.reason}.</li>{/each}
 		</ul>
 	{/if}
 {/snippet}

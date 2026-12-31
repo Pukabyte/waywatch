@@ -5,6 +5,18 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.40] - 2026-12-31
+
+### Added
+
+- **List view** for Live Activity: one row per stream with its viewer, server, progress and playback method. Click a row for the source, what is delivered and the transcoder. Switch between **Cards** and **List** at the top of the page; the choice is kept in this browser.
+- **Stream slots** widget for the Overview: streams and video transcodes per server against the limits you set, and what is playing on the chosen server. Add it with **Customize**.
+- A server can have a maximum number of streams and of video transcodes (`max_streams` and `max_video_transcodes` in the API). They are only shown; Waywatch does not stop or block streams because of them.
+
+### Fixed
+
+- The **Users** page and the rule editor no longer break when two servers have the same display name.
+
 ## [0.1.0-beta.39] - 2026-12-30
 
 ### Fixed

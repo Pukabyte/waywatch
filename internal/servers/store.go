@@ -45,7 +45,11 @@ type Server struct {
 	// never returned.
 	LocalDBSecret   bool   `json:"local_db_secret"`
 	LocalDBRedacted string `json:"local_db_redacted"`
-	caCert          string
+	// Streams and video transcodes the server is meant to carry at once, for
+	// display only. 0 = no limit set.
+	MaxStreams         int `json:"max_streams"`
+	MaxVideoTranscodes int `json:"max_video_transcodes"`
+	caCert             string
 }
 
 // Input is a create/update request. Empty APIKey on update keeps the old key.
@@ -62,7 +66,13 @@ type Input struct {
 	// nil = unchanged on update; empty = off. A postgres:// URL (Silo) is
 	// stored encrypted and never returned.
 	LocalDBPath *string `json:"local_db_path"`
+	// nil = unchanged on update; 0 = no limit.
+	MaxStreams         *int `json:"max_streams"`
+	MaxVideoTranscodes *int `json:"max_video_transcodes"`
 }
+
+// maxLimit bounds the stream limits an administrator can enter.
+const maxLimit = 10000
 
 // ValidateLocalDBValue accepts what ValidateLocalDBPath accepts, or a
 // PostgreSQL URL with a host and database name.
@@ -143,14 +153,14 @@ func (st *Store) removeProviderObserver(id int64) {
 // ErrNotFound is returned for unknown server ids.
 var ErrNotFound = errors.New("server not found")
 
-const cols = `id,name,provider,url,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,status_message,last_seen_at,status_changed_at,created_at,local_db_path,local_db_redacted`
+const cols = `id,name,provider,url,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,status_message,last_seen_at,status_changed_at,created_at,local_db_path,local_db_redacted,max_streams,max_video_transcodes`
 
 func scan(row interface{ Scan(...any) error }) (*Server, error) {
 	var s Server
 	var caps string
 	var last, changed sql.NullInt64
 	if err := row.Scan(&s.ID, &s.Name, &s.Provider, &s.URL, &s.TLSSkipVerify, &s.caCert, &s.Enabled, &s.RemoteID, &s.RemoteName,
-		&s.Version, &caps, &s.Status, &s.StatusMessage, &last, &changed, &s.CreatedAt, &s.LocalDBPath, &s.LocalDBRedacted); err != nil {
+		&s.Version, &caps, &s.Status, &s.StatusMessage, &last, &changed, &s.CreatedAt, &s.LocalDBPath, &s.LocalDBRedacted, &s.MaxStreams, &s.MaxVideoTranscodes); err != nil {
 		return nil, err
 	}
 	s.HasCACert = s.caCert != ""
@@ -234,6 +244,11 @@ func (in *Input) Validate(requireKey bool) error {
 		}
 		in.LocalDBPath = &p
 	}
+	for _, n := range []*int{in.MaxStreams, in.MaxVideoTranscodes} {
+		if n != nil && (*n < 0 || *n > maxLimit) {
+			return fmt.Errorf("stream limits must be between 0 and %d", maxLimit)
+		}
+	}
 	return nil
 }
 
@@ -273,8 +288,8 @@ func (st *Store) Create(ctx context.Context, in Input, info *providers.ServerInf
 	if info != nil {
 		rid, rname, ver, status, seen = info.ID, info.Name, info.Version, "online", now
 	}
-	res, err := st.db.W.ExecContext(ctx, `INSERT INTO servers(name,provider,url,credential_enc,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,last_seen_at,status_changed_at,created_at,updated_at,local_db_path,local_db_enc,local_db_redacted)
-		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, in.Name, in.Provider, in.URL, cred, in.TLSSkipVerify, ca, enabled, rid, rname, ver, string(capsJSON), status, seen, now, now, now, localDB, localEnc, localRed)
+	res, err := st.db.W.ExecContext(ctx, `INSERT INTO servers(name,provider,url,credential_enc,tls_skip_verify,ca_cert_pem,enabled,remote_id,remote_name,version,capabilities,status,last_seen_at,status_changed_at,created_at,updated_at,local_db_path,local_db_enc,local_db_redacted,max_streams,max_video_transcodes)
+		VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,0),COALESCE(?,0))`, in.Name, in.Provider, in.URL, cred, in.TLSSkipVerify, ca, enabled, rid, rname, ver, string(capsJSON), status, seen, now, now, now, localDB, localEnc, localRed, in.MaxStreams, in.MaxVideoTranscodes)
 	if err != nil {
 		return 0, err
 	}
@@ -298,8 +313,9 @@ func (st *Store) Update(ctx context.Context, id int64, in Input) error {
 			return errors.New("the platform of an existing server cannot be changed; add it as a new server")
 		}
 		now := database.NowMS()
-		if _, err := tx.ExecContext(ctx, `UPDATE servers SET name=?, url=?, tls_skip_verify=?, updated_at=? WHERE id=?`,
-			in.Name, in.URL, in.TLSSkipVerify, now, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE servers SET name=?, url=?, tls_skip_verify=?, updated_at=?,
+			max_streams=COALESCE(?,max_streams), max_video_transcodes=COALESCE(?,max_video_transcodes) WHERE id=?`,
+			in.Name, in.URL, in.TLSSkipVerify, now, in.MaxStreams, in.MaxVideoTranscodes, id); err != nil {
 			return err
 		}
 		if in.APIKey != "" || in.AdminAPIKey != nil {

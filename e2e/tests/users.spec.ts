@@ -192,7 +192,8 @@ async function manualLinking({ page, adminApi, anonContext }: { page: Page; admi
 
 test('accounts with the same name on two servers become one person automatically', async ({ page, adminApi }) => {
 	const a = await adminApi.addFakeServer(unique('auto-a'), 'Home auto');
-	const b = await adminApi.addFakeServer(unique('auto-b'), 'Cabin auto');
+	// Two servers may share a display name.
+	const b = await adminApi.addFakeServer(unique('auto-b'), 'Home auto');
 	const onA = await userOn(adminApi, a.id, 'bob');
 	await userOn(adminApi, b.id, 'bob');
 	await expect
@@ -204,6 +205,9 @@ test('accounts with the same name on two servers become one person automatically
 	await page.goto(`/users/${onA.id}`);
 	await settled(page, 'bob');
 	await expect(page.getByText(/Linked person/).first()).toBeVisible();
+	await page.goto('/users');
+	await settled(page, 'Users');
+	await expect(page.getByRole('link', { name: 'bob' }).first()).toBeVisible();
 });
 
 test('users are found by name for a rule and for deleting history', async ({ page, adminApi }) => {

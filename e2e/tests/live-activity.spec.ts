@@ -2,6 +2,8 @@
 // pushed over Server-Sent Events, and History gets the play once it stops.
 // The "media server" is the fake Jellyfin TEST FIXTURE; Waywatch polls it.
 
+import AxeBuilder from '@axe-core/playwright';
+import { fakeServerUrl } from '../support/api.ts';
 import { unique } from '../support/env.ts';
 import { commands, nearlyFinished, setSessions } from '../support/fake.ts';
 import { expect, settled, test } from '../support/fixtures.ts';
@@ -115,6 +117,62 @@ test('the overview rows show the backdrop, or the poster colours without one', a
 	await expect(row).toContainText('carol');
 	await expect(backdrop).toHaveCount(0);
 	await expect(row.locator('img')).toHaveCount(2);
+
+	await setSessions(key, []);
+});
+
+test('the list view shows every stream as a row and is remembered', async ({ page, adminApi }) => {
+	const key = unique('list');
+	await adminApi.addFakeServer(key, `List server ${key}`);
+	await setSessions(key, [MOVIE, EPISODE]);
+	await page.goto('/activity');
+	await settled(page, 'Live Activity');
+	await page.getByRole('button', { name: 'List', exact: true }).click();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+	const row = page.getByRole('listitem', { name: 'E2E Live Show' }).filter({ hasText: `List server ${key}` });
+	await expect(row).toContainText('carol');
+	await expect(row).toContainText('Pixel');
+	await expect(row).toContainText(`List server ${key}`);
+	await expect(row).toContainText('Transcode');
+	await expect(row.getByRole('button', { name: 'Stop' })).toHaveCount(0);
+
+	await row.getByRole('button', { name: 'E2E Live Show' }).click();
+	await expect(row.getByRole('heading', { name: 'Transcoder' })).toBeVisible();
+	await row.getByText('All details').click();
+	await expect(row.getByText('Session ID')).toBeVisible();
+	const { violations } = await new AxeBuilder({ page }).include('main').analyze();
+	expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+
+	await row.getByRole('button', { name: 'Stop' }).click();
+	await expect(page.getByRole('dialog', { name: 'Stop this stream?' })).toContainText('carol — E2E Live Show');
+	await setSessions(key, []);
+});
+
+test('stream slots compare the running streams with the limits of a server', async ({ page, adminApi }) => {
+	const key = unique('slots');
+	const name = `Slots ${key}`;
+	const server = await adminApi.addFakeServer(key, name);
+	await adminApi.json('PATCH', `/api/v1/servers/${server.id}`, { name, url: fakeServerUrl(key), max_streams: 3, max_video_transcodes: 1 });
+	await setSessions(key, [MOVIE, EPISODE]);
+	await page.route('**/api/v1/dashboard', (r) =>
+		r.fulfill({ json: { layout: { version: 1, widgets: [{ key: 'slots', type: 'stream-slots', size: 'l' }] }, source: 'user', updated_at: null, has_default: false } })
+	);
+	await page.goto('/');
+	await settled(page, 'Overview');
+
+	const widget = page.locator('[data-key="slots"]');
+	const mine = widget.getByRole('button', { name: new RegExp(name) });
+	await expect(mine).toContainText('2 / 3');
+	await expect(mine).toContainText(/Video transcodes\s*[01] \/ 1/);
+	await expect(widget.getByText(`1 stream slot left on ${name}`)).toBeVisible();
+	await mine.click();
+	await expect(mine).toHaveAttribute('aria-pressed', 'true');
+	await expect(widget.getByRole('heading', { name: `Playing on ${name}` })).toBeVisible();
+	await expect(widget.getByRole('link', { name: 'E2E Live Movie' })).toBeVisible();
+	const { violations } = await new AxeBuilder({ page }).include('[data-key="slots"]').analyze();
+	expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} ${v.nodes[0]?.html}`)).toEqual([]);
 
 	await setSessions(key, []);
 });

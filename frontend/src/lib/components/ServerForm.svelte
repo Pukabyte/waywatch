@@ -63,6 +63,10 @@
 		}
 	}
 
+	// Empty = no limit.
+	// svelte-ignore state_referenced_locally
+	let max = $state<{ streams?: number | null; transcodes?: number | null }>({ streams: server?.max_streams || null, transcodes: server?.max_video_transcodes || null });
+
 	let test = $state<TestResult | null>(null);
 	let testing = $state(false);
 	let saving = $state(false);
@@ -125,6 +129,7 @@
 		if (!editing && !apiKey.trim()) fe.apiKey = 'Enter an API key.';
 		if (effectiveProvider === 'silo' && editing && adminKeyMode === 'replace' && !adminApiKey.trim()) fe.adminApiKey = 'Enter an administrator API key.';
 		if (forSave && editing && !name.trim()) fe.name = 'Enter a name.';
+		if (forSave && [max.streams ?? 0, max.transcodes ?? 0].some((n) => !(Number.isInteger(n) && n >= 0 && n <= 10_000))) fe.limits = 'Enter whole numbers from 0 to 10,000, or leave the fields empty.';
 		fieldErrors = fe;
 		return Object.keys(fe).length === 0;
 	}
@@ -180,7 +185,9 @@
 				provider: prov,
 				url: url.trim(),
 				api_key: apiKey.trim(),
-				tls_skip_verify: advanced && tlsSkip
+				tls_skip_verify: advanced && tlsSkip,
+				max_streams: max.streams ?? 0,
+				max_video_transcodes: max.transcodes ?? 0
 			};
 			const administrator = adminKeyForRequest();
 			if (administrator !== undefined) body.admin_api_key = administrator;
@@ -332,6 +339,26 @@
 			/>
 			{#if fieldErrors.name}<p class="help text-bad!">{fieldErrors.name}</p>{/if}
 		</div>
+
+		{#each [{ key: 'streams', label: 'Maximum streams' }, { key: 'transcodes', label: 'Maximum video transcodes' }] as const as f (f.key)}
+			<div>
+				<label class="label" for="max-{f.key}-{uid}">{f.label} <span class="font-normal text-subtle">(optional)</span></label>
+				<input
+					id="max-{f.key}-{uid}"
+					class="input"
+					type="number"
+					min="0"
+					max="10000"
+					placeholder="No limit"
+					bind:value={max[f.key]}
+					aria-invalid={fieldErrors.limits ? 'true' : undefined}
+					aria-describedby="max-{uid}-help"
+				/>
+			</div>
+		{/each}
+		<p id="max-{uid}-help" class="help -mt-3! sm:col-span-2 {fieldErrors.limits ? 'text-bad!' : ''}">
+			{fieldErrors.limits ?? 'What this server can carry at once, for the Stream slots widget on the Overview. Waywatch does not stop or block streams because of it.'}
+		</p>
 	</div>
 
 	<div class="rounded-md border border-line">

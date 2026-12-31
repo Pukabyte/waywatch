@@ -16,6 +16,7 @@ import PlaybackMethods from './widgets/PlaybackMethods.svelte';
 import PlaysTrend from './widgets/PlaysTrend.svelte';
 import RecentPlays from './widgets/RecentPlays.svelte';
 import ServerStatus from './widgets/ServerStatus.svelte';
+import StreamSlots from './widgets/StreamSlots.svelte';
 import TopMedia from './widgets/TopMedia.svelte';
 import TopUsers from './widgets/TopUsers.svelte';
 import UniqueViewers from './widgets/UniqueViewers.svelte';
@@ -27,6 +28,7 @@ export const WIDGET_COMPONENTS: Record<WidgetType, Component<WidgetProps>> = {
 	'playback-methods': PlaybackMethods,
 	bandwidth: Bandwidth,
 	'now-playing': NowPlaying,
+	'stream-slots': StreamSlots,
 	'live-events': LiveEvents,
 	'server-status': ServerStatus,
 	'recent-plays': RecentPlays,

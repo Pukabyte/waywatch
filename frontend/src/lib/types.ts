@@ -129,6 +129,8 @@ export interface Server {
 	local_db_path?: string;
 	local_db_secret?: boolean; // a PostgreSQL connection is saved (encrypted)
 	local_db_redacted?: string; // that URL without its password
+	max_streams?: number; // entered by an administrator; 0 = no limit
+	max_video_transcodes?: number;
 }
 
 export interface LocalDbTestResult {

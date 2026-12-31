@@ -10,6 +10,9 @@ export interface ServerOption {
 	name: string;
 	provider: ProviderKind;
 	status: string;
+	/** Limits set for this server; 0 = none. */
+	maxStreams: number;
+	maxVideoTranscodes: number;
 }
 
 class Directory {
@@ -38,14 +41,18 @@ class Directory {
 				id: s.id,
 				name: s.name,
 				provider: s.provider,
-				status: live.snapshots[s.id]?.status ?? s.status
+				status: live.snapshots[s.id]?.status ?? s.status,
+				maxStreams: s.max_streams ?? 0,
+				maxVideoTranscodes: s.max_video_transcodes ?? 0
 			}));
 		}
 		return live.servers.map((s) => ({
 			id: s.server_id,
 			name: s.server_name,
 			provider: s.provider,
-			status: s.status
+			status: s.status,
+			maxStreams: 0,
+			maxVideoTranscodes: 0
 		}));
 	}
 

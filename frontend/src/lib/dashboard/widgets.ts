@@ -65,6 +65,14 @@ export const WIDGETS: Record<WidgetType, WidgetMeta> = {
 		size: 'm',
 		defaults: { limit: 6 }
 	},
+	'stream-slots': {
+		title: 'Stream slots',
+		description: 'How many streams and video transcodes each server runs, against the limits set for it, and what is playing there.',
+		group: 'live',
+		perms: ['activity.view', 'servers.view'],
+		size: 'l',
+		defaults: { limit: 5 }
+	},
 	'live-events': {
 		title: 'Playback events',
 		description: 'Plays starting, pausing and stopping, as they happen while this page is open.',

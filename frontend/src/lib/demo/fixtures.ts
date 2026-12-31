@@ -177,7 +177,9 @@ export function buildServers(now: number): Server[] {
 		status_message: '',
 		last_seen_at: now - 4_000,
 		status_changed_at: now - 11 * DAY,
-		created_at: now - 120 * DAY
+		created_at: now - 120 * DAY,
+		max_streams: [3, 6, 6][i],
+		max_video_transcodes: [3, 3, 0][i]
 	}));
 }
 

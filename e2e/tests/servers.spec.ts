@@ -56,12 +56,17 @@ test('add, inspect, edit and delete a server', async ({ page, adminApi }) => {
 	const edit = page.getByRole('dialog', { name: `Edit ${name}` });
 	await expect(edit.getByText('The platform of an existing server cannot be changed.')).toBeVisible();
 	await edit.getByLabel(/Display name/).fill(renamed);
+	await edit.getByLabel(/Maximum streams/).fill('-1');
+	await edit.getByRole('button', { name: 'Save changes' }).click();
+	await expect(edit.getByText(/Enter whole numbers from 0/)).toBeVisible();
+	await edit.getByLabel(/Maximum streams/).fill('4');
 	await edit.getByRole('button', { name: 'Save changes' }).click();
 	await expect(edit).toBeHidden();
 	const renamedCard = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: renamed, exact: true }) });
 	await expect(renamedCard).toBeVisible();
 	const stored = (await adminApi.get<{ servers: Server[] }>('/api/v1/servers')).servers.find((s) => s.name === renamed);
 	expect(stored?.url).toBe(fakeServerUrl(key));
+	expect(stored).toMatchObject({ max_streams: 4, max_video_transcodes: 0 });
 
 	// Delete: the button stays disabled until the exact name is typed.
 	await renamedCard.getByRole('button', { name: 'Delete' }).click();

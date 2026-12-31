@@ -17648,6 +17648,18 @@
             "null"
           ]
         },
+        "max_streams": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_video_transcodes": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "name": {
           "type": "string"
         },
@@ -17703,6 +17715,12 @@
         },
         "local_db_secret": {
           "type": "boolean"
+        },
+        "max_streams": {
+          "type": "integer"
+        },
+        "max_video_transcodes": {
+          "type": "integer"
         },
         "name": {
           "type": "string"

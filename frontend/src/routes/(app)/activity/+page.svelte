@@ -3,11 +3,14 @@
 	import { live, sessionBitrate } from '#lib/live.svelte.ts';
 	import { directory, scope } from '#lib/directory.svelte.ts';
 	import { can } from '#lib/session.svelte.ts';
+	import { applyPrefs, prefs } from '#lib/prefs.svelte.ts';
 	import { hasCap } from '#lib/capabilities.ts';
 	import { formatBitrate, formatNumber, providerLabel, toMs } from '#lib/format.ts';
 	import type { LiveSession } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
 	import SessionCard from '#lib/components/live/SessionCard.svelte';
+	import SessionRow from '#lib/components/live/SessionRow.svelte';
+	import Icon from '#lib/components/Icon.svelte';
 	import SessionActions, { type ActionKind } from '#lib/components/live/SessionActions.svelte';
 	import EventFeed from '#lib/components/live/EventFeed.svelte';
 	import StatusDot from '#lib/components/StatusDot.svelte';
@@ -43,6 +46,16 @@
 	function caps(sid: number) {
 		return directory.list?.find((s) => s.id === sid)?.capabilities ?? null;
 	}
+	/** What a card and a row both need. */
+	const streamProps = (s: LiveSession) => ({
+		session: s,
+		focused: focusKey === `${s.server_id}:${s.id}`,
+		observedAt: observed(s.server_id),
+		canMessage: can('streams.message') && hasCap(caps(s.server_id), 'send_message'),
+		canStop: can('streams.terminate') && hasCap(caps(s.server_id), 'stop_playback'),
+		onmessage: (x: LiveSession) => (target = { kind: 'message', session: x }),
+		onstop: (x: LiveSession) => (target = { kind: 'stop', session: x })
+	});
 	const forbidden = new ApiError(403, 'forbidden', 'You do not have permission to view live activity.', 'activity.view');
 </script>
 
@@ -69,6 +82,21 @@
 				<option value="direct_stream">Direct stream</option>
 				<option value="transcode">Transcode</option>
 			</select>
+			<div role="group" aria-label="Show streams as" class="flex gap-0.5 rounded-md border border-line p-0.5">
+				{#each [{ id: 'cards', label: 'Cards', icon: 'layout' }, { id: 'list', label: 'List', icon: 'menu' }] as const as v (v.id)}
+					<button
+						type="button"
+						class="btn btn-ghost btn-sm {prefs.liveView === v.id ? 'bg-accent-soft text-fg' : ''}"
+						aria-pressed={prefs.liveView === v.id}
+						onclick={() => {
+							prefs.liveView = v.id;
+							applyPrefs();
+						}}
+					>
+						<Icon name={v.icon} size={14} />{v.label}
+					</button>
+				{/each}
+			</div>
 		</div>
 	{/snippet}
 </PageHeader>
@@ -124,19 +152,22 @@
 						{/if}
 					</Empty>
 				</div>
+			{:else if prefs.liveView === 'list'}
+				<div class="card @container overflow-hidden">
+					<div class="hidden border-b border-line bg-sunken/40 py-2.5 pr-14 pl-pad text-xs font-medium text-muted @4xl:grid @4xl:grid-cols-[minmax(0,2.2fr)_minmax(0,1.2fr)_minmax(0,1.1fr)_minmax(0,1.3fr)_minmax(0,1.2fr)] @4xl:gap-x-5" aria-hidden="true">
+						<span>Now playing</span><span>Viewer</span><span>Server</span><span>Progress</span><span>Stream</span>
+					</div>
+					<ul class="divide-y divide-line/60">
+						{#each sessions as s (`${s.server_id}:${s.id}`)}
+							<SessionRow {...streamProps(s)} />
+						{/each}
+					</ul>
+				</div>
 			{:else}
 				<!-- Cards in a row share a height, unless one is showing its details. -->
 				<div class="grid gap-gutter has-[button[aria-expanded=true]]:items-start md:grid-cols-[repeat(auto-fill,minmax(21rem,1fr))]">
 					{#each sessions as s (`${s.server_id}:${s.id}`)}
-						<SessionCard
-							session={s}
-							focused={focusKey === `${s.server_id}:${s.id}`}
-							observedAt={observed(s.server_id)}
-							canMessage={can('streams.message') && hasCap(caps(s.server_id), 'send_message')}
-							canStop={can('streams.terminate') && hasCap(caps(s.server_id), 'stop_playback')}
-							onmessage={(x) => (target = { kind: 'message', session: x })}
-							onstop={(x) => (target = { kind: 'stop', session: x })}
-						/>
+						<SessionCard {...streamProps(s)} />
 					{/each}
 				</div>
 			{/if}

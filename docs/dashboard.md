@@ -53,6 +53,7 @@ buttons are an alternative to dragging.
 | Playback methods    | `activity.view`         | S, M, L        | server                           |
 | Bandwidth           | `activity.view`         | S, M           | server                           |
 | Playing now         | `activity.view`         | M, L, Full     | server, rows                     |
+| Stream slots        | `activity.view`, `servers.view` | M, L, Full | server, rows                  |
 | Playback events     | `activity.view`         | S, M, L        | server, rows                     |
 | Server status       | `servers.view`          | S, M, L        |                                  |
 | Recently watched    | `history.view`          | S, M, L, Full  | server, rows                     |
@@ -135,6 +136,23 @@ Layouts are stored in the `dashboard_layouts` table (one row per account,
 deleted with the account); the default is the `dashboard.default_layout`
 setting. A stored layout that no longer validates after an upgrade is ignored
 and the default is shown instead.
+
+## Stream slots
+
+Shows how many streams and video transcodes each server runs and, for the
+chosen server, what is playing. Enter the limits under **Servers → Edit →
+Maximum streams / Maximum video transcodes**; a server without a limit shows
+only its count. The widget is not part of the built-in layout: add it with
+**Customize → Add widget**.
+
+- Paused streams count, because they still hold a session.
+- A stream counts as a video transcode when the server says the video is
+  re-encoded. Without that information Waywatch compares the codec and the
+  height of the source with what is delivered. Audio-only transcodes do not
+  count.
+- A server is near its limit with one slot left or from 90% of a large limit.
+- The limits are only shown. To be told when a server is too busy, use a
+  [rule](rules.md).
 
 ## Adding a widget (development)
 

@@ -31,7 +31,7 @@ account, and it never needs the Docker socket.
 Images are published for tagged releases; see the
 [releases page](https://github.com/TaakoOfficial/waywatch/releases) for the
 changes in each. Beta versions are not tagged `latest`, so the examples below
-pin the version (`0.1.0-beta.39`); replace it with the version you want.
+pin the version (`0.1.0-beta.40`); replace it with the version you want.
 
 ## Docker Compose
 
@@ -40,7 +40,7 @@ The repository's `compose.yml`:
 ```yaml
 services:
   waywatch:
-    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.39
+    image: ghcr.io/taakoofficial/waywatch:0.1.0-beta.40
     build: .
     container_name: waywatch
     restart: unless-stopped
@@ -140,7 +140,7 @@ Their sizes are measured by CI, not estimated here:
 
 To check a pulled image yourself: `docker image ls ghcr.io/taakoofficial/waywatch`
 shows the uncompressed size, and
-`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.39`
+`docker buildx imagetools inspect --raw ghcr.io/taakoofficial/waywatch:0.1.0-beta.40`
 lists the compressed layer sizes per platform.
 
 ### Time zone
@@ -155,7 +155,7 @@ docker run -d --name waywatch --restart unless-stopped \
   -p 8181:8181 -v "$PWD/data:/data" \
   --read-only --security-opt no-new-privileges:true --cap-drop ALL \
   --memory 256m \
-  ghcr.io/taakoofficial/waywatch:0.1.0-beta.39
+  ghcr.io/taakoofficial/waywatch:0.1.0-beta.40
 ```
 
 To skip preparing a folder, use a named volume instead: `-v waywatch-data:/data`.
@@ -221,6 +221,7 @@ Afterwards, consider:
 | Server address | The address you open the server's web interface with, starting with `http://` or `https://`, e.g. `http://192.168.1.20:8096`. No user name, password, query string or fragment. |
 | API key | Stored encrypted and never shown again. For Plex the field is labelled *Plex token (X-Plex-Token)*. |
 | Display name | Optional; defaults to the server's own name. |
+| Maximum streams, maximum video transcodes | Optional: what the server can carry at once, shown by the *Stream slots* widget ([dashboard.md](dashboard.md#stream-slots)). Waywatch does not stop or block streams because of them. |
 | Trusted CA certificate (PEM) | Under *Advanced TLS options*, for a certificate from your own certificate authority. |
 | Skip TLS certificate verification | Under *Advanced TLS options*. Not recommended; prefer the CA certificate. |
 

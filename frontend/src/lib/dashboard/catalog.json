@@ -206,6 +206,23 @@
 			],
 			"settings": {}
 		},
+		"stream-slots": {
+			"sizes": [
+				"m",
+				"l",
+				"xl"
+			],
+			"settings": {
+				"limit": {
+					"type": "int",
+					"min": 3,
+					"max": 20
+				},
+				"server": {
+					"type": "server"
+				}
+			}
+		},
 		"top-media": {
 			"sizes": [
 				"s",

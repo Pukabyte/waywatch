@@ -75,6 +75,7 @@ var Catalog = CatalogDoc{
 		"playback-methods": {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{"server": server}},
 		"bandwidth":        {Sizes: []string{SizeSmall, SizeMedium}, Settings: map[string]Setting{"server": server}},
 		"now-playing":      {Sizes: []string{SizeMedium, SizeLarge, SizeFull}, Settings: map[string]Setting{"server": server, "limit": topN}},
+		"stream-slots":     {Sizes: []string{SizeMedium, SizeLarge, SizeFull}, Settings: map[string]Setting{"server": server, "limit": topN}},
 		"live-events":      {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{"server": server, "limit": topN}},
 		"server-status":    {Sizes: []string{SizeSmall, SizeMedium, SizeLarge}, Settings: map[string]Setting{}},
 
