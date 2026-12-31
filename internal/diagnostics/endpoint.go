@@ -896,6 +896,17 @@ func (b *bucket) take(ctx context.Context, n int) error {
 	}
 }
 
+// refund returns the unused part of a read reservation. HTTP bodies can
+// return fewer bytes than requested, including data alongside EOF or an error.
+func (b *bucket) refund(n int) {
+	if n <= 0 {
+		return
+	}
+	b.mu.Lock()
+	b.tokens = min(b.tokens+float64(n), b.burst)
+	b.mu.Unlock()
+}
+
 const chunk = 32 << 10
 
 // download reads up to limit bytes from one ranged request.
@@ -930,6 +941,7 @@ func (r *Runner) download(ctx context.Context, c *http.Client, u string, from, l
 			return n, "time_limit", nil
 		}
 		k, err := resp.Body.Read(buf[:want])
+		b.refund(want - k)
 		n += int64(k)
 		if err == io.EOF {
 			if n >= limit {
