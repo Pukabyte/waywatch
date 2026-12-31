@@ -5,6 +5,12 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.42] - 2026-12-31
+
+### Fixed
+
+- The **endpoint speed test** no longer reports a speed that is too low. It counted every read as a full 32 KiB against its own speed limit, even when less data arrived, so with a limit of 2 Mbit/s it could measure about 1.5 Mbit/s. Thanks to Pukabyte (#48).
+
 ## [0.1.0-beta.41] - 2026-12-31
 
 ### Added
