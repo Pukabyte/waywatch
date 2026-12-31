@@ -5,6 +5,8 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.44] - 2026-12-31
+
 ### Added
 
 - **When people watch** on the Analytics page: a heatmap of plays by weekday and hour. It replaces the two separate charts for time of day and day of week. The numbers for every hour are in its table view.
