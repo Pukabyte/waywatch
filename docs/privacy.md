@@ -10,7 +10,7 @@ and links here for the rest.
 ## No external telemetry
 
 Waywatch sends nothing to anyone except the media servers and notification
-channels you configure. There is no usage reporting, crash reporting or update
+channels you configure, and the services described in the sections below. There is no usage reporting, crash reporting or update
 check. By default it does no **geolocation** at all. Geolocation is opt-in and
 fully offline: an administrator can point Waywatch at a database file on the
 same machine (see [Geolocation](#geolocation-optional)), and addresses are
@@ -18,8 +18,7 @@ then looked up in that file only. It never uses an outside service.
 
 ### Browser push notifications
 
-Browser push is the one case where Waywatch sends data to a service you did
-not name yourself. It happens only after an administrator creates a
+Browser push sends data to a service you did not name yourself. It happens only after an administrator creates a
 **Browser push** channel and a person turns on browser notifications on a
 device (Notifications → Inbox). The browser then chooses its vendor's push
 service, and Waywatch sends each notification there:
@@ -57,6 +56,17 @@ the addresses in the pack as they are first shown. Those hosts see the address o
 the Waywatch server and which badge images it asks for, and nothing about viewers
 or titles. Browsers get the images from Waywatch. Only public `https` addresses
 are contacted. Off by default.
+
+### Artwork of Silo servers
+
+A Silo server can answer with links to artwork on other hosts. Waywatch then
+downloads the picture itself, from these hosts only: `image.tmdb.org` (TMDB),
+`img.mediux.io` (MediUX) and `artworks.thetvdb.com` (TheTVDB). The host sees the
+address of the Waywatch server and which picture it asks for, and so which title
+somebody is looking at. It gets no viewer names, addresses, cookies or API keys.
+Browsers get the pictures from Waywatch. Only public addresses over verified
+HTTPS are contacted. Artwork that Silo serves itself, and that of Emby, Jellyfin
+and Plex, still comes from your own server.
 
 ## What is stored, and where
 

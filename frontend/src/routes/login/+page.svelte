@@ -118,7 +118,7 @@
 <main class="grid min-h-dvh place-items-center px-4 py-10">
 	<div class="w-full max-w-md">
 		<div class="mb-8 flex flex-col items-center text-center">
-			<Logo size={40} />
+			<Logo width={220} wordmark />
 			<h1 class="mt-5 text-2xl font-semibold tracking-tight">{step === 'mfa' ? 'Two-factor verification' : 'Sign in to Waywatch'}</h1>
 			<p class="mt-1 text-sm text-muted">Every stream. Every server. One view.</p>
 		</div>

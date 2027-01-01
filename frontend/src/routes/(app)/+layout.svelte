@@ -216,7 +216,7 @@
 	>
 		<div class="flex h-16 items-center border-b border-line px-3 {prefs.sidebarCollapsed ? 'justify-center' : 'px-4'}">
 			<a href={resolve('')} class="rounded-md" aria-label="Waywatch overview">
-				<Logo size={28} wordmark={!prefs.sidebarCollapsed} />
+				<Logo width={prefs.sidebarCollapsed ? 40 : 160} wordmark={!prefs.sidebarCollapsed} />
 			</a>
 		</div>
 		<nav
@@ -252,7 +252,7 @@
 	>
 		<div class="flex h-full flex-col">
 			<div class="flex h-16 items-center justify-between border-b border-line px-4">
-				<Logo size={28} wordmark />
+				<Logo width={160} wordmark />
 				<button type="button" class="btn btn-ghost btn-icon" onclick={() => (mobileOpen = false)}>
 					<Icon name="close" /><span class="sr-only">Close menu</span>
 				</button>
@@ -274,7 +274,7 @@
 			>
 				<Icon name="menu" size={18} /><span class="sr-only">Open menu</span>
 			</button>
-			<a href={resolve('')} class="lg:hidden" aria-label="Waywatch overview"><Logo size={24} /></a>
+			<a href={resolve('')} class="lg:hidden" aria-label="Waywatch overview"><Logo width={40} /></a>
 
 			<QuickSearch pages={nav.map((n) => ({ key: `page-${n.path}`, label: n.label, icon: n.icon, href: resolve(n.path) }))} />
 

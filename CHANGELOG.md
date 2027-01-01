@@ -5,6 +5,16 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.45] - 2027-01-01
+
+### Changed
+
+- **New logo**: a ribbon in the shape of a W, in the app, on the sign-in page, in reports and as the app icon. An installed app can keep showing the old icon until it is installed again.
+
+### Fixed
+
+- **Artwork of Silo servers** now also shows when Silo links to pictures on TMDB, MediUX or TheTVDB instead of serving them itself. Waywatch downloads those from the three services directly, so they see the address of your Waywatch server and which pictures it asks for, but nothing about viewers (`docs/privacy.md`). Thanks to Pukabyte (#55).
+
 ## [0.1.0-beta.44] - 2026-12-31
 
 ### Added

@@ -96,7 +96,7 @@
 
 <main class="mx-auto flex min-h-dvh w-full max-w-2xl flex-col px-4 py-8 sm:py-12">
 	<div class="mb-8 flex items-center justify-between gap-4">
-		<Logo size={32} wordmark />
+		<Logo width={180} wordmark />
 		<span class="text-xs text-subtle">First-run setup</span>
 	</div>
 

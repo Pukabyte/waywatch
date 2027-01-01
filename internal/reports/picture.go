@@ -339,10 +339,8 @@ func (d *Data) drawPicture(c *canvas, v *view, posters map[string]image.Image) (
 	x, y := float64(picPad), float64(picPad)
 	if d.Branding.ShowLogo {
 		if im := picLogo(); im != nil {
-			c.image(picWidth-picPad-116, y-2, 28, 28, im)
+			c.image(picWidth-picPad-140, y, 140, 25, im)
 		}
-		w := c.text(picWidth-picPad-81, y+17, semibold, 17, picInk, "Way")
-		c.text(picWidth-picPad-81+w, y+17, semibold, 17, picAccent, "watch")
 	}
 	c.text(x, y+20, bold, 26, picInk, c.fit(bold, 26, v.Title, picInner-150))
 	y += 46

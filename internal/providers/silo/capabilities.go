@@ -198,7 +198,7 @@ func (p *Provider) DetectCapabilities(ctx context.Context) (providers.Capabiliti
 			return nil, err
 		}
 		if img.Delivery == "direct" {
-			artNote = "Posters only. This Silo delivers backdrops and title logos straight from its object storage, which Waywatch does not contact."
+			artNote = "Posters. This Silo delivers backdrops and title logos from other hosts: Waywatch loads them from TMDB, MediUX and TheTVDB, but not from other object storage."
 		}
 	}
 	caps[providers.CapImages] = providers.CapabilityStatus{Support: providers.SupportNative, Note: artNote}

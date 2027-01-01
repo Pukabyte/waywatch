@@ -148,7 +148,9 @@ recognised by `GET /identity`).
   checked at dial time (no DNS-rebinding bypass), link-local/metadata addresses
   are always refused, redirects must stay on the same host and never downgrade
   from HTTPS. TLS verification is on unless an administrator disables it for a
-  specific server.
+  specific server. Artwork links of Silo servers use a separate client without
+  credentials that reaches public addresses of three named hosts only; its
+  redirects are refused when they leave the host.
 - **Secrets:** API keys and notification channel secrets (webhook URLs, bot
   tokens, SMTP passwords) are AES-256-GCM encrypted at rest, never returned by
   the API and never logged. Artwork is proxied so browsers never see credentials.

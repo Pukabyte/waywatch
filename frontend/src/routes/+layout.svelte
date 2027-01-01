@@ -69,7 +69,7 @@
 {:else}
 	<div class="grid min-h-dvh place-items-center p-6">
 		<div class="flex flex-col items-center gap-4 text-center">
-			<Logo size={40} />
+			<Logo width={220} wordmark />
 			{#if bootError}
 				<div role="alert" class="max-w-sm">
 					<p class="font-medium text-fg">{bootError.message}</p>

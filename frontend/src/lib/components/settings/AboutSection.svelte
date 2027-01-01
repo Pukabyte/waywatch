@@ -16,12 +16,9 @@
 
 <Section title="About">
 	<div class="space-y-4">
-		<div class="flex items-center gap-3">
-			<Logo size={40} />
-			<div>
-				<p class="text-base font-semibold text-fg">Waywatch</p>
-				<p class="text-sm text-muted">Every stream. Every server. One view.</p>
-			</div>
+		<div class="space-y-2">
+			<Logo width={200} wordmark />
+			<p class="text-sm text-muted">Every stream. Every server. One view.</p>
 		</div>
 
 		{#if health.error}
