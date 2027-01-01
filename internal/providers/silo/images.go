@@ -86,7 +86,7 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, _ int) (io.Re
 		if e.path == "" {
 			return nil, "", noArtwork()
 		}
-		resp, err := p.pub.Raw(ctx, e.path, e.query)
+		resp, err := p.artworkResponse(ctx, e)
 		if err != nil {
 			if cached { // the signature may have expired early: ask again once
 				p.posters.mu.Lock()
@@ -99,7 +99,7 @@ func (p *Provider) Image(ctx context.Context, itemID, kind string, _ int) (io.Re
 		ct := resp.Header.Get("Content-Type")
 		if !strings.HasPrefix(ct, "image/") {
 			resp.Body.Close()
-			return nil, "", &providers.Error{Kind: providers.ErrProtocol, Op: "GET " + e.path, Err: errors.New("response is not an image")}
+			return nil, "", &providers.Error{Kind: providers.ErrProtocol, Op: "image", Err: errors.New("response is not an image")}
 		}
 		return struct {
 			io.Reader
@@ -128,10 +128,16 @@ func (p *Provider) lookupPoster(ctx context.Context, id string) (posterEntry, er
 	return posterEntry{}, &providers.Error{Kind: providers.ErrNotFound, Op: "image", Hint: "This item has no artwork."}
 }
 
-// signedPath accepts server-relative URLs only: never follow one to another host.
+// signedPath accepts signed Silo paths or approved public artwork HTTPS URLs.
 func (p *Provider) signedPath(raw string) (posterEntry, bool) {
 	u, err := url.Parse(raw)
-	if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(u.Path, "/api/") {
+	if err != nil || u.Fragment != "" || u.User != nil {
+		return posterEntry{}, false
+	}
+	if allowedArtworkURL(u) {
+		return posterEntry{path: u.String(), expires: p.now().Add(posterCacheTTL)}, true
+	}
+	if u.Host != "" || u.Scheme != "" || !strings.HasPrefix(u.Path, "/api/") {
 		return posterEntry{}, false
 	}
 	return posterEntry{path: u.Path, query: u.Query(), expires: p.now().Add(posterCacheTTL)}, true
@@ -166,8 +172,7 @@ func (p *Provider) lookupDetailArt(ctx context.Context, id string) error {
 		backdrop = it.BackdropURL
 	}
 	for kind, raw := range map[string]string{"backdrop": backdrop, "logo": it.LogoURL} {
-		// shortcut: art that Silo delivers straight from object storage is on
-		// another host and counts as missing; allow that host when somebody asks.
+		// Cache each kind independently, including absent or disallowed artwork.
 		e, _ := p.signedPath(raw)
 		e.expires = p.now().Add(posterCacheTTL)
 		p.posters.put(kind+":"+id, e)

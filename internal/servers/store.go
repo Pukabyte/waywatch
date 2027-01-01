@@ -491,6 +491,10 @@ func (st *Store) ProviderConfig(ctx context.Context, id int64) (*Server, provide
 	if err != nil {
 		return nil, providers.Config{}, err
 	}
+	external, err := security.NewHTTPClient(security.ClientOptions{Policy: security.DestPolicy{}, Timeout: 30 * time.Second, MaxRedirects: 3})
+	if err != nil {
+		return nil, providers.Config{}, err
+	}
 	localDB := s.LocalDBPath
 	if s.LocalDBSecret {
 		var lenc []byte
@@ -506,7 +510,7 @@ func (st *Store) ProviderConfig(ctx context.Context, id int64) (*Server, provide
 		}
 	}
 	return s, providers.Config{
-		ServerID: s.ID, BaseURL: s.URL, Credential: cred, HTTP: hc,
+		ServerID: s.ID, BaseURL: s.URL, Credential: cred, HTTP: hc, ExternalHTTP: external,
 		ClientName: st.ClientName, DeviceID: st.DeviceID + "-" + fmt.Sprint(s.ID), Version: st.Version,
 		LocalDB: localDB, Observer: st.providerObserver(s.ID, s.Provider),
 	}, nil

@@ -55,6 +55,9 @@ type Config struct {
 	BaseURL    string // validated, no trailing slash
 	Credential Credential
 	HTTP       *http.Client // policy-enforcing client from the security package
+	// ExternalHTTP is credentialless, public-internet-only transport for approved artwork hosts.
+	// Nil disables external artwork. Never substitute the server LAN client.
+	ExternalHTTP *http.Client
 	// ClientName/DeviceID identify Waywatch to servers that track devices.
 	ClientName string
 	DeviceID   string
