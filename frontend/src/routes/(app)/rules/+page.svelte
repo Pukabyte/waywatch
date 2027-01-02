@@ -60,6 +60,8 @@
 	const settings = $derived(catalog.data?.settings ?? null);
 </script>
 
+<a class="btn btn-secondary mb-4" href={resolve('/(app)/rules/api-requests')}>API request alerts</a>
+
 <PageHeader
 	title="Rules"
 	description="Automated policies that watch playback and server health, then notify, message viewers or stop streams, with dry runs and tests first."

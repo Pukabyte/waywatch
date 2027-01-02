@@ -27,6 +27,7 @@
 - [Overview dashboard](dashboard.md): widgets, layouts and the default layout
 - [Notifications](notifications.md)
 - [Automated rules](rules.md)
+- [Source-managed API request alerts](api-request-monitor.md): optional one-account bridge requiring an external collector
 - [Scheduled reports](reports.md)
 - [Library tracking](library.md): per-item sync, library analytics, new
   media notifications

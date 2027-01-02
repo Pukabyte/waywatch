@@ -688,6 +688,17 @@
         }
       }
     },
+    "GET /api/v1/api-monitors/account": {
+      "handler": "getAPIMonitor",
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/apimonitor.View"
+          }
+        }
+      }
+    },
     "GET /api/v1/audit": {
       "handler": "listAudit",
       "query": [
@@ -4732,6 +4743,23 @@
         }
       }
     },
+    "PATCH /api/v1/api-monitors/account": {
+      "handler": "updateAPIMonitor",
+      "request_body": {
+        "content_type": "application/json",
+        "schema": {
+          "$ref": "#/components/schemas/apimonitor.Config"
+        }
+      },
+      "responses": {
+        "200": {
+          "content_type": "application/json",
+          "schema": {
+            "$ref": "#/components/schemas/apimonitor.View"
+          }
+        }
+      }
+    },
     "PATCH /api/v1/diagnostics/endpoints/{id}": {
       "handler": "diagUpdateEndpoint",
       "path_params": {
@@ -8505,6 +8533,122 @@
           "type": "boolean"
         },
         "url": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "apimonitor.Config": {
+      "properties": {
+        "cooldown_seconds": {
+          "type": "integer"
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "quiet_seconds": {
+          "type": "integer"
+        },
+        "thresholds": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "apimonitor.ErrorStatus": {
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "apimonitor.Status": {
+      "properties": {
+        "account_id": {
+          "type": "integer"
+        },
+        "active_incident_id": {
+          "type": "integer"
+        },
+        "checked_utc": {
+          "type": "string"
+        },
+        "collector_healthy": {
+          "type": "boolean"
+        },
+        "counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "type": "object"
+        },
+        "coverage_seconds": {
+          "type": "integer"
+        },
+        "crossed": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "error": {
+          "$ref": "#/components/schemas/apimonitor.ErrorStatus"
+        },
+        "error_summary": {
+          "type": "string"
+        },
+        "full_24h_coverage": {
+          "type": "boolean"
+        },
+        "incident_id": {
+          "type": "integer"
+        },
+        "last_successful_utc": {
+          "type": "string"
+        },
+        "pending_delivery": {
+          "type": "boolean"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "service_id": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "apimonitor.View": {
+      "properties": {
+        "account_id": {
+          "type": "integer"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "config": {
+          "$ref": "#/components/schemas/apimonitor.Config"
+        },
+        "server_id": {
+          "type": "integer"
+        },
+        "service_id": {
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/components/schemas/apimonitor.Status"
+        },
+        "username": {
           "type": "string"
         }
       },

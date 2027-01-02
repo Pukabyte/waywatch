@@ -20,6 +20,8 @@ func P(p ...auth.Permission) []auth.Permission { return p }
 
 func (s *Server) table() []route {
 	rt := []route{
+		{"GET", "/api/v1/api-monitors/account", "Rules", "Account API request monitor settings and status", false, P(auth.PermRulesView), s.getAPIMonitor},
+		{"PATCH", "/api/v1/api-monitors/account", "Rules", "Change account API request alert settings", false, P(auth.PermRulesManage), s.updateAPIMonitor},
 		{"GET", "/api/v1/health", "System", "Health status and version", true, nil, s.health},
 		{"GET", "/api/v1/setup/status", "Setup", "Whether first-run setup is required", true, nil, s.setupStatus},
 		{"POST", "/api/v1/setup/admin", "Setup", "Create the first administrator (only before any account exists)", true, nil, s.setupAdmin},

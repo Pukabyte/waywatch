@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { apiMonitorRows, type ManagedMonitor, type DisplayRow } from '../../api-monitor.ts';
 	import { api, errorText } from '../../api.ts';
 	import { directory } from '../../directory.svelte.ts';
 	import {
@@ -110,12 +112,30 @@
 			deleteBusy = false;
 		}
 	}
-	const sort = new TableSort<AutomatedRule>({
-		name: (r) => r.name,
-		condition: (r) => cond(r.condition)?.name ?? r.condition,
-		mode: (r) => ruleMode(r, catalog.settings).label,
-		enabled: (r) => r.enabled
+	let monitor = $state<ManagedMonitor | null>(null);
+	onMount(() => {
+		const load = async () => {
+			try {
+				monitor = await api.get<ManagedMonitor>('/api/v1/api-monitors/account');
+			} catch {
+				monitor = null;
+			}
+		};
+		void load();
+		const timer = setInterval(() => void load(), 30000);
+		return () => clearInterval(timer);
 	});
+	const rows = $derived(apiMonitorRows(rules, monitor));
+	const monitorName = $derived(
+		`API request volume: ${monitor?.username ?? ''}${monitor?.service_id ? ` · service #${monitor.service_id}` : ''}`
+	);
+	const sort = new TableSort<DisplayRow>({
+		name: (r) => r.kind === 'native' ? r.rule.name : monitorName,
+		condition: (r) => r.kind === 'native' ? (cond(r.rule.condition)?.name ?? r.rule.condition) : 'API request volume',
+		mode: (r) => r.kind === 'native' ? ruleMode(r.rule, catalog.settings).label : 'Source-managed',
+		enabled: (r) => r.kind === 'native' ? r.rule.enabled : Boolean(monitor?.config?.enabled)
+	});
+
 </script>
 
 <Section
@@ -135,7 +155,7 @@
 		{/if}
 	{/snippet}
 
-	{#if rules.length === 0}
+	{#if rows.length === 0}
 		<Empty icon="zap" title="No automated rules yet">
 			{#if manage.allowed}
 				Add a rule, test it against current sessions or replay recent history, and watch its dry-run activity before it
@@ -161,7 +181,29 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each sort.apply(rules) as r (r.id)}
+					{#each sort.apply(rows) as entry (entry.kind==='native'?`native-${entry.rule.id}`:'managed-api')}
+						{#if entry.kind === 'monitor'}
+							<tr class="align-top" data-api-monitor-rule>
+								<td>
+									<a class="link font-medium" href={resolve('/(app)/rules/api-requests')}>{monitorName}</a>
+									<p class="mt-0.5 max-w-xs text-xs text-muted">Externally collected account API activity; managed here.</p>
+								</td>
+								<td class="max-w-[18rem] text-xs text-muted">
+									{monitor?.config?.thresholds['5m']} requests / 5 min;
+									{monitor?.config?.thresholds['1h']} / hour;
+									{monitor?.config?.thresholds['24h']} / 24 hours;
+									{monitor?.config?.thresholds['preview_5m']} previews / 5 min.
+								</td>
+								<td><span class="badge text-info">Source-managed</span></td>
+								<td><span class="badge text-muted">Review notification</span></td>
+								<td class="text-xs text-muted">{directory.name(monitor?.server_id ?? 0)}</td>
+								<td><span class="text-xs {monitor?.config?.enabled ? 'text-fg' : 'text-subtle'}">{monitor?.config?.enabled ? 'On' : 'Off'}</span></td>
+								{#if manage.allowed}
+									<td class="text-right"><a class="btn btn-ghost btn-sm" href={resolve('/(app)/rules/api-requests')}>Manage<span class="sr-only"> {monitorName}</span></a></td>
+								{/if}
+							</tr>
+						{:else}
+							{@const r = entry.rule}
 						{@const mode = ruleMode(r, catalog.settings)}
 						<tr class="align-top">
 							<td>
@@ -216,6 +258,7 @@
 								</td>
 							{/if}
 						</tr>
+					{/if}
 					{/each}
 				</tbody>
 			</table>
