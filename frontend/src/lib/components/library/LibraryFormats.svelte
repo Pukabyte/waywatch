@@ -68,9 +68,9 @@
 </script>
 
 <div class="space-y-gutter">
-	<div role="group" aria-label="Period" class="flex gap-1">
+	<div role="group" aria-label="Period" class="segmented">
 		{#each RANGES as d (d)}
-			<button type="button" class="btn btn-sm" aria-pressed={days === d} onclick={() => (days = d)}>
+			<button type="button" class="btn btn-sm btn-ghost" aria-pressed={days === d} onclick={() => (days = d)}>
 				{d === 365 ? '1 year' : `${d} days`}
 			</button>
 		{/each}

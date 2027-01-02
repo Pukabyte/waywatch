@@ -10,6 +10,7 @@
 	import { can } from '#lib/session.svelte.ts';
 	import { fromDateInput } from '#lib/stats.ts';
 	import {
+		formatDate,
 		formatDateTime,
 		formatDuration,
 		formatPercent,
@@ -24,6 +25,7 @@
 	import SortSelect from '#lib/components/SortSelect.svelte';
 	import type { HistoryList } from '#lib/types.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import PeriodPicker from '#lib/components/PeriodPicker.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
 	import Empty from '#lib/components/Empty.svelte';
@@ -121,9 +123,14 @@
 	});
 
 	const exportQuery = $derived(qs(apiQuery()));
-	const dateError = $derived(
-		f.from && f.to && f.from > f.to ? 'The start date is after the end date.' : ''
-	);
+	const checkDates = (from: string, to: string) => (from && to && from > to ? 'The start date is after the end date.' : '');
+	const dateError = $derived(checkDates(f.from, f.to));
+	let datesOpen = $state(false);
+	const dates = $derived.by(() => {
+		const [from, to] = [f.from, f.to].map((d) => formatDate(fromDateInput(d)));
+		if (f.from && f.to) return f.from === f.to ? from : `${from} – ${to}`;
+		return f.from ? `Since ${from}` : f.to ? `Until ${to}` : 'Any time';
+	});
 	const activeFilters = $derived(FILTER_KEYS.filter((k) => k !== 'sort' && k !== 'user_name' && k !== 'person_name' && k !== 'label_name' && f[k]).length);
 	const providers = $derived([...new Set(directory.options.map((o) => o.provider))]);
 
@@ -143,6 +150,7 @@
 	}
 	function clearFilters() {
 		search = '';
+		datesOpen = false;
 		void goto(resolve('history'), { replace: true, reset: false });
 	}
 	let deleteOpen = $state(false);
@@ -225,15 +233,18 @@
 			<option value="1">Short attempts</option>
 		</select>
 	</div>
-	<div class="col-span-2 grid grid-cols-2 gap-3">
-		<div>
-			<label class="label" for="h-from">From</label>
-			<input id="h-from" class="input" type="date" value={f.from} onchange={(e) => update({ from: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} />
-		</div>
-		<div>
-			<label class="label" for="h-to">To</label>
-			<input id="h-to" class="input" type="date" value={f.to} onchange={(e) => update({ to: e.currentTarget.value })} aria-invalid={dateError ? 'true' : undefined} aria-describedby={dateError ? 'h-date-err' : undefined} />
-		</div>
+	<div class="col-span-2">
+		<span id="h-dates-l" class="label">Dates</span>
+		<button
+			id="h-dates"
+			type="button"
+			class="select truncate text-left"
+			aria-labelledby="h-dates-l h-dates"
+			aria-expanded={datesOpen}
+			aria-controls="h-period"
+			aria-describedby={dateError ? 'h-date-err' : undefined}
+			onclick={() => (datesOpen = !datesOpen)}>{dates}</button
+		>
 	</div>
 	{#if dateError || f.user_id || f.person_id || f.label_id || activeFilters}
 		<div class="col-span-2 flex flex-wrap items-center gap-2 lg:col-span-full">
@@ -268,6 +279,20 @@
 		</div>
 	{/if}
 </form>
+
+{#if datesOpen}
+	<div class="mb-gutter">
+		<PeriodPicker
+			id="h-period"
+			from={f.from}
+			to={f.to}
+			open
+			check={checkDates}
+			onapply={(from, to) => ((datesOpen = false), update({ from, to }))}
+			oncancel={() => (datesOpen = false)}
+		/>
+	</div>
+{/if}
 
 <section class="card" aria-labelledby="h-results">
 	<h2 id="h-results" class="sr-only">Results</h2>

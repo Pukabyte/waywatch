@@ -93,16 +93,17 @@
 				</Notice>
 			{/if}
 			<div>
-				<div class="mb-2 flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Platform">
-					{#each [['docker', 'Docker (Linux)'], ['windows', 'Windows']] as [id, label] (id)}
-						<button
-							type="button"
-							class="btn btn-sm border-transparent {platform === id ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
-							aria-pressed={platform === id}
-							onclick={() => (platform = id as typeof platform)}>{label}</button
-						>
-					{/each}
-					<span class="flex-1"></span>
+				<div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+					<div class="segmented" role="group" aria-label="Platform">
+						{#each [['docker', 'Docker (Linux)'], ['windows', 'Windows']] as [id, label] (id)}
+							<button
+								type="button"
+								class="btn btn-sm btn-ghost"
+								aria-pressed={platform === id}
+								onclick={() => (platform = id as typeof platform)}>{label}</button
+							>
+						{/each}
+					</div>
 					<CopyButton text={commands} label="Copy commands" />
 				</div>
 				<pre class="max-h-80 overflow-auto rounded bg-sunken p-3 font-mono text-xs leading-5 whitespace-pre text-fg">{commands}</pre>

@@ -26,7 +26,7 @@
 	<Empty icon="lock" title="No permission">Infrastructure requires the infrastructure.manage permission.</Empty>
 {:else}
 	<nav aria-label="Infrastructure sections" class="card mb-gutter overflow-x-auto">
-		<ul class="flex min-w-max gap-1 px-2 pt-1">
+		<ul class="tabs flex min-w-max gap-1 px-2 pt-1">
 			{#each TABS as t (t.id)}
 				{@const isActive = t.id === active}
 				<li>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import ChangingNumber from './ChangingNumber.svelte';
 
 	interface Props {
 		label: string;
@@ -24,11 +25,11 @@
 		<p class="text-3xl font-semibold tracking-tight text-subtle">—</p>
 		<p class="min-h-4 text-xs leading-5 text-subtle">{unavailable}</p>
 	{:else}
-		<div class="flex flex-wrap items-baseline justify-between gap-x-2">
-			<p class="num truncate text-3xl leading-9 font-semibold tracking-tight text-fg">{value}</p>
+		<div class="flex flex-wrap items-center justify-between gap-x-2">
+			<p class="num truncate text-3xl leading-9 font-semibold tracking-tight text-fg"><ChangingNumber {value} /></p>
 			{#if change}
 				<!-- Not green or red: more plays or more transcodes is not good or bad by itself. -->
-				<p class="num text-xs font-medium text-muted" title="Compared with {change.since}">
+				<p class="num rounded-md bg-fg/6 px-1.5 py-0.5 text-xs font-medium text-muted" title="Compared with {change.since}">
 					{#if change.by}
 						<span aria-hidden="true">{change.by > 0 ? '▲' : '▼'}</span><span class="sr-only">{change.by > 0 ? 'up' : 'down'}</span>
 						{Math.abs(change.by)}{change.unit}

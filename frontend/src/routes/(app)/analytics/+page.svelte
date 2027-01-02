@@ -43,6 +43,7 @@
 	} from '#lib/types.ts';
 	import type { ECOption } from '#lib/echarts.ts';
 	import PageHeader from '#lib/components/PageHeader.svelte';
+	import PeriodPicker from '#lib/components/PeriodPicker.svelte';
 	import StatTile from '#lib/components/StatTile.svelte';
 	import ChartCard from '#lib/components/ChartCard.svelte';
 	import ErrorState from '#lib/components/ErrorState.svelte';
@@ -72,9 +73,6 @@
 	const bucket = $derived(autoBucket(range));
 
 	let customOpen = $state(false);
-	let customFrom = $state('');
-	let customTo = $state('');
-	let customError = $state('');
 
 	function setQuery(q: Query) {
 		void goto(resolve('analytics') + qs(q), { replace: true, reset: false });
@@ -82,34 +80,15 @@
 
 	function choosePreset(days: number) {
 		customOpen = false;
-		customError = '';
 		setQuery({ range: days });
 	}
 
-	function openCustom() {
-		customOpen = true;
-		customFrom = toDateInput(range.from);
-		customTo = toDateInput(range.to - 1);
-	}
-
-	function applyCustom(e: SubmitEvent) {
-		e.preventDefault();
-		const r = customRange(customFrom, customTo);
-		if (!r) {
-			customError = 'Enter a valid start and end date; the end must not be before the start.';
-			return;
-		}
-		if (r.from > Date.now()) {
-			customError = 'The start date is in the future.';
-			return;
-		}
-		if ((r.to - r.from) / DAY_MS > 3660) {
-			customError = 'Choose a range of at most ten years.';
-			return;
-		}
-		customError = '';
-		customOpen = false;
-		setQuery({ from: customFrom, to: customTo });
+	function checkCustom(from: string, to: string): string {
+		const r = customRange(from, to);
+		if (!r) return 'Enter a valid start and end date; the end must not be before the start.';
+		if (r.from > Date.now()) return 'The start date is in the future.';
+		if ((r.to - r.from) / DAY_MS > 3660) return 'Choose a range of at most ten years.';
+		return '';
 	}
 
 	// ------------------------------------------------------------ data
@@ -301,41 +280,38 @@
 
 <PageHeader title="Analytics" description="Plays, watch time and playback quality for {scopeName}.">
 	{#snippet actions()}
-		<div class="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Date range">
+		<div class="segmented" role="group" aria-label="Date range">
 			{#each PRESETS as d (d)}
 				<button
 					type="button"
-					class="btn btn-sm border-transparent {range.preset === d && !customOpen ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
+					class="btn btn-sm btn-ghost"
 					aria-pressed={range.preset === d && !customOpen}
 					onclick={() => choosePreset(d)}>{d} days</button
 				>
 			{/each}
 			<button
 				type="button"
-				class="btn btn-sm border-transparent {range.preset === null || customOpen ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
+				class="btn btn-sm btn-ghost"
 				aria-pressed={range.preset === null || customOpen}
 				aria-expanded={customOpen}
 				aria-controls="custom-range"
-				onclick={() => (customOpen ? (customOpen = false) : openCustom())}>Custom</button
+				onclick={() => (customOpen = !customOpen)}>Custom</button
 			>
 		</div>
 	{/snippet}
 </PageHeader>
 
 {#if customOpen}
-	<form id="custom-range" class="card card-pad mb-5 flex flex-wrap items-end gap-3" onsubmit={applyCustom} novalidate>
-		<div>
-			<label class="label" for="cr-from">From</label>
-			<input id="cr-from" type="date" class="input w-auto" bind:value={customFrom} max={toDateInput(Date.now())} aria-invalid={customError ? 'true' : undefined} aria-describedby="cr-err" />
-		</div>
-		<div>
-			<label class="label" for="cr-to">To (inclusive)</label>
-			<input id="cr-to" type="date" class="input w-auto" bind:value={customTo} aria-invalid={customError ? 'true' : undefined} aria-describedby="cr-err" />
-		</div>
-		<button type="submit" class="btn btn-primary">Apply</button>
-		<button type="button" class="btn btn-ghost" onclick={() => ((customOpen = false), (customError = ''))}>Cancel</button>
-		<p id="cr-err" class="w-full text-xs text-bad" role="alert">{customError}</p>
-	</form>
+	<div class="mb-5">
+		<PeriodPicker
+			id="custom-range"
+			from={toDateInput(range.from)}
+			to={toDateInput(range.to - 1)}
+			check={checkCustom}
+			onapply={(from, to) => ((customOpen = false), setQuery({ from, to }))}
+			oncancel={() => (customOpen = false)}
+		/>
+	</div>
 {/if}
 
 <p class="mb-3 text-xs text-subtle" aria-live="polite">

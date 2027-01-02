@@ -98,9 +98,9 @@
 	</Notice>
 
 	<div class="flex flex-wrap items-end gap-3">
-		<div role="group" aria-label="Not watched for" class="flex gap-1">
+		<div role="group" aria-label="Not watched for" class="segmented">
 			{#each DAYS as d (d)}
-				<button type="button" class="btn btn-sm" aria-pressed={days === d} onclick={() => (days = d)}>
+				<button type="button" class="btn btn-sm btn-ghost" aria-pressed={days === d} onclick={() => (days = d)}>
 					{d === 365 ? '1 year' : `${d} days`}
 				</button>
 			{/each}

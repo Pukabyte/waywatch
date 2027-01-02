@@ -5,6 +5,19 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- **Analytics** has a calendar under Custom: press the first and the last day. Today, Yesterday, This month, Last month, This year and Last year are one press. Dates can still be typed. **History** has the same calendar under Dates, where the start or the end can stay open.
+
+### Changed
+
+- Choices such as the period on Analytics or cards and list on Live Activity look the same everywhere, and the marker slides to the new choice. The line under section tabs does too. Notices at the bottom of the screen slide in and out. Reduced motion turns all of it off.
+- On **Analytics**, the change against the period before sits in its own label beside the number, and the digits that change fade over to the new ones.
+
+### Fixed
+
+- **Libraries**: Watching, Cold content and Formats now show which period is chosen.
+
 ## [0.1.0-beta.45] - 2027-01-01
 
 ### Changed

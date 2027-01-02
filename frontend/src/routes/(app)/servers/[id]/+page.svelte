@@ -41,7 +41,7 @@
 	</PageHeader>
 
 	<nav aria-label="Server sections" class="card mb-gutter overflow-x-auto">
-		<ul class="flex min-w-max gap-1 px-2 pt-1">
+		<ul class="tabs flex min-w-max gap-1 px-2 pt-1">
 			{#each tabs as t (t.id)}
 				{@const isActive = t.id === active.id}
 				<li>

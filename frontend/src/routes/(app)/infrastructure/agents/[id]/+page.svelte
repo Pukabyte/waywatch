@@ -284,11 +284,11 @@
 	<section aria-labelledby="charts-h" class="mb-6">
 		<div class="mb-3 flex flex-wrap items-center gap-2">
 			<h2 id="charts-h" class="flex-1 text-base font-semibold">History <span class="text-sm font-normal text-subtle">{resolutionNote}</span></h2>
-			<div class="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Time range">
+			<div class="segmented" role="group" aria-label="Time range">
 				{#each RANGES as r (r.id)}
 					<button
 						type="button"
-						class="btn btn-sm border-transparent {range.id === r.id ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
+						class="btn btn-sm btn-ghost"
 						aria-pressed={range.id === r.id}
 						onclick={() => {
 							range = r;

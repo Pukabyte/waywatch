@@ -316,6 +316,29 @@
 		@apply px-1.5;
 		min-width: 2rem;
 	}
+	/* One choice out of a few: buttons with aria-pressed, or radios with
+	   aria-checked. Where the browser can anchor it, one marker slides from
+	   choice to choice; elsewhere the chosen button is filled itself. */
+	.segmented {
+		@apply relative isolate inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-line bg-sunken p-0.5;
+		anchor-scope: --segment;
+	}
+	.segmented > :is([aria-pressed='true'], [aria-checked='true']) {
+		@apply border-line-strong bg-raised text-fg;
+		anchor-name: --segment;
+	}
+	@supports (anchor-scope: --segment) {
+		.segmented > :is([aria-pressed='true'], [aria-checked='true']) {
+			@apply border-transparent bg-transparent;
+		}
+		.segmented::before {
+			@apply absolute -z-10 rounded-md border border-line-strong bg-raised;
+			content: '';
+			position-anchor: --segment;
+			inset: anchor(top) anchor(right) anchor(bottom) anchor(left);
+			transition: inset 220ms cubic-bezier(0.22, 1, 0.36, 1);
+		}
+	}
 	.input,
 	.select,
 	.textarea {
@@ -424,6 +447,28 @@
 	}
 }
 
+/* The line under the chosen section tab slides like the marker in .segmented.
+   Unlayered, so it wins over the border utilities browsers without anchor
+   positioning still show. */
+@supports (anchor-scope: --tab) {
+	.tabs {
+		position: relative;
+		anchor-scope: --tab;
+	}
+	.tabs [aria-current='page'] {
+		border-color: transparent;
+		anchor-name: --tab;
+	}
+	.tabs::after {
+		content: '';
+		position: absolute;
+		position-anchor: --tab;
+		inset: auto anchor(right) anchor(bottom) anchor(left);
+		border-bottom: 2px solid var(--ww-accent);
+		transition: inset 220ms cubic-bezier(0.22, 1, 0.36, 1);
+	}
+}
+
 /* Moving to another page: only the page itself fades, the menu and header stay. */
 main {
 	view-transition-name: page;
@@ -491,6 +536,12 @@ main {
 	.btn,
 	.card {
 		border: 1px solid CanvasText;
+	}
+	/* The marker behind the choice loses its colour here. */
+	.segmented > :is([aria-pressed='true'], [aria-checked='true']) {
+		forced-color-adjust: none;
+		background: Highlight;
+		color: HighlightText;
 	}
 }
 

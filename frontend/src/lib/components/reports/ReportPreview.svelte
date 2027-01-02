@@ -19,13 +19,13 @@
 	<Notice kind="info">
 		{preview.notice} Period: {preview.data.period.label} ({preview.data.period.timezone}).
 	</Notice>
-	<div class="flex flex-wrap gap-1" role="radiogroup" aria-label="Preview format">
+	<div class="segmented" role="radiogroup" aria-label="Preview format">
 		{#each views as [id, label] (id)}
 			<button
 				type="button"
 				role="radio"
 				aria-checked={view === id}
-				class="btn btn-sm {view === id ? 'btn-primary' : 'btn-ghost'}"
+				class="btn btn-sm btn-ghost"
 				onclick={() => (view = id)}
 			>
 				{label}

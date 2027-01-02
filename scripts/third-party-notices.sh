@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerates THIRD_PARTY_NOTICES.md: the full license texts of every Go
 # module linked into the waywatch binary, the Go standard library, and the
-# frontend runtime packages bundled into the web interface, and embedded fonts.
+# frontend runtime packages bundled into the web interface, code ported into it,
+# and embedded fonts.
 # Requires: go, a built frontend/node_modules (pnpm install).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -64,6 +65,16 @@ emit() { # name version dir
     [ -d "$dir" ] || dir="frontend/node_modules/$pkg"
     ver=$(node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" < "$dir/package.json")
     emit "$pkg (npm)" "$ver" "$dir"
+  done
+  # Libraries whose code was ported by hand, so no package carries the license.
+  for f in frontend/licenses/*.txt; do
+    echo "## $(basename "$f" .txt) (ported code)"
+    echo
+    echo '`````'
+    cat "$f"
+    echo
+    echo '`````'
+    echo
   done
 } > "$out"
 echo "wrote $out"

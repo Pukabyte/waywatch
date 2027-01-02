@@ -63,6 +63,53 @@ export function customRange(fromStr: string, toStr: string): Range | null {
 	return { from: f, to: t + DAY_MS, preset: null, label: `${fromStr} – ${toStr}` };
 }
 
+/** Moves a "YYYY-MM-DD" day; counts days, not hours, so a clock change cannot shift it. */
+export function addDays(day: string, n: number): string {
+	const [y, m, d] = day.split('-').map(Number);
+	return toDateInput(new Date(y, m - 1, d + n).getTime());
+}
+
+/** The same day n months on, or that month's last day when it is shorter. */
+export function addMonths(day: string, n: number): string {
+	const [y, m, d] = day.split('-').map(Number);
+	return toDateInput(new Date(y, m - 1 + n, Math.min(d, new Date(y, m + n, 0).getDate())).getTime());
+}
+
+/** Months since January 1900, the count `new Date(0, n)` takes. */
+export function monthIndex(day: string): number {
+	return (Number(day.slice(0, 4)) - 1900) * 12 + Number(day.slice(5, 7)) - 1;
+}
+
+/** The days of a month in weeks from Monday; '' outside it. Always six weeks, so calendars keep their height. */
+export function monthDays(month: number): string[][] {
+	const first = new Date(0, month);
+	const lead = (first.getDay() + 6) % 7;
+	const count = new Date(0, month + 1, 0).getDate();
+	return Array.from({ length: 6 }, (_, w) =>
+		Array.from({ length: 7 }, (_, i) => {
+			const d = w * 7 + i - lead + 1;
+			return d < 1 || d > count ? '' : toDateInput(new Date(0, month, d).getTime());
+		})
+	);
+}
+
+/** Calendar periods as inclusive dates for the custom range; running ones end today. */
+export function calendarPeriods(now: number = Date.now()): { label: string; from: string; to: string }[] {
+	const d = new Date(now);
+	const y = d.getFullYear();
+	const m = d.getMonth();
+	const day = (...at: [number, number, number]) => toDateInput(new Date(...at).getTime());
+	const today = toDateInput(now);
+	return [
+		{ label: 'Today', from: today, to: today },
+		{ label: 'Yesterday', from: addDays(today, -1), to: addDays(today, -1) },
+		{ label: 'This month', from: day(y, m, 1), to: today },
+		{ label: 'Last month', from: day(y, m - 1, 1), to: day(y, m, 0) },
+		{ label: 'This year', from: day(y, 0, 1), to: today },
+		{ label: 'Last year', from: day(y - 1, 0, 1), to: day(y - 1, 11, 31) }
+	];
+}
+
 export function autoBucket(r: { from: number; to: number }): Bucket {
 	const days = (r.to - r.from) / DAY_MS;
 	if (days <= 2) return 'hour';

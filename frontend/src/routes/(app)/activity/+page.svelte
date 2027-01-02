@@ -82,11 +82,11 @@
 				<option value="direct_stream">Direct stream</option>
 				<option value="transcode">Transcode</option>
 			</select>
-			<div role="group" aria-label="Show streams as" class="flex gap-0.5 rounded-md border border-line p-0.5">
+			<div role="group" aria-label="Show streams as" class="segmented">
 				{#each [{ id: 'cards', label: 'Cards', icon: 'layout' }, { id: 'list', label: 'List', icon: 'menu' }] as const as v (v.id)}
 					<button
 						type="button"
-						class="btn btn-ghost btn-sm {prefs.liveView === v.id ? 'bg-accent-soft text-fg' : ''}"
+						class="btn btn-sm btn-ghost"
 						aria-pressed={prefs.liveView === v.id}
 						onclick={() => {
 							prefs.liveView = v.id;

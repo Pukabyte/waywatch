@@ -100,7 +100,8 @@
 
 <style>
 	.ww-modal[open] {
-		animation: ww-pop 140ms ease-out;
+		/* Timing from Transitions.dev. */
+		animation: ww-pop 250ms cubic-bezier(0.22, 1, 0.36, 1);
 	}
 	.ww-drawer[open] {
 		animation: ww-slide 180ms ease-out;
@@ -108,7 +109,7 @@
 	@keyframes ww-pop {
 		from {
 			opacity: 0;
-			transform: translateY(4px) scale(0.99);
+			transform: scale(0.96);
 		}
 	}
 	@keyframes ww-slide {

@@ -95,11 +95,11 @@
 		{/if}
 	</section>
 
-	<div class="flex flex-wrap items-center gap-1 rounded-md border border-line bg-surface p-0.5" role="group" aria-label="Time range">
+	<div class="segmented" role="group" aria-label="Time range">
 		{#each HOURS as h (h)}
 			<button
 				type="button"
-				class="btn btn-sm border-transparent {hours === h ? 'bg-accent-soft text-fg' : 'btn-ghost'}"
+				class="btn btn-sm btn-ghost"
 				aria-pressed={hours === h}
 				onclick={() => {
 					hours = h;
