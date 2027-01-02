@@ -5,6 +5,8 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.46] - 2027-01-01
+
 ### Added
 
 - **Analytics** has a calendar under Custom: press the first and the last day. Today, Yesterday, This month, Last month, This year and Last year are one press. Dates can still be typed. **History** has the same calendar under Dates, where the start or the end can stay open.
