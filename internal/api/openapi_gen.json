@@ -8639,6 +8639,9 @@
         "config": {
           "$ref": "#/components/schemas/apimonitor.Config"
         },
+        "problem": {
+          "type": "string"
+        },
         "server_id": {
           "type": "integer"
         },

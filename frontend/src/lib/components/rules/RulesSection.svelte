@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { tick, onMount } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { apiMonitorRows, type ManagedMonitor, type DisplayRow } from '../../api-monitor.ts';
-	import { api, errorText } from '../../api.ts';
+	import { apiMonitorRows, monitorHealth, type DisplayRow, type ManagedMonitor } from '../../api-monitor.ts';
+	import { api, ApiError, errorText } from '../../api.ts';
+	import { clock } from '../../clock.svelte.ts';
 	import { directory } from '../../directory.svelte.ts';
+	import { formatNumber } from '../../format.ts';
 	import {
 		actionLabel,
 		conditionSummary,
@@ -112,13 +114,16 @@
 			deleteBusy = false;
 		}
 	}
+
+	// ------------------------------------------------ API request monitor
 	let monitor = $state<ManagedMonitor | null>(null);
 	onMount(() => {
 		const load = async () => {
 			try {
 				monitor = await api.get<ManagedMonitor>('/api/v1/api-monitors/account');
-			} catch {
-				monitor = null;
+			} catch (err) {
+				// Otherwise keep the last answer: its age shows that it is old.
+				if (err instanceof ApiError && err.status === 403) monitor = null;
 			}
 		};
 		void load();
@@ -127,15 +132,15 @@
 	});
 	const rows = $derived(apiMonitorRows(rules, monitor));
 	const monitorName = $derived(
-		`API request volume: ${monitor?.username ?? ''}${monitor?.service_id ? ` · service #${monitor.service_id}` : ''}`
+		`API request volume${monitor?.username ? `: ${monitor.username}` : ''}${monitor?.service_id ? ` · service #${monitor.service_id}` : ''}`
 	);
+	const health = $derived(monitor && monitorHealth(monitor, clock.now));
 	const sort = new TableSort<DisplayRow>({
-		name: (r) => r.kind === 'native' ? r.rule.name : monitorName,
-		condition: (r) => r.kind === 'native' ? (cond(r.rule.condition)?.name ?? r.rule.condition) : 'API request volume',
-		mode: (r) => r.kind === 'native' ? ruleMode(r.rule, catalog.settings).label : 'Source-managed',
-		enabled: (r) => r.kind === 'native' ? r.rule.enabled : Boolean(monitor?.config?.enabled)
+		name: (r) => (r.kind === 'native' ? r.rule.name : monitorName),
+		condition: (r) => (r.kind === 'native' ? (cond(r.rule.condition)?.name ?? r.rule.condition) : 'API request volume'),
+		mode: (r) => (r.kind === 'native' ? ruleMode(r.rule, catalog.settings).label : 'Source-managed'),
+		enabled: (r) => (r.kind === 'native' ? r.rule.enabled : Boolean(monitor?.config?.enabled))
 	});
-
 </script>
 
 <Section
@@ -181,84 +186,94 @@
 					</tr>
 				</thead>
 				<tbody>
-					{#each sort.apply(rows) as entry (entry.kind==='native'?`native-${entry.rule.id}`:'managed-api')}
+					{#each sort.apply(rows) as entry (entry.kind === 'native' ? entry.rule.id : 'monitor')}
 						{#if entry.kind === 'monitor'}
 							<tr class="align-top" data-api-monitor-rule>
 								<td>
-									<a class="link font-medium" href={resolve('/(app)/rules/api-requests')}>{monitorName}</a>
-									<p class="mt-0.5 max-w-xs text-xs text-muted">Externally collected account API activity; managed here.</p>
+									<a class="link font-medium" href={resolve('rules/api-requests')}>{monitorName}</a>
+									<p class="mt-0.5 max-w-xs text-xs text-muted">Counted by an external collector.</p>
 								</td>
 								<td class="max-w-[18rem] text-xs text-muted">
-									{monitor?.config?.thresholds['5m']} requests / 5 min;
-									{monitor?.config?.thresholds['1h']} / hour;
-									{monitor?.config?.thresholds['24h']} / 24 hours;
-									{monitor?.config?.thresholds['preview_5m']} previews / 5 min.
+									{#if monitor?.config}
+										{@const limits = monitor.config.thresholds}
+										{formatNumber(limits['5m'])} requests in 5 min, {formatNumber(limits['1h'])} in 1 h, {formatNumber(limits['24h'])} in 24 h
+										or {formatNumber(limits['preview_5m'])} previews in 5 min
+									{:else}
+										{monitor?.problem}
+									{/if}
 								</td>
 								<td><span class="badge text-info">Source-managed</span></td>
-								<td><span class="badge text-muted">Review notification</span></td>
-								<td class="text-xs text-muted">{directory.name(monitor?.server_id ?? 0)}</td>
-								<td><span class="text-xs {monitor?.config?.enabled ? 'text-fg' : 'text-subtle'}">{monitor?.config?.enabled ? 'On' : 'Off'}</span></td>
+								<td><span class="badge text-muted">{actionLabel('notify')}</span></td>
+								<td class="text-xs text-muted">{monitor?.server_id ? directory.name(monitor.server_id) : '—'}</td>
+								<td class="text-xs whitespace-nowrap">
+									{#if monitor?.config}
+										<span class={monitor.config.enabled ? 'text-fg' : 'text-subtle'}>{monitor.config.enabled ? 'On' : 'Off'}</span>
+									{/if}
+									{#if health && !health.ok}<p class={health.tone}>{health.label}</p>{/if}
+								</td>
 								{#if manage.allowed}
-									<td class="text-right"><a class="btn btn-ghost btn-sm" href={resolve('/(app)/rules/api-requests')}>Manage<span class="sr-only"> {monitorName}</span></a></td>
+									<td class="text-right">
+										<a class="btn btn-ghost btn-sm" href={resolve('rules/api-requests')}>Manage<span class="sr-only"> {monitorName}</span></a>
+									</td>
 								{/if}
 							</tr>
 						{:else}
 							{@const r = entry.rule}
-						{@const mode = ruleMode(r, catalog.settings)}
-						<tr class="align-top">
-							<td>
-								<p class="font-medium text-fg">{r.name}</p>
-								{#if r.description}<p class="mt-0.5 max-w-xs text-xs text-muted">{r.description}</p>{/if}
-							</td>
-							<td class="max-w-[18rem] text-xs text-muted">{conditionSummary(r, cond(r.condition))}</td>
-							<td class="whitespace-nowrap">
-								<span class="badge {toneClass[mode.tone]}">{mode.label}</span>
-								{#if r.enforce && r.enforce_account}
-									<p class="mt-1 text-xs text-subtle">Acts as {r.enforce_account}</p>
-								{:else if r.enforce && r.enforce_account_id === null}
-									<p class="mt-1 text-xs text-warn">Its authorizing account was deleted</p>
-								{/if}
-							</td>
-							<td>
-								<div class="flex max-w-xs flex-wrap gap-1">
-									{#each r.actions as a (a.kind)}
-										<span class="badge {a.kind === 'notify' ? 'text-muted' : 'text-warn'}">{actionLabel(a.kind)}</span>
-									{/each}
-								</div>
-							</td>
-							<td class="max-w-[14rem] truncate text-xs text-muted" title={serversText(r)}>{serversText(r)}</td>
-							<td>
-								{#if manage.allowed}
-									<Switch
-										checked={r.enabled}
-										label="Rule {r.name} enabled"
-										busy={!!toggling[r.id]}
-										onchange={(v) => toggle(r, v)}
-									/>
-								{:else}
-									<span class="text-xs {r.enabled ? 'text-fg' : 'text-subtle'}">{r.enabled ? 'On' : 'Off'}</span>
-								{/if}
-							</td>
-							{#if manage.allowed}
-								<td class="text-right whitespace-nowrap">
-									<button type="button" class="btn btn-ghost btn-sm" onclick={() => openEditor(r)}>
-										<Icon name="edit" size={14} /> Edit<span class="sr-only"> {r.name}</span>
-									</button>
-									<button
-										type="button"
-										class="btn btn-ghost btn-sm"
-										onclick={() => {
-											deleting = r;
-											deleteError = null;
-											deleteOpen = true;
-										}}
-									>
-										<Icon name="trash" size={14} /> Delete<span class="sr-only"> {r.name}</span>
-									</button>
+							{@const mode = ruleMode(r, catalog.settings)}
+							<tr class="align-top">
+								<td>
+									<p class="font-medium text-fg">{r.name}</p>
+									{#if r.description}<p class="mt-0.5 max-w-xs text-xs text-muted">{r.description}</p>{/if}
 								</td>
-							{/if}
-						</tr>
-					{/if}
+								<td class="max-w-[18rem] text-xs text-muted">{conditionSummary(r, cond(r.condition))}</td>
+								<td class="whitespace-nowrap">
+									<span class="badge {toneClass[mode.tone]}">{mode.label}</span>
+									{#if r.enforce && r.enforce_account}
+										<p class="mt-1 text-xs text-subtle">Acts as {r.enforce_account}</p>
+									{:else if r.enforce && r.enforce_account_id === null}
+										<p class="mt-1 text-xs text-warn">Its authorizing account was deleted</p>
+									{/if}
+								</td>
+								<td>
+									<div class="flex max-w-xs flex-wrap gap-1">
+										{#each r.actions as a (a.kind)}
+											<span class="badge {a.kind === 'notify' ? 'text-muted' : 'text-warn'}">{actionLabel(a.kind)}</span>
+										{/each}
+									</div>
+								</td>
+								<td class="max-w-[14rem] truncate text-xs text-muted" title={serversText(r)}>{serversText(r)}</td>
+								<td>
+									{#if manage.allowed}
+										<Switch
+											checked={r.enabled}
+											label="Rule {r.name} enabled"
+											busy={!!toggling[r.id]}
+											onchange={(v) => toggle(r, v)}
+										/>
+									{:else}
+										<span class="text-xs {r.enabled ? 'text-fg' : 'text-subtle'}">{r.enabled ? 'On' : 'Off'}</span>
+									{/if}
+								</td>
+								{#if manage.allowed}
+									<td class="text-right whitespace-nowrap">
+										<button type="button" class="btn btn-ghost btn-sm" onclick={() => openEditor(r)}>
+											<Icon name="edit" size={14} /> Edit<span class="sr-only"> {r.name}</span>
+										</button>
+										<button
+											type="button"
+											class="btn btn-ghost btn-sm"
+											onclick={() => {
+												deleting = r;
+												deleteError = null;
+												deleteOpen = true;
+											}}
+										>
+											<Icon name="trash" size={14} /> Delete<span class="sr-only"> {r.name}</span>
+										</button>
+									</td>
+								{/if}
+							</tr>
+						{/if}
 					{/each}
 				</tbody>
 			</table>

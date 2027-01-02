@@ -4,6 +4,7 @@ package apimonitor
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -46,13 +47,15 @@ type Identity struct {
 
 func (i Identity) Validate() error {
 	if strings.TrimSpace(i.Username) == "" || len(i.Username) > 128 || strings.ContainsAny(i.Username, "\r\n\x00") || i.ServerID <= 0 || i.AccountID <= 0 || i.ServiceID < 0 || i.ServerID > 2147483647 || i.AccountID > 2147483647 || i.ServiceID > 2147483647 {
-		return errors.New("invalid monitor identity")
+		return errors.New("identity.json needs a username, server_id and account_id")
 	}
 	return nil
 }
 
 type View struct {
-	Available bool    `json:"available"`
+	Available bool `json:"available"`
+	// Problem says why the bridge files cannot be used; Config is then missing.
+	Problem   string  `json:"problem,omitempty"`
 	ServiceID int64   `json:"service_id"`
 	ServerID  int64   `json:"server_id"`
 	AccountID int64   `json:"account_id"`
@@ -106,6 +109,9 @@ func read(dir, name string, out any) error {
 	}
 	return nil
 }
+
+// Load reads the bridge. When only the configuration is unusable, the view
+// returned with the error still says which account it is for.
 func Load(dir string) (View, error) {
 	v := View{}
 	if dir == "" {
@@ -115,7 +121,7 @@ func Load(dir string) (View, error) {
 	if e := read(dir, "identity.json", &identity); errors.Is(e, os.ErrNotExist) {
 		return v, nil
 	} else if e != nil {
-		return v, errors.New("monitor identity unavailable")
+		return v, errors.New("identity.json cannot be read or is not valid")
 	}
 	if e := identity.Validate(); e != nil {
 		return v, e
@@ -127,10 +133,10 @@ func Load(dir string) (View, error) {
 	v.AccountID = identity.AccountID
 	var c Config
 	if e := read(dir, "config.json", &c); e != nil {
-		return v, errors.New("monitor configuration unavailable")
+		return v, errors.New("config.json is missing, cannot be read or is not valid")
 	}
 	if e := c.Validate(); e != nil {
-		return v, e
+		return v, fmt.Errorf("config.json: %w", e)
 	}
 	v.Config = &c
 	var st Status
@@ -161,7 +167,7 @@ func Save(dir string, c Config) error {
 	}
 	f, e := os.CreateTemp(dir, ".config-*")
 	if e != nil {
-		return errors.New("monitor configuration is not writable")
+		return e
 	}
 	name := f.Name()
 	defer os.Remove(name)

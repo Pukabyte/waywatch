@@ -1071,6 +1071,7 @@ const GET: [RegExp, Handler][] = [
 	[/^\/api\/v1\/notifications\/deliveries$/, () => ok({ deliveries: [] })],
 	[/^\/api\/v1\/reports$/, () => ok({ reports: [] })],
 	[/^\/api\/v1\/rules$/, () => ok({ rules: [] })],
+	[/^\/api\/v1\/api-monitors\/account$/, () => ok({ available: false })],
 	[/^\/api\/v1\/integrations$/, () => ok({ integrations: [] })],
 	[/^\/api\/v1\/backups$/, () => ok({ items: [] })]
 ];

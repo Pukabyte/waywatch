@@ -1,51 +1,201 @@
 <script lang="ts">
- import { onMount } from 'svelte';
- import { resolve } from '$app/paths';
- import { api, errorText } from '#lib/api.ts';
- import { can, session } from '#lib/session.svelte.ts';
- import PageHeader from '#lib/components/PageHeader.svelte';
- type Settings={enabled:boolean;thresholds:Record<string,number>;cooldown_seconds:number;quiet_seconds:number};
- type Monitor={available:boolean;username:string;service_id:number;server_id:number;account_id:number;config?:Settings;status?:{checked_utc:string;last_successful_utc?:string;error_summary?:string;incident_id?:number;counts:Record<string,number>|null;collector_healthy:boolean;coverage_seconds:number;full_24h_coverage:boolean;error?:{type:string;at:number};active_incident_id?:number;pending_delivery?:boolean}};
- let data=$state<Monitor|null>(null),config=$state<Settings|null>(null),error=$state(''),saved=$state(false),busy=$state(false),now=$state(Date.now());
- const labels:Record<string,string>={'5m':'API requests / 5 minutes','1h':'API requests / hour','24h':'API requests / 24 hours','preview_5m':'Collection previews / 5 minutes'};
- const manage=$derived(can('rules.manage')&&session.principal?.server_scope==null);
- const age=$derived(data?.status?.checked_utc?Math.max(0,Math.floor((now-Date.parse(data.status.checked_utc))/1000)):null);
- const stale=$derived(age===null||age>180);
- async function load(initial=false){try{data=await api.get<Monitor>('/api/v1/api-monitors/account');if(initial&&data.config)config=structuredClone($state.snapshot(data.config));error='';}catch(e){error=errorText(e).message;}}
- onMount(()=>{if(!can('rules.view'))return;void load(true);const timer=setInterval(()=>{now=Date.now();void load();},30000);return()=>clearInterval(timer);});
- async function save(){if(!config)return;busy=true;saved=false;try{data=await api.patch<Monitor>('/api/v1/api-monitors/account',config);if(data.config)config=structuredClone($state.snapshot(data.config));saved=true;error='';}catch(e){error=errorText(e).message;}finally{busy=false;}}
+	// Settings and live state of the API request alert whose numbers come from
+	// an external collector (docs/api-request-monitor.md).
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { api, errorText } from '#lib/api.ts';
+	import { monitorHealth, type ManagedMonitor, type MonitorConfig } from '#lib/api-monitor.ts';
+	import { Async } from '#lib/async.svelte.ts';
+	import { clock } from '#lib/clock.svelte.ts';
+	import { directory } from '#lib/directory.svelte.ts';
+	import { formatDateTime, formatNumber, plural, relativeTime, toMs } from '#lib/format.ts';
+	import { can, session } from '#lib/session.svelte.ts';
+	import { toast } from '#lib/toast.svelte.ts';
+	import Empty from '#lib/components/Empty.svelte';
+	import ErrorState from '#lib/components/ErrorState.svelte';
+	import Icon from '#lib/components/Icon.svelte';
+	import Notice from '#lib/components/Notice.svelte';
+	import PageHeader from '#lib/components/PageHeader.svelte';
+	import Section from '#lib/components/settings/Section.svelte';
+
+	const PATH = '/api/v1/api-monitors/account';
+	const THRESHOLDS = [
+		{ key: '5m', label: 'API requests in 5 minutes' },
+		{ key: '1h', label: 'API requests in 1 hour' },
+		{ key: '24h', label: 'API requests in 24 hours' },
+		{ key: 'preview_5m', label: 'Collection previews in 5 minutes' }
+	];
+
+	const allowed = $derived(can('rules.view'));
+	const manage = $derived(can('rules.manage') && session.principal?.server_scope == null);
+
+	const monitor = new Async<ManagedMonitor>();
+	const m = $derived(monitor.data);
+	const status = $derived(m?.status);
+	const health = $derived(m ? monitorHealth(m, clock.now) : null);
+	const incident = $derived(status?.incident_id ?? status?.active_incident_id);
+	const lastSuccess = $derived(status?.last_successful_utc || (status?.collector_healthy ? status.checked_utc : ''));
+
+	// The form is filled once, by the first answer that has settings, so a
+	// refresh never overwrites what someone is typing.
+	let form = $state<MonitorConfig | null>(null);
+	async function load() {
+		await monitor.run((signal) => api.get<ManagedMonitor>(PATH, { signal }), { keep: true });
+		if (!form && monitor.data?.config) form = $state.snapshot(monitor.data.config);
+	}
+	onMount(() => {
+		if (!allowed) return;
+		void load();
+		const timer = setInterval(() => {
+			if (!busy) void load();
+		}, 30_000);
+		return () => {
+			clearInterval(timer);
+			monitor.abort();
+		};
+	});
+
+	let busy = $state(false);
+	let saveError = $state<{ message: string; hint: string } | null>(null);
+	async function save(e: SubmitEvent) {
+		e.preventDefault();
+		if (!form) return;
+		busy = true;
+		saveError = null;
+		// An answer still on its way would show the old settings again.
+		monitor.abort();
+		try {
+			const saved = await api.patch<ManagedMonitor>(PATH, form);
+			monitor.data = saved;
+			if (saved.config) form = $state.snapshot(saved.config);
+			toast('Alert settings saved. The collector uses them from its next check.');
+		} catch (err) {
+			saveError = errorText(err);
+		} finally {
+			busy = false;
+		}
+	}
+
+	function when(t: string | undefined): string {
+		return toMs(t) === null ? 'Not reported' : `${formatDateTime(t)} (${relativeTime(t, clock.now)})`;
+	}
 </script>
-<PageHeader title="API request alerts" description="Manage the account-attributed API volume monitor and its live collection status." />
-<a href={resolve('/(app)/rules')} class="link">Back to Rules</a>
-{#if !can('rules.view')}<p class="mt-4">You do not have permission to view rules.</p>
+
+<PageHeader title="API request alerts" description="Alerts on how many API requests one account makes, counted by an external collector.">
+	{#snippet actions()}
+		<a class="btn btn-sm" href={resolve('rules')}><Icon name="chevron-left" size={14} /> Rules</a>
+	{/snippet}
+</PageHeader>
+
+{#if !allowed}
+	<Empty icon="lock" title="No permission">Viewing API request alerts requires the rules.view permission.</Empty>
+{:else if !m}
+	{#if monitor.error}
+		<ErrorState error={monitor.error} what="the API request monitor" onretry={load} />
+	{:else}
+		<div class="space-y-gutter" aria-hidden="true"><div class="skeleton h-40"></div><div class="skeleton h-72"></div></div>
+	{/if}
+{:else if !m.available}
+	<div class="card">
+		<Empty icon="zap" title="No collector is set up">
+			These alerts need an external program that counts the requests of an account. docs/api-request-monitor.md describes the
+			files it shares with Waywatch.
+		</Empty>
+	</div>
 {:else}
-{#if error}<p class="mt-4 text-bad" role="alert">{error}</p>{/if}
-{#if saved}<p class="mt-4 text-good" role="status">Alert settings saved. The collector applies changes on its next check.</p>{/if}
-{#if data&&!data.available}<p class="mt-4">No API request collector is configured on this installation.</p>
-{:else if config}
-<section class="card mt-5 space-y-5 p-5">
- <div><h2 class="text-lg font-semibold">{data?.username}{#if data?.service_id} · Service #{data.service_id}{/if}</h2><p class="text-sm text-muted">Account {data?.account_id} · Server {data?.server_id} · Staff-only volume review</p></div>
- <div class="rounded-lg border border-line p-4 space-y-2">
- <p class="font-medium">Collector: {stale?'Stale or awaiting first check':data?.status?.collector_healthy?'Healthy':'Collection failed'}</p>
- <p class="text-sm">Last attempt: {data?.status?.checked_utc?new Date(data.status.checked_utc).toLocaleString():'Not yet reported'}{age!==null?` (${age}s ago)`:''}</p><p class="text-sm">Last successful collection: {data?.status?.last_successful_utc?new Date(data.status.last_successful_utc).toLocaleString():data?.status?.collector_healthy&&data.status.checked_utc?new Date(data.status.checked_utc).toLocaleString():'Not yet reported'}</p>
- {#if data?.status?.error_summary}<p class="text-sm text-bad">{data.status.error_summary}</p>{/if}
- {#if data?.status?.error}<p class="text-sm text-bad">Source error: {data.status.error.type}. Missing data is not treated as zero.</p>{/if}
- {#if !data?.status?.full_24h_coverage}<p class="text-sm text-muted">Partial coverage: {Math.floor((data?.status?.coverage_seconds??0)/60)} minutes observed. Counts start at monitor installation; earlier requests were not backfilled.</p>{/if}
- {#if data?.status?.pending_delivery}<p class="text-sm">An alert delivery is pending retry.</p>{/if}
- {#if (data?.status?.incident_id??data?.status?.active_incident_id)}<a class="link" href={resolve('/(app)/incidents')}>View active review incident #{data.status.incident_id??data.status.active_incident_id}</a>{/if}
- </div>
- <form class="space-y-5" onsubmit={(e)=>{e.preventDefault();void save();}}>
- <label class="flex items-center gap-3"><input type="checkbox" bind:checked={config.enabled} disabled={!manage||busy} />Enable alert notifications</label>
- <p class="text-sm text-muted">Disabling pauses alerts while collection continues. Delivery and incident routing follow the configured external collector. No bans or playback enforcement.</p>
- <div class="grid gap-4 sm:grid-cols-2">
- {#each Object.entries(labels) as [key,label]}<label class="block"><span class="label">{label}</span><input class="input" type="number" min="1" max="1000000000" step="1" required bind:value={config.thresholds[key]} disabled={!manage||busy} /><span class="help">Current observed count: {data?.status?.counts?.[key]??'Unavailable'}</span></label>{/each}
- <label><span class="label">Notification cooldown (seconds)</span><input class="input" type="number" min="60" max="604800" required bind:value={config.cooldown_seconds} disabled={!manage||busy}/></label>
- <label><span class="label">Quiet period before resolution (seconds)</span><input class="input" type="number" min="60" max="86400" required bind:value={config.quiet_seconds} disabled={!manage||busy}/></label>
- </div>
- <p class="text-sm text-muted">Any threshold can trigger. Actual media, image, subtitle and streaming delivery are excluded; API control and metadata requests count. High volume requires review and does not prove abuse.</p>
- {#if !manage}<p class="text-sm">Changes require global rules.manage permission.</p>{/if}
- <button class="btn btn-primary" type="submit" disabled={!manage||busy}>{busy?'Saving…':'Save alert settings'}</button>
- </form>
-</section>
-{:else if !error}<p class="mt-4">Loading API request monitor…</p>{/if}
+	<div class="space-y-gutter">
+		{#if monitor.error}
+			<Notice kind="warn" title="Could not refresh">{errorText(monitor.error).message} The values below are from the last answer.</Notice>
+		{/if}
+		{#if m.problem}
+			<Notice kind="bad" title="The collector's files cannot be used" hint="Correct the file in the folder set by WAYWATCH_API_MONITOR_DIR. Settings cannot be changed here until then.">
+				{m.problem}
+			</Notice>
+		{/if}
+
+		{#if m.username}
+			<Section
+				title={m.username}
+				description="Account {m.account_id} on {directory.name(m.server_id)}{m.service_id ? ` · service #${m.service_id}` : ''}"
+			>
+				{#snippet actions()}
+					<span class="badge {health?.tone}" data-collector-health>{health?.label}</span>
+				{/snippet}
+				<dl class="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+					{#each THRESHOLDS as t (t.key)}
+						<div>
+							<dt class="text-xs text-muted">{t.label}</dt>
+							<dd class="mt-0.5 text-lg font-semibold text-fg tabular-nums">
+								{status?.counts?.[t.key] === undefined ? '—' : formatNumber(status.counts[t.key])}
+							</dd>
+						</div>
+					{/each}
+					<div class="sm:col-span-2">
+						<dt class="text-xs text-muted">Last check</dt>
+						<dd class="mt-0.5 text-fg">{when(status?.checked_utc)}</dd>
+					</div>
+					<div class="sm:col-span-2">
+						<dt class="text-xs text-muted">Last successful check</dt>
+						<dd class="mt-0.5 text-fg">{when(lastSuccess)}</dd>
+					</div>
+				</dl>
+				<div class="mt-4 space-y-2 text-sm text-muted empty:hidden">
+					{#if health?.label === 'Not reporting' && !m.problem}
+						<p class="text-warn">The collector has not reported in the last 3 minutes. No alerts are sent while it is not running.</p>
+					{/if}
+					{#if status?.error_summary}<p class="text-bad">{status.error_summary}</p>{/if}
+					{#if status?.error}<p class="text-bad">Source error: {status.error.type}. Missing data does not count as zero.</p>{/if}
+					{#if status && !status.full_24h_coverage}
+						<p>
+							The counts cover only {plural(Math.floor(status.coverage_seconds / 60), 'minute')} so far. Requests from before the collector
+							was installed are not included.
+						</p>
+					{/if}
+					{#if status?.pending_delivery}<p>An alert could not be delivered yet and will be tried again.</p>{/if}
+					{#if incident}<p><a class="link" href={resolve('incidents')}>Open review incident #{incident}</a></p>{/if}
+				</div>
+			</Section>
+		{/if}
+
+		{#if m.config && form}
+			<Section title="Alert settings" description="Reaching any one of the limits sends an alert. Waywatch never bans or stops anyone because of it.">
+				<form class="space-y-5" onsubmit={save}>
+					<fieldset class="space-y-5" disabled={!manage || busy}>
+						<div>
+							<label class="flex items-center gap-2.5 text-sm font-medium text-fg">
+								<input type="checkbox" class="checkbox" bind:checked={form.enabled} /> Send alerts
+							</label>
+							<p class="mt-1 text-xs text-muted">When off, the collector keeps counting. Where alerts go is set in the collector.</p>
+						</div>
+						<div class="grid gap-4 sm:grid-cols-2">
+							{#each THRESHOLDS as t (t.key)}
+								<label class="block">
+									<span class="label">{t.label}</span>
+									<input class="input" type="number" min="1" max="1000000000" step="1" required bind:value={form.thresholds[t.key]} />
+								</label>
+							{/each}
+							<label class="block">
+								<span class="label">Seconds between two alerts</span>
+								<input class="input" type="number" min="60" max="604800" step="1" required bind:value={form.cooldown_seconds} />
+							</label>
+							<label class="block">
+								<span class="label">Quiet seconds before an incident is resolved</span>
+								<input class="input" type="number" min="60" max="86400" step="1" required bind:value={form.quiet_seconds} />
+							</label>
+						</div>
+					</fieldset>
+					<p class="text-xs text-muted">
+						Requests for video, images and subtitles do not count; API control and metadata requests do. A high number is a reason to
+						look, not proof of abuse.
+					</p>
+					{#if saveError}<Notice kind="bad" title={saveError.message} hint={saveError.hint} />{/if}
+					{#if manage}
+						<button class="btn btn-primary" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save alert settings'}</button>
+					{:else}
+						<p class="text-sm text-muted">Changing these settings requires the rules.manage permission for all servers.</p>
+					{/if}
+				</form>
+			</Section>
+		{/if}
+	</div>
 {/if}

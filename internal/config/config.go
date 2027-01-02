@@ -67,6 +67,9 @@ type Config struct {
 	// OIDC turns on single sign-on when Issuer is set. CreateRole is the role
 	// of accounts made for people who have none; empty makes none.
 	OIDC struct{ Issuer, ClientID, ClientSecret, Name, CreateRole string }
+	// APIMonitorDir is the folder shared with an external API request collector;
+	// empty turns the integration off.
+	APIMonitorDir string
 	// DevFrontendURL, when set, proxies non-API requests to a Vite dev server.
 	DevFrontendURL string
 }
@@ -96,6 +99,7 @@ func Load(args []string) (*Config, error) {
 		LogFormat:          env("WAYWATCH_LOG_FORMAT", "text"),
 		BaseURL:            env("WAYWATCH_BASE_URL", ""),
 		DevFrontendURL:     env("WAYWATCH_DEV_FRONTEND_URL", ""),
+		APIMonitorDir:      env("WAYWATCH_API_MONITOR_DIR", ""),
 		PollInterval:       10 * time.Second,
 		MaxConcurrentPolls: 8,
 		DatabaseCacheMB:    defaultDatabaseCacheMB,

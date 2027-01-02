@@ -3,6 +3,7 @@ package apimonitor
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -33,7 +34,8 @@ func TestConfigRoundtripAndValidation(t *testing.T) {
 		t.Fatal("save did not persist")
 	}
 	info, _ := os.Stat(filepath.Join(d, "config.json"))
-	if info.Mode().Perm() != 0600 {
+	// Windows has no permission bits; Go reports 0666 for every writable file.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0600 {
 		t.Fatal("insecure mode")
 	}
 	c.Thresholds["5m"] = 0

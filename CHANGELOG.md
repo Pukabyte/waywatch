@@ -5,6 +5,10 @@ All notable changes are documented here. The project follows
 
 ## [Unreleased]
 
+### Added
+
+- **API request alerts**: Waywatch can show and change the limits of an external program that counts the API requests of one account. It is listed under Rules when `WAYWATCH_API_MONITOR_DIR` is set, and says so when the program stops reporting. Waywatch does not count the requests itself (`docs/api-request-monitor.md`). Thanks to Pukabyte (#58).
+
 ## [0.1.0-beta.46] - 2027-01-01
 
 ### Added
